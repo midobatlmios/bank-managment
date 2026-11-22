@@ -71,7 +71,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §12, §6.4 (PII in logs)
 - **Done when:** the module compiles; it gets tested inside ledger-service in 0.8.
 
-### [ ] 0.7 MySQL schemas and users
+### [x] 0.7 MySQL schemas and users
 - Script `docs/sql/01-create-databases.sql`: `ledger_db`, `ledger_test` (others later), one user `ledger_user` with rights on those two only.
 - Run it locally.
 - **Refs:** §17
