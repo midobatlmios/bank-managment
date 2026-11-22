@@ -23,6 +23,7 @@ public enum ErrorCode {
     ACCOUNT_CLOSED(422),
     TRANSFER_REJECTED(422),
     RATE_LIMITED(429),
+    INTERNAL_ERROR(500),
     SERVICE_UNAVAILABLE(503);
 
     private final int httpStatus;

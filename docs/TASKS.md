@@ -63,7 +63,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - No Spring Web dependency in this module.
 - **Done when:** unit tests for `Money` pass (scale, negative, add/subtract, equality ignores trailing zeros or not, as you decide and document).
 
-### [ ] 0.6 common-web module
+### [x] 0.6 common-web module
 - Error body record (`code, message, timestamp, path, correlationId, errors[]`).
 - `GlobalExceptionHandler` (`@RestControllerAdvice`): `BusinessException`, validation errors → 400 with `errors[]`, unknown → 500 without leaking details.
 - Correlation-id filter: read `X-Correlation-Id` or create one, put it in the MDC and the response header.
