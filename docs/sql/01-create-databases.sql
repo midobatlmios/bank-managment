@@ -1,5 +1,6 @@
--- Run as a MySQL administrator. MySQL returns the generated password; store it
--- in the local LEDGER_DB_PASSWORD environment variable, never in source control.
+-- Run as a MySQL administrator. On first creation, MySQL returns a generated
+-- password; store it in LEDGER_DB_PASSWORD, never in source control. IF NOT
+-- EXISTS preserves the password of an account that was already created.
 
 CREATE DATABASE IF NOT EXISTS ledger_db
     CHARACTER SET utf8mb4
