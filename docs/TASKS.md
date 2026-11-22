@@ -48,7 +48,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §2 (Spring Boot 4 notes)
 - **Done when:** VERSIONS.md lists Boot, Spring Cloud, springdoc, Resilience4j, ShedLock, Bucket4j versions.
 
-### [ ] 0.4 Parent POM (multi-module)
+### [x] 0.4 Parent POM (multi-module)
 - Root `pom.xml`: packaging `pom`, Java 17, Spring Boot parent 4.x, Spring Cloud BOM in `dependencyManagement`.
 - Modules for now: `common/common-core`, `common/common-web`, `ledger-service`.
 - Plugins: compiler (`release 17`), surefire, JaCoCo (no threshold yet).
