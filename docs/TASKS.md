@@ -55,7 +55,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §16
 - **Done when:** `mvn -q validate` succeeds from the root.
 
-### [ ] 0.5 common-core module
+### [x] 0.5 common-core module
 - `Money` record (`BigDecimal amount`, `String currency`) with validation: scale ≤ 2, not null, helpers `plus`, `minus`, `isNegative`.
 - `ErrorCode` enum with every code from §12 and its HTTP status.
 - `BusinessException` (carries an `ErrorCode`) and a few subclasses (`NotFoundException`, `ConflictException`…).
