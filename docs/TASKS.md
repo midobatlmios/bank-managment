@@ -42,7 +42,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - `.env.example` listing every secret name with no values (DB passwords, key paths, SMTP, service keys, admin password). **Refs:** §17
 - **Done when:** first commit exists and contains no secrets.
 
-### [ ] 0.3 Choose the versions
+### [x] 0.3 Choose the versions
 - On start.spring.io, check the latest Spring Boot 4.x, the matching Spring Cloud release train and the springdoc-openapi version for Boot 4.
 - Write them in `docs/VERSIONS.md` with the date.
 - **Refs:** §2 (Spring Boot 4 notes)
@@ -77,7 +77,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §17
 - **Done when:** you can connect as `ledger_user` to both schemas and not to others.
 
-### [ ] 0.8 ledger-service skeleton
+### [x] 0.8 ledger-service skeleton
 - Spring Boot app with starters: web (MVC), data-jpa, validation, flyway (+ `flyway-mysql`), mysql driver, actuator, springdoc, security.
 - `application.yml`: datasource from env variables, `spring.jpa.open-in-view=false`, `hibernate.ddl-auto=validate`, JDBC time zone UTC, business zone `Africa/Casablanca` as a custom property.
 - Profiles: `dev` and `test` (test uses `ledger_test`).
@@ -90,33 +90,33 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 
 # Phase 1 — Ledger Core
 
-### [ ] 1.1 Migration: products and accounts
+### [x] 1.1 Migration: products and accounts
 - Flyway `V1__products_accounts.sql`: `account_products`, `ledger_accounts`, `account_number_seq`.
 - **Refs:** §8.1
 - **Done when:** the app starts and the tables exist with all constraints.
 
-### [ ] 1.2 Migration: journal and postings
+### [x] 1.2 Migration: journal and postings
 - `V2__journal.sql`: `journal_entries`, `postings` (with `chk_direction`, nullable `balance_after`).
 - **Refs:** §8.1
 - **Done when:** tables exist; inserting a posting with amount 0 fails at the database level.
 
-### [ ] 1.3 Migration: the other ledger tables
+### [x] 1.3 Migration: the other ledger tables
 - `V3__operations.sql`: `transfers`, `cash_operations`, `account_freezes`, `daily_balances`, `idempotency_records`, `reconciliation_runs`, `outbox_events`, `processed_events`, `audit_log`, `shedlock`.
 - **Refs:** §5.1, §5.4, §5.7, §8.1
 - **Done when:** the app starts with `ddl-auto=validate` (entities come later, so it only needs to start).
 
-### [ ] 1.4 Migration: seed data
+### [x] 1.4 Migration: seed data
 - `V4__seed.sql`: products CURRENT and SAVINGS, the 4 system accounts, the `OPENING_EQUITY` entry with its 2 postings (`balance_after` NULL).
 - **Refs:** §4 (System accounts), §17
 - **Done when:** a SQL query shows the opening entry is balanced.
 
-### [ ] 1.5 Entities and repositories: products and accounts
+### [x] 1.5 Entities and repositories: products and accounts
 - JPA entities `AccountProduct`, `LedgerAccount` (enums stored as strings, `@Version`).
 - `LedgerAccountRepository.findAllByIdInForUpdate(ids)` with `@Lock(PESSIMISTIC_WRITE)` and `ORDER BY id`.
 - **Refs:** §5.2, §8.1
 - **Done when:** a repository test (on `ledger_test`) loads the seeded products and system accounts.
 
-### [ ] 1.6 Dev auth stub and security config
+### [x] 1.6 Dev auth stub and security config
 - A `CurrentUser` abstraction (`userId`, `roles`) used by all services code — never read headers in controllers.
 - Under profile `dev`/`test` only: a filter reading `X-Debug-User-Id` and `X-Debug-Roles` and building the security context.
 - Enable method security (`@PreAuthorize`).
@@ -124,24 +124,24 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §6.3, §18 (Phase 1)
 - **Done when:** a MockMvc test shows an ADMIN-only endpoint returns 403 for a CUSTOMER and 401 with no user.
 
-### [ ] 1.7 Products API
+### [x] 1.7 Products API
 - `GET /api/products` (public), `POST`, `PUT /{id}`, `PUT /{id}/deactivate` (ADMIN). Validation rules from the schema (per-transfer ≤ daily limit, code format).
 - **Refs:** §8.3 (Products)
 - **Done when:** MockMvc tests cover success, validation error, duplicate code (409), wrong role.
 
-### [ ] 1.8 Account number generator
+### [x] 1.8 Account number generator
 - Take the next value from `account_number_seq`, build `bank(3) + branch(3) + sequence(16)`, add the mod-97 check key.
 - Also a `isValid(accountNumber)` method.
 - **Refs:** §8.2
 - **Done when:** unit tests check length 24, valid key, and that changing one digit makes it invalid.
 
-### [ ] 1.9 User directory client (stub)
+### [x] 1.9 User directory client (stub)
 - Interface `UserDirectoryClient.getSummary(userId)` returning `id, displayName, status, kycStatus`.
 - `dev`/`test` stub: always ACTIVE + VERIFIED, display name "User {id}." masked.
 - **Refs:** §8.4 (Opening an account)
 - **Done when:** the stub is injected under `dev` and `test` profiles.
 
-### [ ] 1.10 Open and read accounts
+### [x] 1.10 Open and read accounts
 - `POST /api/accounts` (CUSTOMER), `POST /api/accounts/for-user/{userId}` (EMPLOYEE).
 - Rules: KYC + ACTIVE via the client, product active, max per user, copy limits from product, masked display name snapshot, balance 0.
 - `GET /api/accounts/my`, `GET /api/accounts/{id}` (owner or staff; **404 for others**).
@@ -149,27 +149,27 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §8.3, §8.4, §6.4
 - **Done when:** tests cover opening, max-per-user (409), inactive product, other user's account → 404.
 
-### [ ] 1.11 Journal domain model
+### [x] 1.11 Journal domain model
 - Records `JournalEntryDraft` (type, source, sourceRef, currency, description, lines) and `PostingLine` (accountId, direction, amount).
 - Validation: at least 2 lines, debits = credits, amounts > 0 with ≤ 2 decimals, one currency.
 - JPA entities `JournalEntry`, `Posting`.
 - **Refs:** §4
 - **Done when:** unit tests cover every validation rule.
 
-### [ ] 1.12 PostingService
+### [x] 1.12 PostingService
 - The **only** class that changes balances. `@Transactional(isolation = READ_COMMITTED)`.
 - Steps: validate draft → lock customer accounts first (ordered by id) → check status and overdraft for debits (the freeze check is added in 1.14) → insert entry + postings → update customer balances → `balance_after` on customer postings only.
 - Unique `(source, source_ref)` violation → a clear `DUPLICATE` error.
 - **Refs:** §4 (Implementation rule), §5.2, §8.4 (debit and credit rules)
 - **Done when:** integration tests: a balanced draft updates balances; an unbalanced one changes nothing; overdraft limit respected; credit to CLOSED rejected; system account balance unchanged in its row.
 
-### [ ] 1.13 Audit service
+### [x] 1.13 Audit service
 - `AuditService.record(action, targetType, targetId, details)` writing to `audit_log` in the current transaction, using `CurrentUser`.
 - Put it in **common-web** so auth-service reuses it in Phase 3.
 - **Refs:** §5.7
 - **Done when:** a test shows an audit row is rolled back together with a failing business transaction.
 
-### [ ] 1.14 Freezes
+### [x] 1.14 Freezes
 - Entity `AccountFreeze`; `isFrozen(accountId)` = any unreleased freeze.
 - `POST /api/accounts/{id}/freezes` (EMPLOYEE, MANUAL), `POST /api/accounts/{id}/freezes/{freezeId}/release` (EMPLOYEE for MANUAL, ADMIN for any).
 - PostingService rejects debits on frozen accounts, still allows credits.
@@ -177,32 +177,32 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §5.3, §8.3
 - **Done when:** tests: two freezes, release one → still frozen; frozen account can receive but not send.
 
-### [ ] 1.15 Idempotency component
+### [x] 1.15 Idempotency component
 - `IdempotencyService`: hash the request (SHA-256 of a canonical JSON), `find(scope, key)`, `store(scope, key, hash, status, body)` in the current transaction.
 - Same key + same hash → stored response; different hash → 409 `IDEMPOTENCY_KEY_REUSED`.
 - Unique-key violation on store → caller re-reads and returns the stored response.
 - **Refs:** §5.1
 - **Done when:** unit + integration tests cover found / reused / race on insert.
 
-### [ ] 1.16 Outbox writer
+### [x] 1.16 Outbox writer
 - `OutboxService.add(EventEnvelope)` inserts a PENDING row in the current transaction. No publisher yet.
 - **Refs:** §5.4, §18 (Phase 1)
 - **Done when:** a test shows the outbox row is rolled back with its business transaction.
 
-### [ ] 1.17 Cash desk: deposits and withdrawals
+### [x] 1.17 Cash desk: deposits and withdrawals
 - `POST /api/cash/deposits`, `POST /api/cash/withdrawals` (EMPLOYEE, `Idempotency-Key` required).
 - Amounts < 50,000: create `CashOperation` COMPLETED + journal entry against `CASH_VAULT_MAD` + outbox `cash.completed` + idempotency record, one transaction.
 - Business failure (insufficient funds, frozen) → FAILED operation saved, 422.
 - **Refs:** §4 (postings table), §8.3 (Cash desk), §8.4
 - **Done when:** tests: deposit increases balance, withdrawal respects overdraft, same key twice → one operation.
 
-### [ ] 1.18 Cash desk: four-eyes approval
+### [x] 1.18 Cash desk: four-eyes approval
 - Amounts ≥ 50,000 → `PENDING_APPROVAL`, no money moves.
 - `GET /api/cash/operations?status=PENDING_APPROVAL`, `POST /{id}/approve`, `POST /{id}/reject` — never by the requester.
 - **Refs:** §8.4 (Cash desk)
 - **Done when:** tests: requester can't approve own operation (403); approval posts the entry; rejection doesn't.
 
-### [ ] 1.19 Fraud client (stub)
+### [x] 1.19 Fraud client (stub)
 - Interface `FraudClient.check(request)` → `decision, score, triggeredRules`; can throw `FraudUnavailableException`.
 - `dev`/`test` stub: always ALLOW. A test-only configurable stub lets tests force REVIEW, BLOCK or unavailable.
 - **Refs:** §8.5 (step 5)

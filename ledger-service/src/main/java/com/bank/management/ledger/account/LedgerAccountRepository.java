@@ -1,0 +1,60 @@
+package com.bank.management.ledger.account;
+
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.Collection;
+import java.util.List;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.repository.query.Param;
+
+public interface LedgerAccountRepository extends JpaRepository<LedgerAccount, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select account
+            from LedgerAccount account
+            where account.id in :ids
+              and account.kind = com.bank.management.ledger.account.AccountKind.CUSTOMER
+            order by account.id asc
+            """)
+    List<LedgerAccount> findCustomerAccountsByIdInForUpdate(@Param("ids") Collection<Long> ids);
+
+    @Query("""
+            select count(account)
+            from LedgerAccount account
+            where account.ownerUserId = :ownerUserId
+              and account.product.id = :productId
+              and account.kind = com.bank.management.ledger.account.AccountKind.CUSTOMER
+            """)
+    long countCustomerAccountsForOwnerAndProduct(
+            @Param("ownerUserId") long ownerUserId,
+            @Param("productId") long productId);
+
+    @EntityGraph(attributePaths = "product")
+    List<LedgerAccount> findAllByOwnerUserIdAndKindOrderByIdAsc(
+            long ownerUserId,
+            AccountKind kind);
+
+    java.util.Optional<LedgerAccount> findBySystemCode(String systemCode);
+
+    @EntityGraph(attributePaths = "product")
+    @Query("""
+            select account
+            from LedgerAccount account
+            where account.id = :id
+              and account.kind = com.bank.management.ledger.account.AccountKind.CUSTOMER
+            """)
+    java.util.Optional<LedgerAccount> findCustomerAccountById(@Param("id") long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select account
+            from LedgerAccount account
+            where account.id in :ids
+            order by account.id asc
+            """)
+    List<LedgerAccount> findAllByIdInForUpdate(@Param("ids") Collection<Long> ids);
+}
