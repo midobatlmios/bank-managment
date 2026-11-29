@@ -7,6 +7,7 @@ import com.bank.management.common.web.security.CurrentUser;
 import com.bank.management.ledger.account.AccountKind;
 import com.bank.management.ledger.account.LedgerAccount;
 import com.bank.management.ledger.account.LedgerAccountRepository;
+import com.bank.management.ledger.idempotency.IdempotencyKeys;
 import com.bank.management.ledger.idempotency.IdempotencyRecord;
 import com.bank.management.ledger.idempotency.IdempotencyReplayException;
 import com.bank.management.ledger.idempotency.IdempotencyService;
@@ -244,14 +245,7 @@ public class CashOperationService {
     }
 
     private void validateIdempotencyKey(String idempotencyKey) {
-        if (idempotencyKey == null
-                || idempotencyKey.length() < 8
-                || idempotencyKey.length() > 64
-                || idempotencyKey.isBlank()) {
-            throw new BusinessException(
-                    ErrorCode.VALIDATION_FAILED,
-                    "Idempotency-Key must be between 8 and 64 characters");
-        }
+        IdempotencyKeys.requireValid(idempotencyKey);
     }
 
     private record CashOperationHashRequest(

@@ -9,7 +9,6 @@ import org.springframework.data.repository.query.Param;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.EntityGraph;
-import org.springframework.data.repository.query.Param;
 
 public interface LedgerAccountRepository extends JpaRepository<LedgerAccount, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -39,6 +38,15 @@ public interface LedgerAccountRepository extends JpaRepository<LedgerAccount, Lo
             AccountKind kind);
 
     java.util.Optional<LedgerAccount> findBySystemCode(String systemCode);
+
+    @Query("""
+            select account
+            from LedgerAccount account
+            where account.accountNumber = :accountNumber
+              and account.kind = com.bank.management.ledger.account.AccountKind.CUSTOMER
+            """)
+    java.util.Optional<LedgerAccount> findCustomerAccountByAccountNumber(
+            @Param("accountNumber") String accountNumber);
 
     @EntityGraph(attributePaths = "product")
     @Query("""

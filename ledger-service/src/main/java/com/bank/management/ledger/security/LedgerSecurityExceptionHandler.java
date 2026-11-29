@@ -7,13 +7,22 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+/**
+ * Why @Order: Spring asks each @RestControllerAdvice in turn, and the first one with any
+ * matching handler wins. GlobalExceptionHandler has a catch-all {@code Exception} handler, so
+ * if it were asked first, a denied @PreAuthorize would become a 500. Without @Order the
+ * sequence is not guaranteed; with it, this advice is always asked first.
+ */
 @RestControllerAdvice
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class LedgerSecurityExceptionHandler {
     @ExceptionHandler(AuthorizationDeniedException.class)
     public ResponseEntity<ApiErrorResponse> handleAuthorizationDenied(

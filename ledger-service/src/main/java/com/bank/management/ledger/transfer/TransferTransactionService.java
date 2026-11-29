@@ -1,0 +1,311 @@
+package com.bank.management.ledger.transfer;
+
+import com.bank.management.common.core.error.BusinessException;
+import com.bank.management.common.core.error.ErrorCode;
+import com.bank.management.common.core.event.EventEnvelope;
+import com.bank.management.ledger.account.AccountFreezeRepository;
+import com.bank.management.ledger.account.AccountStatus;
+import com.bank.management.ledger.account.LedgerAccount;
+import com.bank.management.ledger.account.LedgerAccountRepository;
+import com.bank.management.ledger.idempotency.IdempotencyService;
+import com.bank.management.ledger.journal.JournalEntry;
+import com.bank.management.ledger.journal.JournalEntryDraft;
+import com.bank.management.ledger.journal.PostingDirection;
+import com.bank.management.ledger.journal.PostingLine;
+import com.bank.management.ledger.journal.PostingService;
+import com.bank.management.ledger.outbox.OutboxService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import com.bank.management.common.core.error.NotFoundException;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The database transactions of a transfer (DESIGN §8.5 steps 6 and 7).
+ *
+ * <p>It is a separate bean from {@link TransferService} on purpose. {@code @Transactional}
+ * works through a Spring proxy, so it only applies when the method is called from
+ * <em>another</em> bean. TransferService calls {@link #complete}; if that throws, the
+ * transaction is already rolled back, and TransferService then calls {@link #saveFailure},
+ * which starts a brand-new transaction.
+ */
+@Service
+public class TransferTransactionService {
+    static final String JOURNAL_TYPE = "TRANSFER";
+    static final String JOURNAL_SOURCE = "TRANSFER";
+    /** DESIGN §8.5 "Held transfers": holds expire after 48 h. */
+    static final Duration HOLD_DURATION = Duration.ofHours(48);
+
+    private final LedgerAccountRepository accountRepository;
+    private final AccountFreezeRepository freezeRepository;
+    private final TransferRepository transferRepository;
+    private final PostingService postingService;
+    private final OutboxService outboxService;
+    private final IdempotencyService idempotencyService;
+    private final EntityManager entityManager;
+    private final ZoneId businessZone;
+
+    public TransferTransactionService(
+            LedgerAccountRepository accountRepository,
+            AccountFreezeRepository freezeRepository,
+            TransferRepository transferRepository,
+            PostingService postingService,
+            OutboxService outboxService,
+            IdempotencyService idempotencyService,
+            EntityManager entityManager,
+            @Value("${banking.business-time-zone}") String businessZone) {
+        this.accountRepository = accountRepository;
+        this.freezeRepository = freezeRepository;
+        this.transferRepository = transferRepository;
+        this.postingService = postingService;
+        this.outboxService = outboxService;
+        this.idempotencyService = idempotencyService;
+        this.entityManager = entityManager;
+        this.businessZone = ZoneId.of(businessZone);
+    }
+
+    /**
+     * Step 6. READ COMMITTED is set <em>here</em>, where the transaction starts. Isolation only
+     * applies when a transaction begins; PostingService joins this one, so its own setting is
+     * ignored (§5.2).
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public TransferResult complete(
+            CheckedTransfer checked,
+            String reference,
+            FraudOutcome fraud,
+            String scope,
+            String idempotencyKey,
+            String requestHash) {
+        // 6.1 First statement: lock both accounts, ascending id (the query sorts), so two
+        // opposite transfers A→B and B→A always lock in the same order and can't deadlock.
+        Map<Long, LedgerAccount> locked = accountRepository
+                .findCustomerAccountsByIdInForUpdate(
+                        List.of(checked.sourceAccountId(), checked.destinationAccountId()))
+                .stream()
+                .collect(Collectors.toMap(LedgerAccount::getId, Function.identity()));
+        LedgerAccount source = refreshed(locked.get(checked.sourceAccountId()));
+        LedgerAccount destination = refreshed(locked.get(checked.destinationAccountId()));
+
+        // 6.2 Re-check under the lock: the read-only checks ran before we held it.
+        if (source.getStatus() != AccountStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.ACCOUNT_CLOSED, "Source account is closed");
+        }
+        if (destination.getStatus() != AccountStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.ACCOUNT_CLOSED, "Destination account is closed");
+        }
+        if (freezeRepository.existsByAccountIdAndReleasedAtIsNull(source.getId())) {
+            throw new BusinessException(ErrorCode.ACCOUNT_FROZEN, "Source account is frozen");
+        }
+
+        // 6.3 Daily limit, only now that we hold the lock: two parallel transfers from the
+        // same account wait for each other here, so both can't slip under the limit.
+        Instant now = Instant.now();
+        requireWithinDailyLimit(source, checked.amount(), now);
+
+        // 6.4 Post. Overdraft is checked inside PostingService (the only class that moves money).
+        JournalEntry entry = postingService.post(new JournalEntryDraft(
+                JOURNAL_TYPE,
+                JOURNAL_SOURCE,
+                reference,
+                checked.currency(),
+                checked.description(),
+                List.of(
+                        new PostingLine(source.getId(), PostingDirection.DEBIT, checked.amount()),
+                        new PostingLine(destination.getId(), PostingDirection.CREDIT, checked.amount()))));
+
+        // 6.5 Transfer row + outbox event + idempotency record, all in this same transaction.
+        Transfer transfer = transferRepository.saveAndFlush(
+                Transfer.completed(reference, checked, fraud, entry.getId(), now));
+        outboxService.add(envelope(
+                "transfer.completed",
+                transfer,
+                now,
+                new TransferCompletedEvent(
+                        reference,
+                        checked.userId(),
+                        checked.sourceAccountId(),
+                        checked.destinationAccountId(),
+                        checked.destinationOwnerUserId(),
+                        checked.amount(),
+                        checked.currency(),
+                        fraud.decision().name())));
+        TransferResponse response = TransferResponse.from(transfer);
+        idempotencyService.store(scope, idempotencyKey, requestHash, 201, response);
+        return new TransferResult(201, response);
+    }
+
+    /**
+     * Step 7, called only after {@link #complete} rolled back. A new transaction saves the
+     * FAILED row, so the customer's history (and a retry) shows what happened. No money moved.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void saveFailure(
+            CheckedTransfer checked,
+            String reference,
+            FraudOutcome fraud,
+            BusinessException failure,
+            String scope,
+            String idempotencyKey,
+            String requestHash) {
+        Instant now = Instant.now();
+        String code = failure.getErrorCode().name();
+        Transfer transfer = transferRepository.saveAndFlush(
+                Transfer.failed(reference, checked, fraud, code, now));
+        outboxService.add(envelope(
+                "transfer.failed",
+                transfer,
+                now,
+                new TransferFailedEvent(
+                        reference,
+                        checked.userId(),
+                        checked.sourceAccountId(),
+                        checked.destinationAccountId(),
+                        checked.amount(),
+                        code)));
+        idempotencyService.store(
+                scope,
+                idempotencyKey,
+                requestHash,
+                failure.getErrorCode().httpStatus(),
+                Map.of("code", code, "message", failure.getMessage()));
+    }
+
+    /**
+     * Step 5, REVIEW or "fraud down and amount ≥ 2,000": save ON_HOLD and answer 202.
+     * No money moves and no account is locked. The money transaction runs later, when the
+     * hold is released (Phase 4). The held amount still counts toward the daily limit.
+     */
+    @Transactional
+    public TransferResult saveHeld(
+            CheckedTransfer checked,
+            String reference,
+            FraudOutcome fraud,
+            HoldReason holdReason,
+            String scope,
+            String idempotencyKey,
+            String requestHash) {
+        Instant now = Instant.now();
+        Transfer transfer = transferRepository.saveAndFlush(Transfer.onHold(
+                reference, checked, fraud, holdReason, now.plus(HOLD_DURATION), now));
+        outboxService.add(envelope(
+                "transfer.held",
+                transfer,
+                now,
+                new TransferHeldEvent(reference, checked.userId(), holdReason)));
+        TransferResponse response = TransferResponse.from(transfer);
+        idempotencyService.store(scope, idempotencyKey, requestHash, 202, response);
+        return new TransferResult(202, response);
+    }
+
+    /** Step 5, BLOCK: save REJECTED. The caller then answers 422 TRANSFER_REJECTED. */
+    @Transactional
+    public void saveRejected(
+            CheckedTransfer checked,
+            String reference,
+            FraudOutcome fraud,
+            BusinessException rejection,
+            String scope,
+            String idempotencyKey,
+            String requestHash) {
+        Instant now = Instant.now();
+        Transfer transfer = transferRepository.saveAndFlush(
+                Transfer.rejected(reference, checked, fraud, now));
+        outboxService.add(envelope(
+                "transfer.rejected",
+                transfer,
+                now,
+                new TransferRejectedEvent(
+                        reference,
+                        checked.userId(),
+                        checked.sourceAccountId(),
+                        checked.destinationAccountId(),
+                        checked.amount())));
+        idempotencyService.store(
+                scope,
+                idempotencyKey,
+                requestHash,
+                rejection.getErrorCode().httpStatus(),
+                Map.of("code", rejection.getErrorCode().name(), "message", rejection.getMessage()));
+    }
+
+    /**
+     * The owner cancels a held transfer. The row is locked first: a hold-expiry job or a
+     * fraud resolution (Phase 4) could change it at the same moment, and only one may win.
+     * §8.8: a cancel is published as {@code transfer.failed} with code CANCELLED.
+     */
+    @Transactional
+    public TransferResponse cancel(long transferId, long userId) {
+        Transfer transfer = transferRepository.findByIdForUpdate(transferId)
+                .filter(found -> found.getUserId() == userId)
+                .orElseThrow(() -> new NotFoundException("Transfer not found"));
+        Instant now = Instant.now();
+        transfer.cancel(now);
+        // Flush so @Version is bumped before we copy it into the event.
+        transferRepository.saveAndFlush(transfer);
+        outboxService.add(envelope(
+                "transfer.failed",
+                transfer,
+                now,
+                new TransferFailedEvent(
+                        transfer.getReference(),
+                        transfer.getUserId(),
+                        transfer.getFromAccountId(),
+                        transfer.getToAccountId(),
+                        transfer.getAmount(),
+                        transfer.getFailureCode())));
+        return TransferResponse.from(transfer);
+    }
+
+    private void requireWithinDailyLimit(LedgerAccount source, BigDecimal amount, Instant now) {
+        BigDecimal dailyLimit = source.getDailyTransferLimit();
+        if (dailyLimit == null) {
+            return;
+        }
+        BusinessDay today = BusinessDay.containing(now, businessZone);
+        // This transfer isn't saved yet, so "excluding this one" (§8.5) happens naturally.
+        BigDecimal usedToday = transferRepository.sumUsedToday(source.getId(), today.start(), today.end());
+        if (usedToday.add(amount).compareTo(dailyLimit) > 0) {
+            throw new BusinessException(
+                    ErrorCode.DAILY_LIMIT_EXCEEDED,
+                    "Amount exceeds what is left of today's transfer limit");
+        }
+    }
+
+    /** §5.2 "no stale entities": make sure we use the row we just locked, not a cached copy. */
+    private LedgerAccount refreshed(LedgerAccount account) {
+        if (account == null) {
+            // Both ids came from the read-only checks, so a missing row means it was deleted meanwhile.
+            throw new IllegalStateException("Transfer account disappeared after the read-only checks");
+        }
+        entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE);
+        return account;
+    }
+
+    private static <T> EventEnvelope<T> envelope(
+            String eventType,
+            Transfer transfer,
+            Instant occurredAt,
+            T payload) {
+        return new EventEnvelope<>(
+                UUID.randomUUID(),
+                eventType,
+                1,
+                occurredAt,
+                "ledger-service",
+                "transfer:" + transfer.getId(),
+                transfer.getVersion(),
+                payload);
+    }
+}

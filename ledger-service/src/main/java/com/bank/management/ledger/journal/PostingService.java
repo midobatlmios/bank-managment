@@ -6,6 +6,7 @@ import com.bank.management.common.core.error.NotFoundException;
 import com.bank.management.ledger.account.AccountKind;
 import com.bank.management.ledger.account.AccountStatus;
 import com.bank.management.ledger.account.AccountFreezeRepository;
+import com.bank.management.ledger.account.AccountFreezeService;
 import com.bank.management.ledger.account.LedgerAccount;
 import com.bank.management.ledger.account.LedgerAccountRepository;
 import jakarta.persistence.EntityManager;
@@ -31,6 +32,7 @@ public class PostingService {
     private final JournalEntryRepository journalEntryRepository;
     private final PostingRepository postingRepository;
     private final AccountFreezeRepository freezeRepository;
+    private final AccountFreezeService freezeService;
     private final EntityManager entityManager;
 
     public PostingService(
@@ -38,16 +40,38 @@ public class PostingService {
             JournalEntryRepository journalEntryRepository,
             PostingRepository postingRepository,
             AccountFreezeRepository freezeRepository,
+            AccountFreezeService freezeService,
             EntityManager entityManager) {
         this.accountRepository = accountRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.postingRepository = postingRepository;
         this.freezeRepository = freezeRepository;
+        this.freezeService = freezeService;
         this.entityManager = entityManager;
     }
 
+    /** A normal posting: freezes and the overdraft limit apply to every customer debit. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public JournalEntry post(JournalEntryDraft draft) {
+        return post(draft, false, null, null);
+    }
+
+    /**
+     * A bank correction, i.e. a reversal (DESIGN §8.4). It <b>always applies</b>: freezes and
+     * the overdraft limit don't stop it, because a wrong entry must be fixable. Two things
+     * still stop it: a CLOSED account (ACCOUNT_CLOSED) and unbalanced lines (always checked).
+     * If an account ends below {@code -overdraftLimit}, a NEGATIVE_BALANCE freeze is added (§5.3).
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public JournalEntry postCorrection(JournalEntryDraft draft, long reversesEntryId, long createdBy) {
+        return post(draft, true, reversesEntryId, createdBy);
+    }
+
+    private JournalEntry post(
+            JournalEntryDraft draft,
+            boolean correction,
+            Long reversesEntryId,
+            Long createdBy) {
         List<Long> accountIds = draft.lines().stream()
                 .map(PostingLine::accountId)
                 .distinct()
@@ -91,7 +115,8 @@ public class PostingService {
             LedgerAccount account = accountsById.get(line.accountId());
             BigDecimal balanceAfter = null;
             if (account.getKind() == AccountKind.CUSTOMER) {
-                if (line.direction() == PostingDirection.DEBIT
+                if (!correction
+                        && line.direction() == PostingDirection.DEBIT
                         && freezeRepository.existsByAccountIdAndReleasedAtIsNull(account.getId())) {
                     throw new BusinessException(
                             ErrorCode.ACCOUNT_FROZEN,
@@ -103,7 +128,8 @@ public class PostingService {
                 BigDecimal nextBalance = line.direction() == PostingDirection.CREDIT
                         ? previousBalance.add(line.amount())
                         : previousBalance.subtract(line.amount());
-                if (line.direction() == PostingDirection.DEBIT
+                if (!correction
+                        && line.direction() == PostingDirection.DEBIT
                         && nextBalance.compareTo(account.getOverdraftLimit().negate()) < 0) {
                     throw new BusinessException(
                             ErrorCode.INSUFFICIENT_FUNDS,
@@ -118,7 +144,8 @@ public class PostingService {
         Instant createdAt = Instant.now();
         JournalEntry entry;
         try {
-            entry = journalEntryRepository.saveAndFlush(new JournalEntry(draft, null, createdAt));
+            entry = journalEntryRepository.saveAndFlush(
+                    new JournalEntry(draft, reversesEntryId, createdBy, createdAt));
         } catch (DataIntegrityViolationException exception) {
             if (isSourceDuplicate(exception)) {
                 throw new BusinessException(
@@ -140,7 +167,30 @@ public class PostingService {
         postingRepository.flush();
         projectedBalances.forEach((accountId, balance) ->
                 accountsById.get(accountId).applyPostedBalance(balance, createdAt));
+        updateNegativeBalanceFreezes(projectedBalances, accountsById, correction, createdAt);
         return entry;
+    }
+
+    /**
+     * §5.3, the NEGATIVE_BALANCE freeze. Only a correction can push a balance below
+     * {@code -overdraftLimit} (a normal debit is refused before that), so only a correction
+     * adds the freeze. Any posting that brings the balance back releases it. We still hold
+     * the account locks here, so the freeze always matches the balance just written.
+     */
+    private void updateNegativeBalanceFreezes(
+            Map<Long, BigDecimal> newBalances,
+            Map<Long, LedgerAccount> accountsById,
+            boolean correction,
+            Instant now) {
+        newBalances.forEach((accountId, balance) -> {
+            LedgerAccount account = accountsById.get(accountId);
+            boolean belowLimit = balance.compareTo(account.getOverdraftLimit().negate()) < 0;
+            if (belowLimit && correction) {
+                freezeService.addNegativeBalanceFreezeIfMissing(account, now);
+            } else if (!belowLimit) {
+                freezeService.releaseNegativeBalanceFreezes(account, now);
+            }
+        });
     }
 
     private record PendingPosting(
@@ -149,19 +199,31 @@ public class PostingService {
             BigDecimal balanceAfter) {
     }
 
+    /**
+     * True when the insert broke one of the two "this already exists" keys: {@code uk_source}
+     * (same source and reference) or the unique {@code reverses_entry_id} (an entry reversed
+     * twice). Two reversals of one entry racing each other can hit either one first.
+     */
     private boolean isSourceDuplicate(Throwable exception) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConstraintViolationException violation
-                    && "uk_source".equalsIgnoreCase(violation.getConstraintName())) {
+                    && isDuplicateKeyName(violation.getConstraintName())) {
                 return true;
             }
             if (cause instanceof SQLException sqlException
                     && sqlException.getErrorCode() == 1062
                     && sqlException.getMessage() != null
-                    && sqlException.getMessage().toLowerCase().contains("uk_source")) {
+                    && (sqlException.getMessage().toLowerCase().contains("uk_source")
+                            || sqlException.getMessage().toLowerCase().contains("reverses_entry_id"))) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean isDuplicateKeyName(String constraintName) {
+        return constraintName != null
+                && (constraintName.toLowerCase().endsWith("uk_source")
+                        || constraintName.toLowerCase().endsWith("reverses_entry_id"));
     }
 }

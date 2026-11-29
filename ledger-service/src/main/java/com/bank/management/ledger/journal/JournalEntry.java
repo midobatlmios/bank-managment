@@ -47,6 +47,12 @@ public class JournalEntry {
     }
 
     public JournalEntry(JournalEntryDraft draft, Long createdBy, Instant createdAt) {
+        this(draft, null, createdBy, createdAt);
+    }
+
+    /** {@code reversesEntryId} is set only on a REVERSAL entry; the column is unique, so an entry is reversed at most once. */
+    public JournalEntry(JournalEntryDraft draft, Long reversesEntryId, Long createdBy, Instant createdAt) {
+        this.reversesEntryId = reversesEntryId;
         this.reference = UUID.randomUUID().toString();
         this.type = draft.type();
         this.source = draft.source();

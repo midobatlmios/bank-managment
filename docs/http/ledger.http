@@ -1,0 +1,88 @@
+### Ledger walk-through (task 1.28): open accounts -> deposit -> transfer -> statement
+#
+# How to run:
+#   1. Start MySQL, build once (mvn -DskipTests package), then start the app (dev profile is the default):
+#        java -jar ledger-service/target/ledger-service-0.1.0-SNAPSHOT.jar --server.port=8082
+#   2. Open this file in VS Code with the "REST Client" extension and click "Send Request"
+#      above each request, from top to bottom. Later requests reuse earlier answers
+#      through "# @name", e.g. {{aliceAccount.response.body.$.id}}.
+#      IntelliJ's HTTP client has no "# @name": copy the id and number by hand instead.
+#
+# Login in dev: the X-Debug-User-Id / X-Debug-Roles headers (replaced by real JWTs in task 3.10).
+# Each user may open one CURRENT account, so to run the whole file again, change @alice and @bob.
+
+@host = http://127.0.0.1:8082
+@alice = 101
+@bob = 102
+@cashier = 7
+
+### 0. Products (public, no login)
+GET {{host}}/api/products
+
+### 1. Alice opens her own CURRENT account (customer)
+# @name aliceAccount
+POST {{host}}/api/accounts
+X-Debug-User-Id: {{alice}}
+X-Debug-Roles: CUSTOMER
+Content-Type: application/json
+
+{ "productCode": "CURRENT" }
+
+### 2. A cashier opens a CURRENT account for Bob (employee)
+# @name bobAccount
+POST {{host}}/api/accounts/for-user/{{bob}}
+X-Debug-User-Id: {{cashier}}
+X-Debug-Roles: EMPLOYEE
+Content-Type: application/json
+
+{ "productCode": "CURRENT" }
+
+### 3. Alice brings 1,000.00 in cash (employee). Under 50,000, so no second approval.
+# Send it twice: the same Idempotency-Key gives the same answer and the money moves once.
+POST {{host}}/api/cash/deposits
+X-Debug-User-Id: {{cashier}}
+X-Debug-Roles: EMPLOYEE
+Idempotency-Key: walkthrough-deposit-{{alice}}
+Content-Type: application/json
+
+{ "accountId": {{aliceAccount.response.body.$.id}}, "amount": 1000.00 }
+
+### 4. Alice checks Bob's number before paying (shows the masked name, never the balance)
+GET {{host}}/api/accounts/lookup?number={{bobAccount.response.body.$.accountNumber}}
+X-Debug-User-Id: {{alice}}
+X-Debug-Roles: CUSTOMER
+
+### 5. Alice sends 300.00 to Bob -> 201 COMPLETED (the dev fraud stub always says ALLOW)
+# @name transfer
+POST {{host}}/api/transfers
+X-Debug-User-Id: {{alice}}
+X-Debug-Roles: CUSTOMER
+Idempotency-Key: walkthrough-transfer-{{alice}}
+Content-Type: application/json
+
+{
+  "fromAccountId": {{aliceAccount.response.body.$.id}},
+  "toAccountNumber": "{{bobAccount.response.body.$.accountNumber}}",
+  "amount": 300.00,
+  "description": "Walk-through: rent"
+}
+
+### 6. Alice's statement: the deposit (+1,000) and the transfer (-300), balanceAfter 700.00
+GET {{host}}/api/accounts/{{aliceAccount.response.body.$.id}}/statement
+X-Debug-User-Id: {{alice}}
+X-Debug-Roles: CUSTOMER
+
+### 7. Bob's statement: one CREDIT of 300.00 with the transfer's reference
+GET {{host}}/api/accounts/{{bobAccount.response.body.$.id}}/statement
+X-Debug-User-Id: {{bob}}
+X-Debug-Roles: CUSTOMER
+
+### 8. Alice's statement as CSV (dates are bank days; replace them with today)
+GET {{host}}/api/accounts/{{aliceAccount.response.body.$.id}}/statement/export?from=2026-11-01&to=2026-12-31
+X-Debug-User-Id: {{alice}}
+X-Debug-Roles: CUSTOMER
+
+### 9. Her transfer, as she sees it
+GET {{host}}/api/transfers/{{transfer.response.body.$.id}}
+X-Debug-User-Id: {{alice}}
+X-Debug-Roles: CUSTOMER

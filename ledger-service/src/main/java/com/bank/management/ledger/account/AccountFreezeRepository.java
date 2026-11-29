@@ -15,6 +15,8 @@ public interface AccountFreezeRepository extends JpaRepository<AccountFreeze, Lo
 
     Optional<AccountFreeze> findByIdAndAccountId(long id, long accountId);
 
+    List<AccountFreeze> findAllByAccountIdAndTypeAndReleasedAtIsNull(long accountId, FreezeType type);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select freeze from AccountFreeze freeze where freeze.id = :id and freeze.accountId = :accountId")
     Optional<AccountFreeze> findByIdAndAccountIdForUpdate(

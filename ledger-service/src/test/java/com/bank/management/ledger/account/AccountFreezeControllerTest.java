@@ -101,6 +101,34 @@ class AccountFreezeControllerTest {
                 "SELECT COUNT(*) FROM audit_log WHERE action = 'ACCOUNT_FREEZE_RELEASED' AND target_id = ?",
                 Integer.class,
                 account.getId().toString()));
+        assertEquals(2, outboxEventCount("account.frozen", account.getId()));
+        assertEquals(0, outboxEventCount("account.unfrozen", account.getId()),
+                "the account still has one active freeze, so it is not unfrozen");
+    }
+
+    @Test
+    void releasingTheLastFreezeWritesAccountUnfrozenEvent() throws Exception {
+        LedgerAccount account = createCustomerAccount(15);
+        long firstFreezeId = createFreeze(account.getId(), "Manual review");
+        long secondFreezeId = createFreeze(account.getId(), "Additional review");
+
+        releaseFreeze(account.getId(), firstFreezeId);
+        assertEquals(0, outboxEventCount("account.unfrozen", account.getId()));
+
+        releaseFreeze(account.getId(), secondFreezeId);
+        assertFalse(freezeService.isFrozen(account.getId()));
+        assertEquals(1, outboxEventCount("account.unfrozen", account.getId()));
+
+        String payload = jdbcTemplate.queryForObject(
+                "SELECT payload FROM outbox_events WHERE event_type = 'account.unfrozen' "
+                        + "AND JSON_EXTRACT(payload, '$.payload.accountId') = ?",
+                String.class,
+                account.getId());
+        JsonNode event = objectMapper.readTree(payload);
+        assertEquals("account_freeze:" + secondFreezeId, event.get("aggregateId").asText());
+        assertEquals(2, event.get("aggregateVersion").asLong());
+        assertEquals(15, event.get("payload").get("userId").asLong());
+        assertEquals("MANUAL", event.get("payload").get("freezeType").asText());
     }
 
     @Test
@@ -193,6 +221,26 @@ class AccountFreezeControllerTest {
                 .andReturn();
         JsonNode response = objectMapper.readTree(result.getResponse().getContentAsString());
         return response.get("id").asLong();
+    }
+
+    private void releaseFreeze(long accountId, long freezeId) throws Exception {
+        mockMvc.perform(post(
+                                "/api/accounts/{accountId}/freezes/{freezeId}/release",
+                                accountId,
+                                freezeId)
+                        .with(asEmployee(7))
+                        .contentType("application/json")
+                        .content("{\"note\":\"Reviewed\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private int outboxEventCount(String eventType, long accountId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM outbox_events WHERE event_type = ? "
+                        + "AND JSON_EXTRACT(payload, '$.payload.accountId') = ?",
+                Integer.class,
+                eventType,
+                accountId);
     }
 
     private LedgerAccount createCustomerAccount(long ownerUserId) {

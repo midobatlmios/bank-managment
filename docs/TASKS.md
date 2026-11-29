@@ -16,8 +16,8 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 
 | Phase | Tasks | Status |
 |---|---|---|
-| 0. Setup | 0.1 – 0.8 | ☐ |
-| 1. Ledger core | 1.1 – 1.28 | ☐ |
+| 0. Setup | 0.1 – 0.8 | ☑ |
+| 1. Ledger core | 1.1 – 1.28 | ☑ |
 | 2. Prove it | 2.1 – 2.12 | ☐ |
 | 3. Security | 3.1 – 3.14 | ☐ |
 | 4. Events | 4.1 – 4.14 | ☐ |
@@ -208,54 +208,54 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §8.5 (step 5)
 - **Done when:** both stubs exist and are selectable in tests.
 
-### [ ] 1.20 Transfers part 1: validation and read-only checks
+### [x] 1.20 Transfers part 1: validation and read-only checks
 - Request record + bean validation. `Idempotency-Key` 8–64 chars.
 - Read-only transaction: source owned and ACTIVE, destination found by number and ACTIVE, not the same account, same currency, ≤ per-transfer limit.
 - **Refs:** §8.5 (steps 1–4)
 - **Done when:** tests for each failure code (`SAME_ACCOUNT`, `CURRENCY_MISMATCH`, `PER_TRANSFER_LIMIT_EXCEEDED`, 404 destination).
 
-### [ ] 1.21 Transfers part 2: the money transaction
+### [x] 1.21 Transfers part 2: the money transaction
 - READ COMMITTED transaction, **lock first**, re-check status/freezes, daily limit (COMPLETED + ON_HOLD today, excluding itself, Casablanca "today"), post, save COMPLETED + outbox `transfer.completed` + idempotency → 201.
 - Business failure → rollback, then a new transaction saves FAILED + `transfer.failed` + idempotency → 422.
 - **Refs:** §5.1, §5.2, §8.5 (steps 6–7)
 - **Done when:** tests: success, insufficient funds, daily limit, frozen source, retry with same key returns the same response.
 
-### [ ] 1.22 Transfers part 3: fraud outcomes and reading
+### [x] 1.22 Transfers part 3: fraud outcomes and reading
 - Use the fraud client: ALLOW → 1.21; REVIEW → ON_HOLD (202); BLOCK → REJECTED (422); unavailable → < 2,000 UNCHECKED and continue, ≥ 2,000 ON_HOLD `FRAUD_UNAVAILABLE`. Each save writes outbox + idempotency.
 - `GET /api/transfers/{id}`, `GET /api/transfers/my`, `POST /api/transfers/{id}/cancel` (only ON_HOLD), `POST /api/transfers/search` (staff).
 - **Refs:** §8.3 (Transfers), §8.5
 - **Done when:** tests for each fraud outcome and for cancel.
 
-### [ ] 1.23 Account lookup
+### [x] 1.23 Account lookup
 - `GET /api/accounts/lookup?number=` → `accountNumber, ownerDisplayName, currency`, ACTIVE accounts only, never the balance. (Rate limit comes in 3.13.)
 - **Refs:** §8.3, §6.4
 - **Done when:** tests: active account found, closed account → 404, invalid number → 400.
 
-### [ ] 1.24 Statements and CSV export
+### [x] 1.24 Statements and CSV export
 - `GET /api/accounts/{id}/statement?from&to&page&size` → postings with `balanceAfter`, entry type, description, reference.
 - `GET /api/accounts/{id}/statement/export` → CSV.
 - **Refs:** §8.3
 - **Done when:** tests: paging and date filter work; CSV has a header and one line per posting.
 
-### [ ] 1.25 Limits and closing
+### [x] 1.25 Limits and closing
 - `PUT /api/accounts/{id}/limits` (ADMIN, audited).
 - `POST /api/accounts/{id}/close`: balance 0, no ON_HOLD transfers, no PENDING_APPROVAL cash; outbox `account.closed`.
 - **Refs:** §8.3, §8.4 (Closing, Changing limits)
 - **Done when:** tests for each refusal reason and a successful close.
 
-### [ ] 1.26 Reversals
+### [x] 1.26 Reversals
 - `POST /api/journal-entries/{id}/reverse` (ADMIN, reason 5–500 chars), `GET /api/journal-entries/{id}`.
 - Mirror postings, `reverses_entry_id`, bypass freeze/overdraft, add `NEGATIVE_BALANCE` freeze when needed, refuse CLOSED accounts and REVERSAL entries, audit.
 - **Refs:** §8.4 (Reversals), §5.3
 - **Done when:** tests: reversing a deposit, reversing twice (409), reversal causing NEGATIVE_BALANCE freeze.
 
-### [ ] 1.27 Account search and admin stats
+### [x] 1.27 Account search and admin stats
 - `POST /api/accounts/search` (EMPLOYEE, ADMIN): filters by number, owner id, status, product, frozen yes/no, balance range; paging and sorting.
 - `GET /api/admin/stats` (ADMIN): accounts by product and status, transfers by status, volume per day.
 - **Refs:** §8.3 (Accounts, Journal and admin)
 - **Done when:** tests for each filter and for the role rules.
 
-### [ ] 1.28 Phase 1 wrap-up
+### [x] 1.28 Phase 1 wrap-up
 - Check that every event in §8.8 is written by some task (the publisher comes in Phase 4).
 - Swagger: every endpoint has a summary and example.
 - A `docs/http/ledger.http` file (IntelliJ / VS Code REST Client) that walks through: open account → deposit → transfer → statement.

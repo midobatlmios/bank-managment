@@ -122,6 +122,8 @@ class CashControllerTest {
                 objectMapper.readTree(replay.getResponse().getContentAsString())
                         .get("reference")
                         .asText());
+        // Character for character, so "125.50" can't quietly come back as "125.5" (§5.1).
+        assertEquals(first.getResponse().getContentAsString(), replay.getResponse().getContentAsString());
         assertEquals(0, balance(accountId).compareTo(new BigDecimal("125.50")));
         assertEquals(1, count("SELECT COUNT(*) FROM cash_operations WHERE reference = ?", reference));
         assertEquals(2, count(

@@ -4,14 +4,18 @@ import com.bank.management.common.core.error.BusinessException;
 import com.bank.management.common.core.error.ConflictException;
 import com.bank.management.common.core.error.ErrorCode;
 import com.bank.management.common.core.error.NotFoundException;
+import com.bank.management.common.core.event.EventEnvelope;
+import com.bank.management.common.core.mask.Mask;
 import com.bank.management.ledger.directory.KycStatus;
 import com.bank.management.ledger.directory.UserDirectoryClient;
 import com.bank.management.ledger.directory.UserDirectoryStatus;
 import com.bank.management.ledger.directory.UserDirectorySummary;
 import com.bank.management.common.web.security.CurrentUser;
+import com.bank.management.ledger.outbox.OutboxService;
 import com.bank.management.ledger.security.CurrentUserProvider;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +27,7 @@ public class AccountService {
     private final AccountNumberGenerator accountNumberGenerator;
     private final UserDirectoryClient userDirectoryClient;
     private final CurrentUserProvider currentUserProvider;
+    private final OutboxService outboxService;
 
     public AccountService(
             AccountProductRepository productRepository,
@@ -30,13 +35,15 @@ public class AccountService {
             AccountFreezeService freezeService,
             AccountNumberGenerator accountNumberGenerator,
             UserDirectoryClient userDirectoryClient,
-            CurrentUserProvider currentUserProvider) {
+            CurrentUserProvider currentUserProvider,
+            OutboxService outboxService) {
         this.productRepository = productRepository;
         this.accountRepository = accountRepository;
         this.freezeService = freezeService;
         this.accountNumberGenerator = accountNumberGenerator;
         this.userDirectoryClient = userDirectoryClient;
         this.currentUserProvider = currentUserProvider;
+        this.outboxService = outboxService;
     }
 
     @Transactional
@@ -81,7 +88,22 @@ public class AccountService {
                 userId,
                 user.displayName(),
                 now);
-        return AccountResponse.from(accountRepository.saveAndFlush(account));
+        LedgerAccount saved = accountRepository.saveAndFlush(account);
+        // Same transaction as the account row: either both exist or neither does (DESIGN §5.4).
+        outboxService.add(new EventEnvelope<>(
+                UUID.randomUUID(),
+                "account.opened",
+                1,
+                now,
+                "ledger-service",
+                "account:" + saved.getId(),
+                saved.getVersion(),
+                new AccountOpenedEvent(
+                        saved.getId(),
+                        userId,
+                        Mask.accountNumber(saved.getAccountNumber()),
+                        product.getCode())));
+        return AccountResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -111,5 +133,26 @@ public class AccountService {
                 ? freezeService.activeFreezes(account.getId())
                 : List.of();
         return AccountResponse.from(account, frozen, activeFreezes);
+    }
+
+    /**
+     * Any logged-in user may look up an account number before paying it (DESIGN §8.3).
+     *
+     * <p>400 first, then 404. A number that fails the format or the mod-97 check key (§8.2)
+     * is a typo, and telling the user "invalid number" helps them fix it. It reveals nothing,
+     * because anyone can compute a check key. A number that is valid but not an ACTIVE account
+     * (missing or CLOSED) always gets the same 404, so nobody can tell which closed numbers exist.
+     */
+    @Transactional(readOnly = true)
+    public AccountLookupResponse lookup(String accountNumber) {
+        if (!accountNumberGenerator.isValid(accountNumber)) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "number must be a valid 24-digit account number of this bank");
+        }
+        return accountRepository.findCustomerAccountByAccountNumber(accountNumber)
+                .filter(account -> account.getStatus() == AccountStatus.ACTIVE)
+                .map(AccountLookupResponse::from)
+                .orElseThrow(() -> new NotFoundException("Account not found"));
     }
 }

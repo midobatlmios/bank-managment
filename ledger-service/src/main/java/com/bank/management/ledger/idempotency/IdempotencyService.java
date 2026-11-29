@@ -23,8 +23,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
 
 @Service
 public class IdempotencyService {
@@ -33,10 +35,17 @@ public class IdempotencyService {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    /**
+     * Reads stored responses keeping every number exact: 300.00 stays a BigDecimal with two
+     * decimals. The default reader turns it into a double (300.0), so a replay would show a
+     * different amount format than the first answer.
+     */
+    private final ObjectReader exactReader;
 
     public IdempotencyService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
+        this.exactReader = objectMapper.reader(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     }
 
     public String hashRequest(Object request) {
@@ -107,7 +116,7 @@ public class IdempotencyService {
                     key,
                     requestHash,
                     responseStatus,
-                    objectMapper.readTree(serializedBody),
+                    exactReader.readTree(serializedBody),
                     now,
                     expiresAt);
         } catch (DuplicateKeyException exception) {
@@ -132,7 +141,7 @@ public class IdempotencyService {
                         key,
                         requestHash,
                         responseStatus,
-                        objectMapper.readTree(serializedBody),
+                        exactReader.readTree(serializedBody),
                         now,
                         expiresAt);
             }
@@ -167,7 +176,7 @@ public class IdempotencyService {
                 resultSet.getString("idem_key"),
                 resultSet.getString("request_hash"),
                 resultSet.getInt("response_status"),
-                objectMapper.readTree(resultSet.getString("response_body")),
+                exactReader.readTree(resultSet.getString("response_body")),
                 resultSet.getTimestamp("created_at").toInstant(),
                 resultSet.getTimestamp("expires_at").toInstant());
     }

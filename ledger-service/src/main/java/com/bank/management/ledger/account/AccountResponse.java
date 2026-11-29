@@ -17,6 +17,7 @@ public record AccountResponse(
         BigDecimal perTransferLimit,
         AccountStatus status,
         Instant openedAt,
+        Instant closedAt,
         boolean frozen,
         List<AccountFreezeResponse> activeFreezes) {
     public static AccountResponse from(LedgerAccount account) {
@@ -40,6 +41,7 @@ public record AccountResponse(
                 account.getPerTransferLimit(),
                 account.getStatus(),
                 account.getOpenedAt(),
+                account.getClosedAt(),
                 frozen,
                 activeFreezes);
     }

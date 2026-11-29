@@ -1,3 +1,4 @@
 spring:
   datasource:
-    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/ledger_test
+    # Same as dev: every timestamp is written as UTC, whoever writes it. See DESIGN §17.
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/ledger_test?connectionTimeZone=UTC

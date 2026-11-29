@@ -30,6 +30,10 @@ management:
     health:
       show-details: never
 
+springdoc:
+  # Only the real API. Keeps test-only controllers (and anything internal) out of Swagger.
+  paths-to-match: /api/**
+
 banking:
   business-time-zone: Africa/Casablanca
   bank-code: ${BANK_CODE:127}

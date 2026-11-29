@@ -186,6 +186,8 @@ scope = "<operation>:<userId>"  e.g. "transfer:15", "cash:7"
 4. **Every outcome that creates a business record is stored**: COMPLETED, ON_HOLD, REJECTED and FAILED transfers, and cash operations (including PENDING_APPROVAL). A retry then gets the same answer and never triggers a second fraud check or a second transfer. Validation errors (400) and 503s are not stored, so they can be retried.
 5. Records expire after 7 days (nightly cleanup).
 
+Reversals (`POST /api/journal-entries/{id}/reverse`) don't take an `Idempotency-Key`: they are idempotent by nature, because `reverses_entry_id` is unique. A retry gets `409 ALREADY_REVERSED` and no money moves twice.
+
 **Ledger level**: each journal entry has a unique `(source, source_ref)`. Client keys are never used directly as `source_ref`, so they cannot collide with internal references.
 
 | Source | source_ref |
@@ -217,8 +219,9 @@ account_freezes: type (MANUAL | FRAUD | NEGATIVE_BALANCE), reason, external_ref,
 
 - An account is frozen while it has **at least one** unreleased freeze.
 - Releasing one freeze does not release the others.
+- Events: `account.frozen` is written for **every** new freeze. `account.unfrozen` is written only when the **last** active freeze is released, so it is never sent while the account still can't send money. Both use the freeze as the aggregate (`account_freeze:{id}`, version 1 = created, 2 = released).
 - `FRAUD` freezes are linked to the alert id (`external_ref`). Resolving the alert as FALSE_POSITIVE releases exactly that freeze.
-- `NEGATIVE_BALANCE` is added automatically when a bank-initiated correction (a reversal) pushes the balance below `−overdraftLimit`. It is released automatically when the balance recovers.
+- `NEGATIVE_BALANCE` is added automatically when a bank-initiated correction (a reversal) pushes the balance below `−overdraftLimit`. It is released automatically when the balance recovers (any posting that brings it back to `≥ −overdraftLimit`). Both happen inside `PostingService`, in the posting's own transaction, and write the usual `account.frozen` / `account.unfrozen` events. There is at most one active `NEGATIVE_BALANCE` freeze per account.
 
 ### 5.4 Transactional outbox (every producer)
 
@@ -494,7 +497,7 @@ CREATE TABLE idempotency_records (
   idem_key         VARCHAR(64) NOT NULL,
   request_hash     CHAR(64)    NOT NULL,
   response_status  INT         NOT NULL,
-  response_body    JSON        NOT NULL,
+  response_body    MEDIUMTEXT  NOT NULL,   -- exact text (V5): a JSON column turned 300.00 into 300.0
   created_at       DATETIME(6) NOT NULL,
   expires_at       DATETIME(6) NOT NULL,
   UNIQUE KEY uk_scope_key (scope, idem_key)
@@ -514,6 +517,7 @@ CREATE TABLE reconciliation_runs (
 
 `bank (3) + branch (3) + sequence (16, zero-padded) + check key (2)` = 24 digits.
 Check key = `97 − (first 22 digits as BigInteger mod 97)`. The sequence comes from a table, so numbers never repeat.
+The lookup answers `400` for a number that isn't valid for this bank (format, check key or bank/branch prefix): that's a typo, and the check key exists to catch it. A valid number that isn't an ACTIVE account (missing or CLOSED) gets `404`.
 
 ### 8.3 Endpoints
 
@@ -534,7 +538,7 @@ Check key = `97 − (first 22 digits as BigInteger mod 97)`. The sequence comes 
 | GET | `/api/accounts/my` | CUSTOMER | |
 | GET | `/api/accounts/{id}` | Owner, EMPLOYEE, ADMIN | Includes `frozen` and the active freezes (staff only) |
 | GET | `/api/accounts/{id}/statement?from&to&page&size` | Owner, staff | Postings with `balanceAfter` |
-| GET | `/api/accounts/{id}/statement/export?from&to` | Owner, staff | CSV |
+| GET | `/api/accounts/{id}/statement/export?from&to` | Owner, staff | CSV, oldest first. `from` and `to` required, at most 366 days. Cells starting with `= + - @` get a leading `'` (formula injection) |
 | GET | `/api/accounts/lookup?number=` | Logged in | `{ accountNumber, ownerDisplayName, currency }` for ACTIVE accounts only. Rate limited |
 | POST | `/api/accounts/{id}/freezes` | EMPLOYEE | `{ reason }` → MANUAL freeze |
 | POST | `/api/accounts/{id}/freezes/{freezeId}/release` | EMPLOYEE (MANUAL), ADMIN (any) | `{ note }` |
@@ -569,7 +573,7 @@ Check key = `97 − (first 22 digits as BigInteger mod 97)`. The sequence comes 
 | POST | `/api/journal-entries/{id}/reverse` | ADMIN, body `{ reason }` (5–500 chars) |
 | POST | `/api/admin/reconciliation/run` | ADMIN |
 | GET | `/api/admin/reconciliation/runs` | ADMIN |
-| GET | `/api/admin/stats` | ADMIN: totals per type and status, volume per day |
+| GET | `/api/admin/stats?days=30` | ADMIN: accounts per product and status, transfers per status (count and total), volume of COMPLETED transfers per bank day (by `completed_at`, zero-filled, 1–366 days) |
 
 ### 8.4 Business rules
 
@@ -593,10 +597,13 @@ Check key = `97 − (first 22 digits as BigInteger mod 97)`. The sequence comes 
 **Reversals (ADMIN)**
 - Allowed on DEPOSIT, WITHDRAWAL, TRANSFER (the whole entry, both sides) and FEE entries. Not on a REVERSAL, and not twice (unique `reverses_entry_id`).
 - A reversal **always applies** (freezes and overdraft don't stop it), because corrections must be possible. If an account ends up below `−overdraft_limit`, a `NEGATIVE_BALANCE` freeze is added automatically.
-- Exception: a reversal that touches a **CLOSED** account is refused (`409 ACCOUNT_CLOSED`). Accounts can only be closed at balance 0, so this is rare. It's listed under Known limitations.
+- Exception: a reversal that touches a **CLOSED** account is refused (`422 ACCOUNT_CLOSED`, the same status the code has everywhere else; one code, one status). Accounts can only be closed at balance 0, so this is rare. It's listed under Known limitations.
+- The reversal entry: type and source `REVERSAL`, `source_ref` = the original entry's reference, `reverses_entry_id` = its id, `created_by` = the admin. Its description holds the reason (cut to 255 characters); the full reason is in the audit log.
+- The business row (transfer, cash operation) keeps its status: the reversal is a correction in the books, visible on both statements.
 
 **Closing**
 - Balance exactly 0, no ON_HOLD transfers, no PENDING_APPROVAL cash operations. The status becomes CLOSED. Nothing is deleted.
+- "No ON_HOLD transfers" counts **both directions**: a held transfer into the account would fail on release (credits to CLOSED are refused). Each refusal is `409 INVALID_STATE` with a message saying why. The account row is locked first, so a transfer posting at the same moment finishes before the balance is checked.
 
 **Changing limits**
 - Lowering `overdraft_limit` below the current negative balance is allowed. Further debits are simply rejected until the balance recovers.
@@ -610,6 +617,7 @@ POST /api/transfers  { fromAccountId, toAccountNumber, amount, description }
 1. **Validate** the request: amount > 0, at most 2 decimals, description ≤ 140 chars.
 2. **Idempotency lookup** (scope `transfer:{userId}`). If found → return the stored response, or 409 if the body hash differs.
 3. **Read-only checks** in their own read-only transaction (no locks yet): the source belongs to the user and is ACTIVE; the destination exists and is ACTIVE; they are different accounts with the same currency; amount ≤ `per_transfer_limit`.
+   - Failures: source missing or not the user's → `404`; source CLOSED → `422 ACCOUNT_CLOSED`; destination missing **or CLOSED** → `404` (same answer as the lookup, so closed numbers can't be probed); `400 SAME_ACCOUNT`; `400 CURRENCY_MISMATCH`; `422 PER_TRANSFER_LIMIT_EXCEEDED`.
 4. Generate the transfer `reference` (UUID).
 5. **Fraud pre-check** (HTTP interface client, 800 ms timeout, circuit breaker, **no retry**). This happens **outside** the database transaction, so no locks are held during a network call.
    - `ALLOW` → continue.
@@ -813,12 +821,16 @@ Each consumer queue retries 3 times with backoff, then goes to its `.dlq`.
 | 400 | `VALIDATION_FAILED`, `SAME_ACCOUNT`, `CURRENCY_MISMATCH` |
 | 401 | `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `TOKEN_EXPIRED` |
 | 403 | `FORBIDDEN`, `ACCOUNT_LOCKED`, `KYC_NOT_VERIFIED` |
-| 404 | `NOT_FOUND` (also used for other users' resources) |
+| 404 | `NOT_FOUND` (also used for other users' resources and unknown paths) |
+| 405 | `METHOD_NOT_ALLOWED` |
 | 409 | `CONFLICT`, `IDEMPOTENCY_KEY_REUSED`, `ALREADY_REVERSED`, `INVALID_STATE`, `DUPLICATE` |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` |
 | 422 | `INSUFFICIENT_FUNDS`, `DAILY_LIMIT_EXCEEDED`, `PER_TRANSFER_LIMIT_EXCEEDED`, `ACCOUNT_FROZEN`, `ACCOUNT_CLOSED`, `TRANSFER_REJECTED` |
 | 429 | `RATE_LIMITED` |
 | 500 | `INTERNAL_ERROR` |
 | 503 | `SERVICE_UNAVAILABLE` |
+
+A 500 means **the server** broke, never the client. Client mistakes that Spring detects before our code runs get a 4xx with the same body: unreadable JSON, a wrong type (`?size=abc`, `/transfers/abc`), a missing parameter or header → `400 VALIDATION_FAILED`; unknown path → `404`; wrong method → `405`; wrong `Content-Type` → `415`.
 
 ---
 
@@ -933,6 +945,8 @@ CREATE DATABASE notification_db;
 ```
 
 **Secrets** (environment variables, never committed): DB passwords, JWT private key path, AES and HMAC keys, service keys, SMTP credentials, initial admin password.
+
+**Time zone**: every `DATETIME` column holds **UTC**, whoever writes it. Hibernate gets `hibernate.jdbc.time_zone: UTC`, and every datasource URL ends with `?connectionTimeZone=UTC`, so plain JDBC (`JdbcTemplate`) writes UTC too. Without the URL setting the driver used the JVM's zone, and the same moment was stored one hour apart depending on the writer. The bank's business day (Casablanca) is applied in Java, never stored.
 
 **Seed data**:
 - Flyway SQL seeds products CURRENT and SAVINGS, the system accounts plus the opening equity entry, and the 5 fraud rules.

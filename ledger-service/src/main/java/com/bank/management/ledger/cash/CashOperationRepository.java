@@ -14,4 +14,7 @@ public interface CashOperationRepository extends JpaRepository<CashOperation, Lo
     Optional<CashOperation> findByIdForUpdate(@Param("id") long id);
 
     List<CashOperation> findAllByStatusOrderByCreatedAtAscIdAsc(CashOperationStatus status);
+
+    /** Closing (§8.4): a cash operation waiting for its second approver blocks a close. */
+    boolean existsByAccountIdAndStatus(long accountId, CashOperationStatus status);
 }

@@ -20,6 +20,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -39,15 +40,30 @@ class LedgerServiceApplicationTests {
     }
 
     @Test
-    void adminEndpointRejectsRequestWithoutUser() throws Exception {
-        mockMvc.perform(get("/test/admin"))
-                .andExpect(status().isUnauthorized());
+    void adminEndpointRejectsRequestWithoutUserWithTheDocumentedBody() throws Exception {
+        String correlationId = "ledger-401-test";
+        mockMvc.perform(get("/test/admin").header(CorrelationIdFilter.HEADER_NAME, correlationId))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(CorrelationIdFilter.HEADER_NAME, correlationId))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").isNotEmpty())
+                .andExpect(jsonPath("$.timestamp").isNotEmpty())
+                .andExpect(jsonPath("$.path").value("/test/admin"))
+                .andExpect(jsonPath("$.correlationId").value(correlationId))
+                .andExpect(jsonPath("$.errors").isArray());
     }
 
+    /**
+     * Runs with the whole app, so GlobalExceptionHandler (which has a catch-all for Exception)
+     * is loaded too. This proves a denied @PreAuthorize gives 403, not 500.
+     */
     @Test
-    void adminEndpointRejectsCustomer() throws Exception {
+    void adminEndpointRejectsCustomerWithTheDocumentedBody() throws Exception {
         mockMvc.perform(get("/test/admin").with(asCustomer(15)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.path").value("/test/admin"))
+                .andExpect(jsonPath("$.correlationId").isNotEmpty());
     }
 
     @Test
@@ -136,7 +152,14 @@ class LedgerServiceApplicationTests {
         org.junit.jupiter.api.Assertions.assertEquals(1, sequenceStart);
     }
 
+    /**
+     * @Transactional: this test inserts a system account and a journal entry with plain SQL.
+     * Without a rollback, every `mvn verify` left one more empty entry in ledger_test (found
+     * by the "every journal entry is balanced" check in task 1.28). A failed INSERT inside the
+     * transaction is fine on MySQL: only that one statement is undone, not the transaction.
+     */
     @Test
+    @Transactional
     void journalAndPostingsMigrationCreatesTablesAndRejectsZeroAmount() {
         Integer tableCount = jdbcTemplate.queryForObject(
                 """

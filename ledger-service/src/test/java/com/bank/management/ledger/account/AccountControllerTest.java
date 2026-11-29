@@ -36,6 +36,52 @@ class AccountControllerTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @Test
+    void openingAnAccountWritesOneAccountOpenedEventWithMaskedNumber() throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/accounts")
+                        .with(asCustomer(15))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(openRequest("CURRENT")))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode account = objectMapper.readTree(result.getResponse().getContentAsString());
+        long accountId = account.get("id").asLong();
+        String accountNumber = account.get("accountNumber").asText();
+
+        // A refused second opening (409) must not write an event.
+        mockMvc.perform(post("/api/accounts")
+                        .with(asCustomer(15))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(openRequest("CURRENT")))
+                .andExpect(status().isConflict());
+
+        java.util.List<String> payloads = jdbcTemplate.queryForList(
+                "SELECT payload FROM outbox_events WHERE event_type = 'account.opened' "
+                        + "AND aggregate_type = 'account' AND aggregate_id = ?",
+                String.class,
+                Long.toString(accountId));
+        org.junit.jupiter.api.Assertions.assertEquals(1, payloads.size());
+        JsonNode event = objectMapper.readTree(payloads.get(0));
+        JsonNode payload = event.get("payload");
+        org.junit.jupiter.api.Assertions.assertEquals(accountId, payload.get("accountId").asLong());
+        org.junit.jupiter.api.Assertions.assertEquals(15, payload.get("userId").asLong());
+        org.junit.jupiter.api.Assertions.assertEquals("CURRENT", payload.get("productCode").asText());
+        String maskedNumber = payload.get("accountNumber").asText();
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "*".repeat(20) + accountNumber.substring(20),
+                maskedNumber,
+                "the full account number must never leave the ledger in an event");
+        org.junit.jupiter.api.Assertions.assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM outbox_events WHERE payload LIKE ?",
+                        Integer.class,
+                        "%" + accountNumber + "%"));
+    }
+
     @Test
     void customerCanOpenAccountWithProductDefaultsAndZeroBalance() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/accounts")

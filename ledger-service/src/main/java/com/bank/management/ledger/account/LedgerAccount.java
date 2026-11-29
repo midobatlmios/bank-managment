@@ -192,4 +192,35 @@ public class LedgerAccount {
         this.balance = newBalance;
         this.updatedAt = timestamp;
     }
+
+    /**
+     * DESIGN §8.4 "Changing limits". Lowering the overdraft below a balance that is already
+     * negative is allowed on purpose: nothing is taken back, further debits are just refused
+     * (PostingService checks {@code balance - amount >= -overdraftLimit}) until money comes in.
+     */
+    public void changeLimits(
+            BigDecimal dailyTransferLimit,
+            BigDecimal perTransferLimit,
+            BigDecimal overdraftLimit,
+            Instant timestamp) {
+        requireCustomer();
+        this.dailyTransferLimit = dailyTransferLimit;
+        this.perTransferLimit = perTransferLimit;
+        this.overdraftLimit = overdraftLimit;
+        this.updatedAt = timestamp;
+    }
+
+    /** The caller checks the business rules first (§8.4 "Closing"). Nothing is ever deleted. */
+    public void close(Instant timestamp) {
+        requireCustomer();
+        this.status = AccountStatus.CLOSED;
+        this.closedAt = timestamp;
+        this.updatedAt = timestamp;
+    }
+
+    private void requireCustomer() {
+        if (kind != AccountKind.CUSTOMER) {
+            throw new IllegalStateException("Only customer accounts can be changed this way");
+        }
+    }
 }

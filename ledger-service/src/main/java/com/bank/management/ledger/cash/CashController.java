@@ -1,5 +1,7 @@
 package com.bank.management.ledger.cash;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "Cash desk")
 @RequestMapping("/api/cash")
 public class CashController {
     private final CashOperationService cashOperationService;
@@ -24,6 +27,7 @@ public class CashController {
 
     @PostMapping("/deposits")
     @PreAuthorize("hasRole('EMPLOYEE')")
+    @Operation(summary = "Cash deposit (employee); 50,000 or more waits for a second employee")
     public ResponseEntity<CashOperationResponse> deposit(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody CashOperationRequest request) {
@@ -33,6 +37,7 @@ public class CashController {
 
     @PostMapping("/withdrawals")
     @PreAuthorize("hasRole('EMPLOYEE')")
+    @Operation(summary = "Cash withdrawal (employee); 50,000 or more waits for a second employee")
     public ResponseEntity<CashOperationResponse> withdraw(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody CashOperationRequest request) {
@@ -42,6 +47,7 @@ public class CashController {
 
     @GetMapping("/operations")
     @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
+    @Operation(summary = "List cash operations by status (staff)")
     public List<CashOperationResponse> findOperations(
             @RequestParam(defaultValue = "PENDING_APPROVAL") CashOperationStatus status) {
         return cashOperationService.findOperations(status);
@@ -49,6 +55,7 @@ public class CashController {
 
     @PostMapping("/operations/{id}/approve")
     @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
+    @Operation(summary = "Approve a pending cash operation (not the requester)")
     public ResponseEntity<CashOperationResponse> approve(
             @PathVariable long id,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
@@ -58,6 +65,7 @@ public class CashController {
 
     @PostMapping("/operations/{id}/reject")
     @PreAuthorize("hasAnyRole('EMPLOYEE', 'ADMIN')")
+    @Operation(summary = "Reject a pending cash operation (not the requester)")
     public ResponseEntity<CashOperationResponse> reject(
             @PathVariable long id,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {

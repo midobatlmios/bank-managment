@@ -1,6 +1,7 @@
 package com.bank.management.ledger.config;
 
 import com.bank.management.ledger.security.DebugAuthenticationFilter;
+import com.bank.management.ledger.security.LedgerAuthenticationEntryPoint;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -9,7 +10,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.http.HttpStatus;
+import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods = false)
 @Profile({"dev", "test"})
@@ -23,7 +24,8 @@ public class TemporarySecurityConfiguration {
     @Bean
     SecurityFilterChain devSecurityFilterChain(
             HttpSecurity http,
-            DebugAuthenticationFilter debugAuthenticationFilter) throws Exception {
+            DebugAuthenticationFilter debugAuthenticationFilter,
+            ObjectMapper objectMapper) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .addFilterBefore(debugAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
@@ -37,9 +39,7 @@ public class TemporarySecurityConfiguration {
                         .permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptionHandling -> exceptionHandling
-                        .authenticationEntryPoint(
-                                (request, response, authenticationException) ->
-                                        response.sendError(HttpStatus.UNAUTHORIZED.value())))
+                        .authenticationEntryPoint(new LedgerAuthenticationEntryPoint(objectMapper)))
                 .build();
     }
 }
