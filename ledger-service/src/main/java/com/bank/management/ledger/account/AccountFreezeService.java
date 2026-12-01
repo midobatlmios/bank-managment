@@ -10,6 +10,7 @@ import com.bank.management.ledger.outbox.OutboxService;
 import com.bank.management.ledger.security.CurrentUserProvider;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,7 @@ public class AccountFreezeService {
     private final AuditService auditService;
     private final EntityManager entityManager;
     private final OutboxService outboxService;
+    private final Clock clock;
 
     public AccountFreezeService(
             AccountFreezeRepository freezeRepository,
@@ -33,7 +35,9 @@ public class AccountFreezeService {
             CurrentUserProvider currentUserProvider,
             AuditService auditService,
             EntityManager entityManager,
-            OutboxService outboxService) {
+            OutboxService outboxService,
+            Clock clock) {
+        this.clock = clock;
         this.freezeRepository = freezeRepository;
         this.accountRepository = accountRepository;
         this.currentUserProvider = currentUserProvider;
@@ -52,7 +56,7 @@ public class AccountFreezeService {
                 reason,
                 null,
                 currentUser.userId(),
-                Instant.now()));
+                Instant.now(clock)));
         auditService.record(
                 "ACCOUNT_FREEZE_CREATED",
                 "ACCOUNT",
@@ -77,7 +81,7 @@ public class AccountFreezeService {
                     "Employees may release manual freezes only");
         }
 
-        Instant releasedAt = Instant.now();
+        Instant releasedAt = Instant.now(clock);
         freeze.release(currentUser.userId(), note, releasedAt);
         auditService.record(
                 "ACCOUNT_FREEZE_RELEASED",

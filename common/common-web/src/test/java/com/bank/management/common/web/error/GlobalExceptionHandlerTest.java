@@ -2,13 +2,18 @@ package com.bank.management.common.web.error;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 import com.bank.management.common.core.error.ErrorCode;
 import com.bank.management.common.core.error.NotFoundException;
 import com.bank.management.common.web.filter.CorrelationIdFilter;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -19,6 +24,8 @@ import org.springframework.validation.method.MethodValidationResult;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 class GlobalExceptionHandlerTest {
     private static final String CORRELATION_ID = "request-42";
@@ -58,6 +65,34 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertEquals(ErrorCode.VALIDATION_FAILED.name(), response.getBody().code());
         assertEquals(new ApiFieldError("amount", "must be positive"), response.getBody().errors().get(0));
+    }
+
+    record Line(BigDecimal amount) {
+    }
+
+    record Entry(LocalDate day, List<Line> lines) {
+    }
+
+    /** A wrong type inside the JSON names the field (with its place in a list), never the value. */
+    @Test
+    void wrongTypeInsideJsonNamesTheFieldPath() {
+        ObjectMapper json = new ObjectMapper();
+
+        Throwable wrongDate = assertThrowsJackson(() -> json.readValue("{\"day\":\"yesterday\"}", Entry.class));
+        Throwable wrongAmount = assertThrowsJackson(
+                () -> json.readValue("{\"lines\":[{\"amount\":1},{\"amount\":\"abc\"}]}", Entry.class));
+        Throwable brokenJson = assertThrowsJackson(() -> json.readValue("{not json", Entry.class));
+
+        assertEquals("day", GlobalExceptionHandler.jsonField(wrongDate));
+        assertEquals("lines[1].amount", GlobalExceptionHandler.jsonField(wrongAmount));
+        assertNull(GlobalExceptionHandler.jsonField(brokenJson), "broken JSON has no field to blame");
+        assertNull(GlobalExceptionHandler.jsonField(new IllegalStateException("not from Jackson")));
+        // Spring wraps Jackson's exception; the field is still found.
+        assertEquals("day", GlobalExceptionHandler.jsonField(new IllegalStateException("wrapper", wrongDate)));
+    }
+
+    private static Throwable assertThrowsJackson(Executable executable) {
+        return assertThrows(JacksonException.class, executable);
     }
 
     @Test

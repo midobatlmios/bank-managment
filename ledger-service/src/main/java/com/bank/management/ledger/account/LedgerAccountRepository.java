@@ -21,6 +21,22 @@ public interface LedgerAccountRepository extends JpaRepository<LedgerAccount, Lo
             """)
     List<LedgerAccount> findCustomerAccountsByIdInForUpdate(@Param("ids") Collection<Long> ids);
 
+    /**
+     * {@code SELECT ... FOR SHARE}, ascending id. For transactions that insert rows pointing at
+     * these accounts without moving money (DESIGN §5.2 "Foreign keys lock too"): taking the
+     * shared locks here, in id order, stops the foreign-key checks from taking them later in
+     * column order, which could deadlock with a money transaction.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+            select account
+            from LedgerAccount account
+            where account.id in :ids
+              and account.kind = com.bank.management.ledger.account.AccountKind.CUSTOMER
+            order by account.id asc
+            """)
+    List<LedgerAccount> findCustomerAccountsByIdInForShare(@Param("ids") Collection<Long> ids);
+
     @Query("""
             select count(account)
             from LedgerAccount account

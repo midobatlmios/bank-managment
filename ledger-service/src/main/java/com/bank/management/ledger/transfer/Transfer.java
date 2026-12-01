@@ -167,6 +167,23 @@ public class Transfer {
         this.updatedAt = now;
     }
 
+    /** True when this is still a hold and its 48 h are over (DESIGN §8.5 "Held transfers"). */
+    public boolean holdHasExpired(Instant now) {
+        return status == TransferStatus.ON_HOLD && holdExpiresAt != null && !now.isBefore(holdExpiresAt);
+    }
+
+    /** The hold-expiry job: ON_HOLD → EXPIRED. Published as transfer.failed with code EXPIRED (§8.8). */
+    public void expire(Instant now) {
+        if (!holdHasExpired(now)) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_STATE,
+                    "Only a transfer whose hold has run out can expire");
+        }
+        this.status = TransferStatus.EXPIRED;
+        this.failureCode = "EXPIRED";
+        this.updatedAt = now;
+    }
+
     public Long getId() {
         return id;
     }

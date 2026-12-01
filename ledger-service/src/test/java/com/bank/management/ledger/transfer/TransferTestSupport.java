@@ -4,19 +4,13 @@ import static com.bank.management.ledger.test.MockMvcAuthSupport.asCustomer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import com.bank.management.ledger.account.AccountNumberGenerator;
-import com.bank.management.ledger.account.AccountProductRepository;
 import com.bank.management.ledger.account.LedgerAccount;
-import com.bank.management.ledger.account.LedgerAccountRepository;
 import com.bank.management.ledger.fraud.TestFraudClient;
-import com.bank.management.ledger.journal.JournalEntryDraft;
-import com.bank.management.ledger.journal.PostingDirection;
-import com.bank.management.ledger.journal.PostingLine;
-import com.bank.management.ledger.journal.PostingService;
+import com.bank.management.ledger.test.CleanDatabaseListener;
+import com.bank.management.ledger.test.TestAccounts;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -39,8 +33,8 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>Not @Transactional on purpose: a failed transfer rolls back one transaction and saves
  * FAILED in a new one (§8.5 step 7). Inside a test-wide transaction both would be the same
- * transaction and the test would prove nothing. So the tests really commit, and
- * {@link #cleanUp()} deletes what they made.
+ * transaction and the test would prove nothing. So the tests really commit. What they leave
+ * behind is wiped before the next test class by {@link CleanDatabaseListener}.
  *
  * <p>Seeded CURRENT product: overdraft 1,000, per-transfer 2,000, daily 5,000.
  */
@@ -61,18 +55,8 @@ abstract class TransferTestSupport {
     protected TestFraudClient fraudClient;
 
     @Autowired
-    private AccountProductRepository productRepository;
+    protected TestAccounts testAccounts;
 
-    @Autowired
-    private LedgerAccountRepository accountRepository;
-
-    @Autowired
-    private AccountNumberGenerator accountNumberGenerator;
-
-    @Autowired
-    private PostingService postingService;
-
-    private final List<Long> accountIds = new ArrayList<>();
     protected long aliceId;
     protected long bobId;
     protected LedgerAccount alice;
@@ -88,30 +72,10 @@ abstract class TransferTestSupport {
     }
 
     @AfterEach
-    void cleanUp() {
+    void resetFraudStub() {
         // The fraud stub is one shared bean: put it back to ALLOW for the next test.
+        // No row cleanup here: CleanDatabaseListener rebuilds ledger_test before each class.
         fraudClient.reset();
-        for (Long accountId : accountIds) {
-            List<Long> entryIds = jdbcTemplate.queryForList(
-                    "SELECT DISTINCT entry_id FROM postings WHERE account_id = ?", Long.class, accountId);
-            jdbcTemplate.update(
-                    """
-                    DELETE FROM outbox_events WHERE aggregate_type = 'transfer' AND aggregate_id IN (
-                        SELECT CAST(id AS CHAR) FROM transfers WHERE from_account_id = ? OR to_account_id = ?)
-                    """,
-                    accountId, accountId);
-            jdbcTemplate.update(
-                    "DELETE FROM transfers WHERE from_account_id = ? OR to_account_id = ?", accountId, accountId);
-            for (Long entryId : entryIds) {
-                jdbcTemplate.update("DELETE FROM postings WHERE entry_id = ?", entryId);
-                jdbcTemplate.update("DELETE FROM journal_entries WHERE id = ?", entryId);
-            }
-            jdbcTemplate.update("DELETE FROM account_freezes WHERE account_id = ?", accountId);
-            jdbcTemplate.update("DELETE FROM ledger_accounts WHERE id = ?", accountId);
-        }
-        jdbcTemplate.update(
-                "DELETE FROM idempotency_records WHERE scope IN (?, ?)",
-                "transfer:" + aliceId, "transfer:" + bobId);
     }
 
     protected ResultActions transfer(long userId, String key, LedgerAccount from, LedgerAccount to, String amount)
@@ -135,36 +99,13 @@ abstract class TransferTestSupport {
         return "test-" + UUID.randomUUID();
     }
 
-    /**
-     * Uses {@code generate(randomSequence)}, not {@code generateNext()}: these tests commit, so
-     * generateNext() would really use up numbers in ledger_test's sequence. A random sequence
-     * near the top of the range still gives a valid number (correct check key) without touching it.
-     */
     protected LedgerAccount createAccount(long ownerUserId) {
-        long randomSequence = ThreadLocalRandom.current()
-                .nextLong(9_000_000_000_000_000L, 9_999_999_999_999_999L);
-        LedgerAccount account = accountRepository.saveAndFlush(new LedgerAccount(
-                accountNumberGenerator.generate(randomSequence),
-                productRepository.findByCode("CURRENT").orElseThrow(),
-                ownerUserId,
-                "User " + ownerUserId + ".",
-                Instant.now()));
-        accountIds.add(account.getId());
-        return account;
+        return testAccounts.aCustomerAccount().ownedBy(ownerUserId).create();
     }
 
     /** Puts money in through PostingService, the only class allowed to change a balance. */
     protected void deposit(LedgerAccount account, String amount) {
-        long vaultId = accountRepository.findBySystemCode("CASH_VAULT_MAD").orElseThrow().getId();
-        postingService.post(new JournalEntryDraft(
-                "DEPOSIT",
-                "TEST",
-                "transfer-test-" + UUID.randomUUID(),
-                "MAD",
-                null,
-                List.of(
-                        new PostingLine(vaultId, PostingDirection.DEBIT, new BigDecimal(amount)),
-                        new PostingLine(account.getId(), PostingDirection.CREDIT, new BigDecimal(amount)))));
+        testAccounts.deposit(account, amount);
     }
 
     protected void freeze(LedgerAccount account) {

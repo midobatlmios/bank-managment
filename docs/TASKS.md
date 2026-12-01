@@ -266,68 +266,69 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 
 # Phase 2 — Prove It
 
-### [ ] 2.1 Test infrastructure
+### [x] 2.1 Test infrastructure
 - Clean `ledger_test` between test classes (Flyway clean+migrate or a truncate helper that keeps seed data). Flyway clean is disabled by default: allow it **only** in the `test` profile (`spring.flyway.clean-disabled=false`).
 - Test data builders (`aCustomerAccount().withBalance(500)`…) that create money through real deposits, not SQL updates.
 - **Done when:** tests can run in any order and still pass.
 
-### [ ] 2.2 Domain unit tests
+### [x] 2.2 Domain unit tests
 - Fill gaps: Money, journal validation, account numbers, interest formula (method only, job in 2.11).
 - Optional: an ArchUnit test proving only `PostingService` changes account balances.
 - **Done when:** domain package coverage ≥ 90%.
 
-### [ ] 2.3 Web-layer tests
+### [x] 2.3 Web-layer tests
 - MockMvc: every endpoint's role rules, 404-for-others, validation error body shape.
 - **Refs:** §6.3, §12
 - **Done when:** each controller has role and validation tests.
 
-### [ ] 2.4 Concurrency test helper
+### [x] 2.4 Concurrency test helper
 - A small helper: run N tasks with an `ExecutorService`, start them together with a `CountDownLatch`, collect results and exceptions.
 - **Refs:** §13
 - **Done when:** a trivial test using it passes reliably 10 times in a row.
 
-### [ ] 2.5 Concurrency tests 1 and 2
+### [x] 2.5 Concurrency tests 1 and 2
 - Test 1: no overspend (500 MAD, 100 × 10).
 - Test 2: money conserved (20 accounts, 2,000 random transfers), no deadlock errors.
 - **Refs:** §13
 - **Done when:** both pass 10 runs in a row.
 
-### [ ] 2.6 Concurrency tests 3 and 4 + the experiment
+### [x] 2.6 Concurrency tests 3 and 4 + the experiment
 - Test 3: idempotency race (20 × same key → 1 entry, 20 identical responses).
 - Test 4: daily-limit race (exactly 10 COMPLETED).
 - Experiment: temporarily switch to REPEATABLE READ with a read before the lock, watch test 4 fail, write down why in `docs/results/isolation-experiment.md`, then switch back.
 - **Refs:** §5.2, §13
 - **Done when:** tests pass and the experiment note exists.
 
-### [ ] 2.7 Concurrency test 5
+### [x] 2.7 Concurrency test 5
 - 50 parallel deposits into 50 accounts: none blocks on `CASH_VAULT_MAD`, computed vault balance is correct.
 - **Refs:** §4 (System accounts), §13
 - **Done when:** passes 10 runs in a row.
 
-### [ ] 2.8 Reconciliation
+### [x] 2.8 Reconciliation
 - `ReconciliationService` with the 3 checks, a `reconciliation_runs` row per run, `reconciliation.failed` outbox event on mismatch.
 - `POST /api/admin/reconciliation/run`, `GET /api/admin/reconciliation/runs`.
 - Add an "after each integration test → reconciliation is OK" hook.
 - **Refs:** §8.7, §13 (test 6)
 - **Done when:** a test that corrupts a balance on purpose (SQL) gets MISMATCH; all other tests stay OK.
+- Added after the Phase 2 review: the daily run at 03:00 (§8.6), `ScheduledJobs.reconcileDaily` under ShedLock. No task had scheduled it.
 
-### [ ] 2.9 ShedLock and simple jobs
+### [x] 2.9 ShedLock and simple jobs
 - ShedLock with the JDBC provider. Inject a `Clock` everywhere time is used (testable).
 - Jobs: hold expiry (ON_HOLD → EXPIRED), cash approval expiry (24 h), cleanup (idempotency records, sent outbox rows).
 - **Refs:** §5.6, §8.6
 - **Done when:** tests with a fixed `Clock` prove each job and that running it twice changes nothing more.
 
-### [ ] 2.10 Daily balance snapshot
+### [x] 2.10 Daily balance snapshot
 - Last posting before Casablanca midnight, or previous snapshot; backfill missing days.
 - **Refs:** §8.6
 - **Done when:** a test with postings just before and just after midnight stores the right value.
 
-### [ ] 2.11 Monthly fee and interest
+### [x] 2.11 Monthly fee and interest
 - Fee job (waive if unaffordable, log it), interest job (average daily balance formula, HALF_EVEN), both idempotent through `source_ref`.
 - **Refs:** §8.6, §4 (postings table)
 - **Done when:** tests: fee charged once even if run twice; waived fee; interest calculated on a known example.
 
-### [ ] 2.12 Coverage gate
+### [x] 2.12 Coverage gate
 - JaCoCo rule: ≥ 80% line coverage on ledger domain and service packages; build fails below.
 - **Refs:** §13
 - **Done when:** `mvn verify` enforces the rule and passes.

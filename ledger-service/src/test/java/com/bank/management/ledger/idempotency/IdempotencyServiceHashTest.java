@@ -15,7 +15,8 @@ import tools.jackson.databind.json.JsonMapper;
 class IdempotencyServiceHashTest {
     private final IdempotencyService idempotencyService = new IdempotencyService(
             Mockito.mock(JdbcTemplate.class),
-            JsonMapper.builder().build());
+            JsonMapper.builder().build(),
+            java.time.Clock.systemUTC());
 
     @Test
     void canonicalHashIgnoresObjectPropertyOrderAndDecimalScale() {

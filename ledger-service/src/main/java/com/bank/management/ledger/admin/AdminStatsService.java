@@ -1,6 +1,7 @@
 package com.bank.management.ledger.admin;
 
 import com.bank.management.ledger.web.BankDateRange;
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -27,10 +28,13 @@ public class AdminStatsService {
 
     private final JdbcTemplate jdbcTemplate;
     private final ZoneId businessZone;
+    private final Clock clock;
 
     public AdminStatsService(
             JdbcTemplate jdbcTemplate,
-            @Value("${banking.business-time-zone}") String businessZone) {
+            @Value("${banking.business-time-zone}") String businessZone,
+            Clock clock) {
+        this.clock = clock;
         this.jdbcTemplate = jdbcTemplate;
         this.businessZone = ZoneId.of(businessZone);
     }
@@ -38,7 +42,7 @@ public class AdminStatsService {
     /** {@code days} = how many bank days of volume, ending today (1 = today only). */
     @Transactional(readOnly = true)
     public AdminStats stats(int days) {
-        LocalDate to = LocalDate.now(businessZone);
+        LocalDate to = LocalDate.now(clock.withZone(businessZone));
         LocalDate from = to.minusDays(days - 1L);
         return new AdminStats(
                 from,

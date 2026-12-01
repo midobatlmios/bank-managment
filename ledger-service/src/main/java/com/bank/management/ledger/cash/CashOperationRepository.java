@@ -15,6 +15,18 @@ public interface CashOperationRepository extends JpaRepository<CashOperation, Lo
 
     List<CashOperation> findAllByStatusOrderByCreatedAtAscIdAsc(CashOperationStatus status);
 
+    /** Cash approval expiry job: pending operations created before the cutoff, oldest first. */
+    @Query("""
+            select operation.id
+            from CashOperation operation
+            where operation.status = com.bank.management.ledger.cash.CashOperationStatus.PENDING_APPROVAL
+              and operation.createdAt <= :createdBefore
+            order by operation.createdAt, operation.id
+            """)
+    List<Long> findPendingApprovalIdsCreatedBefore(
+            @Param("createdBefore") java.time.Instant createdBefore,
+            org.springframework.data.domain.Pageable page);
+
     /** Closing (§8.4): a cash operation waiting for its second approver blocks a close. */
     boolean existsByAccountIdAndStatus(long accountId, CashOperationStatus status);
 }

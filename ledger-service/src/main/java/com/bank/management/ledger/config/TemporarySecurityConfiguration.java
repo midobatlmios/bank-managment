@@ -5,6 +5,7 @@ import com.bank.management.ledger.security.LedgerAuthenticationEntryPoint;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -34,8 +35,12 @@ public class TemporarySecurityConfiguration {
                                 "/actuator/health",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
-                                "/api/products",
                                 "/test/error")
+                        .permitAll()
+                        // Only the product list is public. Without the GET, POST /api/products
+                        // was "permitted" here too, so an anonymous caller reached @PreAuthorize
+                        // and got 403 instead of 401 (found by EndpointRoleMatrixTest).
+                        .requestMatchers(HttpMethod.GET, "/api/products")
                         .permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptionHandling -> exceptionHandling

@@ -15,6 +15,7 @@ import com.bank.management.ledger.journal.PostingDirection;
 import com.bank.management.ledger.journal.PostingLine;
 import com.bank.management.ledger.journal.PostingService;
 import com.bank.management.ledger.outbox.OutboxService;
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -34,6 +35,7 @@ public class CashOperationTransactionService {
     private final AuditService auditService;
     private final OutboxService outboxService;
     private final IdempotencyService idempotencyService;
+    private final Clock clock;
 
     public CashOperationTransactionService(
             CashOperationRepository operationRepository,
@@ -41,7 +43,9 @@ public class CashOperationTransactionService {
             PostingService postingService,
             AuditService auditService,
             OutboxService outboxService,
-            IdempotencyService idempotencyService) {
+            IdempotencyService idempotencyService,
+            Clock clock) {
+        this.clock = clock;
         this.operationRepository = operationRepository;
         this.accountRepository = accountRepository;
         this.postingService = postingService;
@@ -64,7 +68,7 @@ public class CashOperationTransactionService {
             String requestHash) {
         JournalEntry entry = post(request.accountId(), request.amount(), type, cashVaultAccountId, currency, reference);
 
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         CashOperation operation = operationRepository.saveAndFlush(new CashOperation(
                 reference,
                 type,
@@ -98,7 +102,7 @@ public class CashOperationTransactionService {
         LedgerAccount customer = lockedCustomerAccounts.get(0);
         CashOperation operation = operationRepository.findByIdForUpdate(operationId)
                 .orElseThrow(() -> new NotFoundException("Cash operation not found"));
-        requirePendingApproval(operation);
+        requirePendingApproval(operation, Instant.now(clock));
         requireDifferentRequester(operation, approverId);
         if (operation.getAccountId() != accountId) {
             throw new IllegalStateException("Cash operation account changed while being approved");
@@ -116,7 +120,7 @@ public class CashOperationTransactionService {
                 cashVault.getId(),
                 operation.getCurrency(),
                 operation.getReference());
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         operation.complete(approverId, entry.getId(), now);
         operationRepository.saveAndFlush(operation);
 
@@ -135,10 +139,10 @@ public class CashOperationTransactionService {
             String requestHash) {
         CashOperation operation = operationRepository.findByIdForUpdate(operationId)
                 .orElseThrow(() -> new NotFoundException("Cash operation not found"));
-        requirePendingApproval(operation);
+        requirePendingApproval(operation, Instant.now(clock));
         requireDifferentRequester(operation, actorId);
 
-        operation.reject(Instant.now());
+        operation.reject(Instant.now(clock));
         operationRepository.saveAndFlush(operation);
         CashOperationResponse response = CashOperationResponse.from(operation);
         auditService.record(
@@ -161,10 +165,10 @@ public class CashOperationTransactionService {
             String failureMessage) {
         CashOperation operation = operationRepository.findByIdForUpdate(operationId)
                 .orElseThrow(() -> new NotFoundException("Cash operation not found"));
-        requirePendingApproval(operation);
+        requirePendingApproval(operation, Instant.now(clock));
         requireDifferentRequester(operation, approverId);
 
-        operation.fail(failureCode, Instant.now());
+        operation.fail(failureCode, Instant.now(clock));
         operationRepository.saveAndFlush(operation);
         auditService.record(
                 "CASH_OPERATION_FAILED",
@@ -197,7 +201,7 @@ public class CashOperationTransactionService {
             throw new IllegalArgumentException("Only operations at or above the approval threshold may be pending");
         }
 
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         CashOperation operation = operationRepository.saveAndFlush(new CashOperation(
                 reference,
                 type,
@@ -235,7 +239,7 @@ public class CashOperationTransactionService {
             String requestHash,
             String failureCode,
             String failureMessage) {
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         operationRepository.saveAndFlush(new CashOperation(
                 reference,
                 type,
@@ -322,12 +326,39 @@ public class CashOperationTransactionService {
                         "currency", operation.getCurrency()));
     }
 
-    private void requirePendingApproval(CashOperation operation) {
+    private void requirePendingApproval(CashOperation operation, Instant now) {
         if (operation.getStatus() != CashOperationStatus.PENDING_APPROVAL) {
             throw new BusinessException(
                     ErrorCode.INVALID_STATE,
                     "Only pending cash operations can be approved or rejected");
         }
+        // The 24 h rule holds even if the expiry job has not run yet (it runs every 5 minutes).
+        if (operation.approvalWindowClosed(now)) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_STATE,
+                    "The cash operation expired: it was not approved within 24 hours");
+        }
+    }
+
+    /**
+     * The cash approval expiry job, one operation per transaction (DESIGN §5.6). Locked and
+     * checked again: an employee may have approved or rejected it since the job listed it.
+     * No audit row: this is the system, not a staff action (§5.7).
+     *
+     * @return true if this call expired the operation
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public boolean expirePendingApproval(long operationId) {
+        Instant now = Instant.now(clock);
+        CashOperation operation = operationRepository.findByIdForUpdate(operationId).orElse(null);
+        if (operation == null
+                || operation.getStatus() != CashOperationStatus.PENDING_APPROVAL
+                || !operation.approvalWindowClosed(now)) {
+            return false;
+        }
+        operation.expire(now);
+        operationRepository.saveAndFlush(operation);
+        return true;
     }
 
     private void requireDifferentRequester(CashOperation operation, long actorId) {

@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 
 @Entity
@@ -133,6 +134,24 @@ public class CashOperation {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    /** Four-eyes rule (DESIGN §8.3): a pending operation can be approved or rejected for 24 h. */
+    public static final Duration APPROVAL_WINDOW = Duration.ofHours(24);
+
+    /** True once 24 h have passed since the operation was created, whatever its status. */
+    public boolean approvalWindowClosed(Instant now) {
+        return !now.isBefore(createdAt.plus(APPROVAL_WINDOW));
+    }
+
+    /** The cash approval expiry job: PENDING_APPROVAL → EXPIRED, after the 24 h window. */
+    public void expire(Instant updatedAt) {
+        requirePendingApproval();
+        if (!approvalWindowClosed(updatedAt)) {
+            throw new IllegalStateException("A cash operation can only expire after " + APPROVAL_WINDOW);
+        }
+        this.status = CashOperationStatus.EXPIRED;
+        this.updatedAt = updatedAt;
     }
 
     public void complete(long approverId, long journalEntryId, Instant updatedAt) {

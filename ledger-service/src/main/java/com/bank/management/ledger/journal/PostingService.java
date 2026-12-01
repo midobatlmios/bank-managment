@@ -9,8 +9,10 @@ import com.bank.management.ledger.account.AccountFreezeRepository;
 import com.bank.management.ledger.account.AccountFreezeService;
 import com.bank.management.ledger.account.LedgerAccount;
 import com.bank.management.ledger.account.LedgerAccountRepository;
+import com.bank.management.ledger.account.SystemAccountIds;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -34,6 +36,8 @@ public class PostingService {
     private final AccountFreezeRepository freezeRepository;
     private final AccountFreezeService freezeService;
     private final EntityManager entityManager;
+    private final SystemAccountIds systemAccountIds;
+    private final Clock clock;
 
     public PostingService(
             LedgerAccountRepository accountRepository,
@@ -41,13 +45,17 @@ public class PostingService {
             PostingRepository postingRepository,
             AccountFreezeRepository freezeRepository,
             AccountFreezeService freezeService,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            SystemAccountIds systemAccountIds,
+            Clock clock) {
+        this.clock = clock;
         this.accountRepository = accountRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.postingRepository = postingRepository;
         this.freezeRepository = freezeRepository;
         this.freezeService = freezeService;
         this.entityManager = entityManager;
+        this.systemAccountIds = systemAccountIds;
     }
 
     /** A normal posting: freezes and the overdraft limit apply to every customer debit. */
@@ -78,8 +86,15 @@ public class PostingService {
                 .sorted()
                 .toList();
 
-        List<LedgerAccount> lockedCustomers =
-                accountRepository.findCustomerAccountsByIdInForUpdate(accountIds);
+        // System accounts stay out of the lock query entirely: InnoDB would lock the vault row
+        // just for reading it, even though "kind = CUSTOMER" then drops it, and every deposit
+        // would wait for the previous one (DESIGN §4, found by concurrency test 5).
+        List<Long> customerIds = accountIds.stream()
+                .filter(id -> !systemAccountIds.isSystemAccount(id))
+                .toList();
+        List<LedgerAccount> lockedCustomers = customerIds.isEmpty()
+                ? List.of()
+                : accountRepository.findCustomerAccountsByIdInForUpdate(customerIds);
         for (LedgerAccount account : lockedCustomers) {
             entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE);
         }
@@ -90,8 +105,14 @@ public class PostingService {
         Set<Long> remainingIds = new HashSet<>(accountIds);
         remainingIds.removeAll(accountsById.keySet());
         if (!remainingIds.isEmpty()) {
-            accountRepository.findAllById(remainingIds)
-                    .forEach(account -> accountsById.put(account.getId(), account));
+            for (LedgerAccount account : accountRepository.findAllById(remainingIds)) {
+                // Guard: only system accounts may be posted to without a lock.
+                if (account.getKind() != AccountKind.SYSTEM) {
+                    throw new IllegalStateException(
+                            "Account " + account.getId() + " is a customer account but was not locked");
+                }
+                accountsById.put(account.getId(), account);
+            }
         }
         if (accountsById.size() != accountIds.size()) {
             throw new NotFoundException("One or more posting accounts were not found");
@@ -141,7 +162,7 @@ public class PostingService {
             pendingPostings.add(new PendingPosting(account, line, balanceAfter));
         }
 
-        Instant createdAt = Instant.now();
+        Instant createdAt = Instant.now(clock);
         JournalEntry entry;
         try {
             entry = journalEntryRepository.saveAndFlush(

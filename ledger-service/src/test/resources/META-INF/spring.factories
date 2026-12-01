@@ -1,0 +1,8 @@
+# Run for every Spring test class without any annotation:
+# - CleanDatabaseListener wipes ledger_test before each class;
+# - ReconciliationAfterEachTestListener checks the books after each test (DESIGN section 13, test 6);
+# - TestClockResetListener puts the TestClock back to the real time after each test.
+org.springframework.test.context.TestExecutionListener=\
+com.bank.management.ledger.test.CleanDatabaseListener,\
+com.bank.management.ledger.test.ReconciliationAfterEachTestListener,\
+com.bank.management.ledger.test.TestClockResetListener

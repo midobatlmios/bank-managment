@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import tools.jackson.core.JacksonException;
 
 /**
  * Turns every exception into the one error body of DESIGN §12.
@@ -123,17 +124,47 @@ public class GlobalExceptionHandler {
                 errors);
     }
 
-    /** Body missing, not JSON, or a value of the wrong type inside it (e.g. "amount": "abc"). */
+    /**
+     * Body missing, not JSON, or a value of the wrong type inside it (e.g. "amount": "abc").
+     * For a wrong type, Jackson knows <i>where</i> it failed, so {@code errors[]} names the field
+     * (like any other validation error, the client can show it next to the right input). The
+     * bad value itself is never echoed: it could be anything the client typed.
+     */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handleUnreadableBody(
             HttpMessageNotReadableException exception,
             HttpServletRequest request) {
+        String field = jsonField(exception.getCause());
         return response(
                 HttpStatus.BAD_REQUEST,
                 ErrorCode.VALIDATION_FAILED.name(),
                 "Request body is missing or is not valid JSON",
                 request,
-                List.of());
+                field == null ? List.of() : List.of(new ApiFieldError(field, "has an invalid value")));
+    }
+
+    /** "from", "lines[1].amount"… or null when the JSON itself is broken (no field to blame). */
+    static String jsonField(Throwable cause) {
+        // Walk down the causes to Jackson's own exception: it is not always the deepest one
+        // (a bad date is Jackson's exception wrapping a DateTimeParseException).
+        while (cause != null && !(cause instanceof JacksonException)) {
+            cause = cause.getCause();
+        }
+        if (!(cause instanceof JacksonException jacksonException)) {
+            return null;
+        }
+        StringBuilder field = new StringBuilder();
+        for (JacksonException.Reference reference : jacksonException.getPath()) {
+            if (reference.getPropertyName() != null) {
+                if (!field.isEmpty()) {
+                    field.append('.');
+                }
+                field.append(reference.getPropertyName());
+            } else if (reference.getIndex() >= 0) {
+                field.append('[').append(reference.getIndex()).append(']');
+            }
+        }
+        return field.isEmpty() ? null : field.toString();
     }
 
     /** A path variable or query parameter of the wrong type: {@code /transfers/abc}, {@code ?size=abc}. */

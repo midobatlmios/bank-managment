@@ -1,6 +1,7 @@
 package com.bank.management.ledger.outbox;
 
 import com.bank.management.common.core.event.EventEnvelope;
+import java.time.Clock;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
@@ -14,8 +15,10 @@ import tools.jackson.databind.ObjectMapper;
 public class OutboxService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
-    public OutboxService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
+    public OutboxService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, Clock clock) {
+        this.clock = clock;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
     }
@@ -36,7 +39,7 @@ public class OutboxService {
         String aggregateIdentifier = requireText(
                 aggregateId.substring(separator + 1), "aggregateId", 100);
         String payload = objectMapper.writeValueAsString(event);
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
 
         jdbcTemplate.update(
                 """

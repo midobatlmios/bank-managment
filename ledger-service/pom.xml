@@ -88,6 +88,23 @@
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Scheduled jobs run on one instance at a time (DESIGN §5.6). -->
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-jdbc-template</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>${archunit.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -95,6 +112,57 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <!--
+                Coverage gate (DESIGN §13, task 2.12): `mvn verify` fails if any ledger domain or
+                service class has less than 80% of its lines covered by tests.
+                Per class, not one average: an average would let a new, untested service hide
+                behind the well-tested ones. 80% per class also means 80% overall.
+                The agent and the report come from the parent POM; this only adds the check.
+            -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>coverage-gate</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <includes>
+                                <!-- Service classes: the business operations. -->
+                                <include>com/bank/management/ledger/**/*Service.class</include>
+                                <include>com/bank/management/ledger/jobs/*Job.class</include>
+                                <include>com/bank/management/ledger/reconciliation/ReconciliationChecks.class</include>
+                                <!-- Domain classes: the pure business rules (list in DESIGN §13). -->
+                                <include>com/bank/management/ledger/journal/JournalEntryDraft.class</include>
+                                <include>com/bank/management/ledger/journal/PostingLine.class</include>
+                                <include>com/bank/management/ledger/journal/PostingDirection.class</include>
+                                <include>com/bank/management/ledger/journal/JournalEntry.class</include>
+                                <include>com/bank/management/ledger/journal/Posting.class</include>
+                                <include>com/bank/management/ledger/account/LedgerAccount.class</include>
+                                <include>com/bank/management/ledger/account/AccountProduct.class</include>
+                                <include>com/bank/management/ledger/account/AccountFreeze.class</include>
+                                <include>com/bank/management/ledger/account/AccountNumberGenerator.class</include>
+                                <include>com/bank/management/ledger/interest/InterestCalculator.class</include>
+                            </includes>
+                            <rules>
+                                <rule>
+                                    <element>CLASS</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${coverage.line.minimum}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

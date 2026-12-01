@@ -17,6 +17,7 @@ import com.bank.management.ledger.outbox.OutboxService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import com.bank.management.common.core.error.NotFoundException;
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,6 +56,7 @@ public class TransferTransactionService {
     private final IdempotencyService idempotencyService;
     private final EntityManager entityManager;
     private final ZoneId businessZone;
+    private final Clock clock;
 
     public TransferTransactionService(
             LedgerAccountRepository accountRepository,
@@ -64,7 +66,9 @@ public class TransferTransactionService {
             OutboxService outboxService,
             IdempotencyService idempotencyService,
             EntityManager entityManager,
-            @Value("${banking.business-time-zone}") String businessZone) {
+            @Value("${banking.business-time-zone}") String businessZone,
+            Clock clock) {
+        this.clock = clock;
         this.accountRepository = accountRepository;
         this.freezeRepository = freezeRepository;
         this.transferRepository = transferRepository;
@@ -111,7 +115,7 @@ public class TransferTransactionService {
 
         // 6.3 Daily limit, only now that we hold the lock: two parallel transfers from the
         // same account wait for each other here, so both can't slip under the limit.
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         requireWithinDailyLimit(source, checked.amount(), now);
 
         // 6.4 Post. Overdraft is checked inside PostingService (the only class that moves money).
@@ -159,7 +163,8 @@ public class TransferTransactionService {
             String scope,
             String idempotencyKey,
             String requestHash) {
-        Instant now = Instant.now();
+        lockAccountsForShare(checked);
+        Instant now = Instant.now(clock);
         String code = failure.getErrorCode().name();
         Transfer transfer = transferRepository.saveAndFlush(
                 Transfer.failed(reference, checked, fraud, code, now));
@@ -196,7 +201,8 @@ public class TransferTransactionService {
             String scope,
             String idempotencyKey,
             String requestHash) {
-        Instant now = Instant.now();
+        lockAccountsForShare(checked);
+        Instant now = Instant.now(clock);
         Transfer transfer = transferRepository.saveAndFlush(Transfer.onHold(
                 reference, checked, fraud, holdReason, now.plus(HOLD_DURATION), now));
         outboxService.add(envelope(
@@ -219,7 +225,8 @@ public class TransferTransactionService {
             String scope,
             String idempotencyKey,
             String requestHash) {
-        Instant now = Instant.now();
+        lockAccountsForShare(checked);
+        Instant now = Instant.now(clock);
         Transfer transfer = transferRepository.saveAndFlush(
                 Transfer.rejected(reference, checked, fraud, now));
         outboxService.add(envelope(
@@ -250,7 +257,7 @@ public class TransferTransactionService {
         Transfer transfer = transferRepository.findByIdForUpdate(transferId)
                 .filter(found -> found.getUserId() == userId)
                 .orElseThrow(() -> new NotFoundException("Transfer not found"));
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         transfer.cancel(now);
         // Flush so @Version is bumped before we copy it into the event.
         transferRepository.saveAndFlush(transfer);
@@ -268,6 +275,37 @@ public class TransferTransactionService {
         return TransferResponse.from(transfer);
     }
 
+    /**
+     * The hold-expiry job, one transfer per transaction (DESIGN §5.6). The row is locked and
+     * checked again: the customer may have cancelled it, or a fraud decision released it,
+     * since the job listed it. Then there is nothing to do, and that is fine.
+     *
+     * @return true if this call expired the hold
+     */
+    @Transactional
+    public boolean expireHold(long transferId) {
+        Instant now = Instant.now(clock);
+        Transfer transfer = transferRepository.findByIdForUpdate(transferId).orElse(null);
+        if (transfer == null || !transfer.holdHasExpired(now)) {
+            return false;
+        }
+        transfer.expire(now);
+        // Flush so @Version is bumped before we copy it into the event.
+        transferRepository.saveAndFlush(transfer);
+        outboxService.add(envelope(
+                "transfer.failed",
+                transfer,
+                now,
+                new TransferFailedEvent(
+                        transfer.getReference(),
+                        transfer.getUserId(),
+                        transfer.getFromAccountId(),
+                        transfer.getToAccountId(),
+                        transfer.getAmount(),
+                        transfer.getFailureCode())));
+        return true;
+    }
+
     private void requireWithinDailyLimit(LedgerAccount source, BigDecimal amount, Instant now) {
         BigDecimal dailyLimit = source.getDailyTransferLimit();
         if (dailyLimit == null) {
@@ -283,7 +321,19 @@ public class TransferTransactionService {
         }
     }
 
-    /** §5.2 "no stale entities": make sure we use the row we just locked, not a cached copy. */
+    /**
+     * First statement of every transaction that saves a transfer row without moving money.
+     * The row's two foreign keys would make MySQL take shared locks on both accounts in
+     * column order (from, then to). If "to" has the lower id, that is the opposite of the
+     * money transaction's order, and the two can deadlock (DESIGN §5.2, found by concurrency
+     * test 2). Taking the shared locks here, lowest id first, keeps one order for everyone.
+     */
+    private void lockAccountsForShare(CheckedTransfer checked) {
+        accountRepository.findCustomerAccountsByIdInForShare(
+                List.of(checked.sourceAccountId(), checked.destinationAccountId()));
+    }
+
+        /** §5.2 "no stale entities": make sure we use the row we just locked, not a cached copy. */
     private LedgerAccount refreshed(LedgerAccount account) {
         if (account == null) {
             // Both ids came from the read-only checks, so a missing row means it was deleted meanwhile.

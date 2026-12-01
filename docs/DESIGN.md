@@ -158,7 +158,7 @@ Entry TRANSFER  ref=b2f9…
 
 All postings go through **one class**, for example `PostingService.post(JournalEntryDraft draft)`, which:
 1. Rejects the draft if debits ≠ credits, if an amount ≤ 0 or has more than 2 decimals, or if the currencies differ.
-2. Locks the **customer** accounts involved (`SELECT … FOR UPDATE`) **ordered by account id** to prevent deadlocks. This must be the first database statement of the transaction (see §5.2).
+2. Locks the **customer** accounts involved (`SELECT … FOR UPDATE`) **ordered by account id** to prevent deadlocks. This must be the first database statement of the transaction (see §5.2). System account ids must **not even appear** in that query: InnoDB locks every row a locking read *looks at*, before a `WHERE kind = 'CUSTOMER'` filter throws it away. With the vault's id in the list, every deposit asked for an exclusive lock on `CASH_VAULT_MAD`, and since each deposit also holds a shared lock on it until commit (the `postings` foreign-key check), all deposits queued behind each other (found by concurrency test 5). So the ids of the system accounts (seeded, they never change) are loaded once at startup (`SystemAccountIds`), and PostingService removes them before locking. A guard fails the posting if an account that was not locked turns out to be a customer account.
 3. Checks the rules for each customer account (status, freezes, overdraft).
 4. Inserts the entry and its postings, updates the cached balances of customer accounts, and stores `balance_after` on their postings (system-account postings keep `NULL`).
 5. Runs inside the caller's transaction, which also writes the business row (transfer, cash operation) and the outbox event.
@@ -182,7 +182,7 @@ scope = "<operation>:<userId>"  e.g. "transfer:15", "cash:7"
    - Found with the same request hash → return the stored response.
    - Found with a different hash → `409 IDEMPOTENCY_KEY_REUSED`.
 2. Not found → do the work. In the **same database transaction**, insert the idempotency record with the final response.
-3. If two identical requests race, the second one fails on the unique key, its transaction rolls back (so no money moves twice), and it returns the stored response of the first one.
+3. If two identical requests race, the second one fails on the unique key, its transaction rolls back (so no money moves twice), and it returns the stored response of the first one. After a duplicate-key error InnoDB already holds a **shared** lock on the existing row, so the stored response is read with `FOR SHARE`, never `FOR UPDATE`: if two losers both asked for the exclusive lock, each would wait for the other's shared lock, a deadlock (concurrency test 3 found this). Only an **expired** record that gets overwritten needs the exclusive lock; that is rare (same key reused after 7 days, by racing requests) and a deadlock there just makes one request fail and be retried.
 4. **Every outcome that creates a business record is stored**: COMPLETED, ON_HOLD, REJECTED and FAILED transfers, and cash operations (including PENDING_APPROVAL). A retry then gets the same answer and never triggers a second fraud check or a second transfer. Validation errors (400) and 503s are not stored, so they can be retried.
 5. Records expire after 7 days (nightly cleanup).
 
@@ -204,10 +204,11 @@ Reversals (`POST /api/journal-entries/{id}/reverse`) don't take an `Idempotency-
 - **v1: pessimistic locking.** `SELECT … FOR UPDATE` on the involved **customer** accounts, always in ascending id order. It's simple and correct. System accounts are not locked (§4).
 - **Isolation level `READ COMMITTED`** on every transaction that posts money (`@Transactional(isolation = Isolation.READ_COMMITTED)`). MySQL's default, REPEATABLE READ, freezes a snapshot at the first plain read, so a later `SUM(...)` for the daily limit could miss a transfer that committed while we were waiting for the lock.
 - **Lock first.** The `FOR UPDATE` query is the first statement of the posting transaction. Read-only checks (ownership, product, currency) run **before** it, in their own read-only transaction.
-- **No stale entities.** Set `spring.jpa.open-in-view=false`. Inside the posting transaction, load accounts **only** through the locking query. If an account could already be in the persistence context, call `entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE)`. Otherwise Hibernate can hand back the old object with the old balance even though the row is locked.
+- **No stale entities.** Set `spring.jpa.open-in-view=false`. Inside the posting transaction, load accounts **only** through the locking query. If an account could already be in the persistence context, call `entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE)`. Otherwise Hibernate can hand back the old object with the old balance even though the row is locked. Note: when the row is already locked by the `FOR UPDATE` query, Hibernate does this refresh with a **plain** `SELECT` (no lock clause). That is correct only because the transaction is READ COMMITTED: a plain read then returns the latest committed row. Under REPEATABLE READ it returns the old snapshot (see `docs/results/isolation-experiment.md`).
 - Accounts also have `@Version` so that non-posting updates (limits, closing) can't overwrite each other.
 - **Phase 6 experiment**: switch to optimistic locking with retry, run the load test on a "hot" account, and compare the results.
 - Daily limits are checked **after** the source account is locked, so two parallel transfers can't both slip under the limit.
+- **Foreign keys lock too.** Inserting a row whose foreign key points to `ledger_accounts` (a `transfers` row has two) makes InnoDB take a **shared lock on each parent account row**, in column order (`from`, then `to`), not in id order. So a transaction that saves a FAILED, ON_HOLD or REJECTED transfer could hold S on B and wait for A while a money transaction holds X on A and waits for B: a deadlock (concurrency test 2 found exactly this). Rule: **every transaction that inserts rows pointing at customer accounts first locks those accounts in ascending id order**: `FOR UPDATE` for money transactions, `FOR SHARE` for the others (they only need the accounts not to change; shared locks don't block each other).
 
 ### 5.3 Freezes (debit block)
 
@@ -257,7 +258,13 @@ Consumers:
 
 ### 5.6 Scheduled jobs
 
-Every job is protected by **ShedLock** and is safe to run twice (idempotent through `source_ref`).
+Every job is protected by **ShedLock** and is safe to run twice (idempotent through `source_ref`, or because it only touches rows still in the state it changes).
+
+- **ShedLock** uses the JDBC provider and the `shedlock` table, with the **database's clock** for `lock_until` (`usingDbTime()`), so two machines with slightly different clocks still agree on who holds the lock. `lockAtMostFor` is the safety net if a node dies while holding a lock.
+- **Time comes from an injected `java.time.Clock`** (one `Clock` bean, UTC), never `Instant.now()` directly. Tests replace it with a `TestClock` that can be pinned to a fixed moment, so "48 h later" is one line instead of a 48 h wait. `ShedLock` keeps the database time: it is about coordination, not business time.
+- Jobs that change many rows (hold expiry, cash approval expiry) handle **one row per transaction**, re-reading it with `FOR UPDATE` and checking its state again. A customer cancelling a hold at the same moment can't be overwritten, a bad row doesn't roll back the others, and locks stay short. Each run handles at most 500 rows; the next run continues.
+- Cleanup deletes in batches of 1,000 rows, each its own transaction, so it never holds a big lock.
+- `@EnableScheduling` is switched off in the `test` profile (`banking.jobs.scheduling-enabled=false`): a timer must not change data in the middle of a test. Tests call the jobs directly.
 
 ### 5.7 Audit log
 
@@ -460,7 +467,7 @@ CREATE TABLE cash_operations (
   account_id        BIGINT        NOT NULL,
   amount            DECIMAL(19,2) NOT NULL,
   currency          CHAR(3)       NOT NULL,
-  status            VARCHAR(20)   NOT NULL,   -- PENDING_APPROVAL | COMPLETED | REJECTED | FAILED
+  status            VARCHAR(20)   NOT NULL,   -- PENDING_APPROVAL | COMPLETED | REJECTED | FAILED | EXPIRED
   requested_by      BIGINT        NOT NULL,
   approved_by       BIGINT        NULL,
   failure_code      VARCHAR(40)   NULL,
@@ -511,6 +518,16 @@ CREATE TABLE reconciliation_runs (
   details      JSON        NULL
 );
 -- plus: outbox_events, processed_events, audit_log, shedlock, account_number_seq
+-- job indexes (V6): cash_operations (status, created_at), idempotency_records (expires_at),
+--                   outbox_events (status, sent_at)
+
+CREATE TABLE monthly_fee_waivers (   -- V7: a waived fee is final (§8.6)
+  account_id  BIGINT       NOT NULL,
+  fee_month   CHAR(7)      NOT NULL,   -- yyyy-MM
+  reason      VARCHAR(40)  NOT NULL,   -- INSUFFICIENT_FUNDS | ACCOUNT_FROZEN
+  created_at  DATETIME(6)  NOT NULL,
+  PRIMARY KEY (account_id, fee_month)
+);
 ```
 
 ### 8.2 Account numbers
@@ -592,7 +609,7 @@ The lookup answers `400` for a number that isn't valid for this bank (format, ch
 
 **Cash desk**
 - Amount > 0, at most 2 decimals, at most 1,000,000.
-- **Four-eyes rule**: amounts ≥ 50,000 create a `PENDING_APPROVAL` operation. A **different** employee or an admin approves it, and only then is it posted. Pending operations expire after 24 h.
+- **Four-eyes rule**: amounts ≥ 50,000 create a `PENDING_APPROVAL` operation. A **different** employee or an admin approves it, and only then is it posted. Pending operations expire after 24 h: the cash approval expiry job marks them EXPIRED, and an approve or reject that comes after 24 h but before the job has run is refused too (`409 INVALID_STATE`), so the 24 h rule never depends on when the job last ran.
 
 **Reversals (ADMIN)**
 - Allowed on DEPOSIT, WITHDRAWAL, TRANSFER (the whole entry, both sides) and FEE entries. Not on a REVERSAL, and not twice (unique `reverses_entry_id`).
@@ -648,10 +665,25 @@ POST /api/transfers  { fromAccountId, toAccountNumber, amount, description }
 | Daily balance snapshot | Every day 00:05 | For each customer account, yesterday's closing balance = `balance_after` of the **last posting before midnight** (Casablanca time, ordered by `created_at, id`), or the previous snapshot if there was no posting. Never the current balance, which may already include postings made after midnight. Missing days are backfilled the same way |
 | Monthly fee | 1st of month 02:00 | Post FEE (`source_ref = {accountId}:{yyyy-MM}`). If the account can't afford it, the fee is **waived** and logged |
 | Monthly interest | 1st of month 02:30 | Interest = Σ(positive daily closing balance × rate / 100 / 365) over the month, rounded HALF_EVEN to 2 decimals. Posted only if > 0 |
-| Hold expiry | Every 5 min | ON_HOLD past `hold_expires_at` → EXPIRED |
+| Hold expiry | Every 5 min | ON_HOLD past `hold_expires_at` → EXPIRED, publishes `transfer.failed` with code `EXPIRED` |
+| Cash approval expiry | Every 5 min | PENDING_APPROVAL older than 24 h → EXPIRED (no money ever moved, so no event) |
 | Fraud recheck | Every minute | Holds with reason `FRAUD_UNAVAILABLE` |
 | Reconciliation | Every day 03:00 + on demand | See 8.7 |
 | Cleanup | Every day 04:00 | Expired idempotency records, sent outbox rows older than 7 days |
+
+**Daily balance snapshot, the details** (`DailyBalanceSnapshotJob`):
+- Days are bank days (Africa/Casablanca). A day's end is the next local midnight, as an instant; postings are compared by `created_at` (UTC), so the time zone is applied exactly once.
+- For each customer account, the job fills every missing day from the day after its last snapshot (or its **opening day**, if it has none) up to **yesterday**. Today is never written: it isn't over.
+- The value carried into the first missing day is the last snapshot, or else the `balance_after` of the last posting before that day, or else 0. Then each day ends with the `balance_after` of its last posting (`created_at, id`), or keeps the carried value if it had none.
+- A closed account gets snapshots up to its closing day, then no more.
+- It runs at **00:05**, not 00:00: a posting stamped 23:59:59.999 may still be committing at midnight; five minutes later it's in.
+- One transaction per account. Rows are inserted with `ON DUPLICATE KEY UPDATE` that changes nothing, so a run that overlaps another (ShedLock should prevent it) still can't fail or change a stored day. Running it twice adds nothing.
+
+**Monthly fee and interest, the details** (`MonthlyFeeJob`, `MonthlyInterestJob`):
+- Both run on the 1st and handle **the month that just ended** (`source_ref = {accountId}:{yyyy-MM}` of that month). They cover ACTIVE customer accounts opened before the end of that month whose product has a fee (or a rate) above 0, read from the product at run time (§8.3).
+- **Fee**: posted through `PostingService` (debit customer, credit `FEE_INCOME_MAD`, type FEE, source MONTHLY_FEE). "Can't afford it" is whatever PostingService refuses: `INSUFFICIENT_FUNDS` (beyond the overdraft limit) or `ACCOUNT_FROZEN` (a freeze blocks debits). Then the fee is **waived**: logged, and a row is written in `monthly_fee_waivers (account_id, fee_month, reason, created_at)`, primary key `(account_id, fee_month)`. A waiver is final, so a re-run later in the month can't charge it after all. The job skips an account that already has the FEE entry or a waiver for that month.
+- **Interest**: first runs the daily balance snapshot (idempotent), so it never depends on last night's run. Then `InterestCalculator` on that month's closing balances (positive days only, rounded once, HALF_EVEN). Posted only if > 0 (debit `INTEREST_EXPENSE_MAD`, credit customer, type INTEREST, source MONTHLY_INTEREST). A closed account gets nothing for its last month (it must be at 0 to close).
+- One account per transaction. A re-run skips accounts already done, and the unique `(source, source_ref)` still stops a double posting if two runs ever overlap.
 
 ### 8.7 Reconciliation (the proof)
 
@@ -667,6 +699,13 @@ It never fixes anything. It only reports.
 2. **Every customer account's cached balance matches its postings** (credits − debits), and its last posting's `balance_after` equals the cached balance. System-account balances are always computed from postings, so there is nothing cached to compare.
 3. **Trial balance** per currency: debit-normal total = credit-normal total.
 4. Result stored in `reconciliation_runs`. A mismatch publishes `reconciliation.failed`, and admins get notified.
+
+How it runs (`ReconciliationService`):
+- It runs **every day at 03:00** (`ScheduledJobs.reconcileDaily`, under ShedLock), after the night's snapshot and the 1st-of-month fee and interest postings, and **on demand** through the admin endpoint.
+- The row is inserted as `RUNNING` and committed first, so a run that dies leaves a trace. If the checks throw, the row becomes `ERROR` with the error text (no `reconciliation.failed`: an error is not a mismatch).
+- The three checks run in **one read-only REPEATABLE READ transaction**, so they all see the same snapshot: a transfer committing halfway can't look like a mismatch. (Money transactions stay READ COMMITTED, §5.2; here nothing is written, so the frozen view is exactly what we want.)
+- The result and the `reconciliation.failed` outbox event are saved in the same transaction.
+- `details` holds the counts, up to 100 listed problems per check, and the trial balance per currency. Amounts are stored as **strings**, because the JSON column rewrites numbers (300.00 → 300.0).
 
 ### 8.8 Events produced
 `account.opened`, `account.frozen`, `account.unfrozen`, `account.closed`, `cash.completed`, `transfer.completed`, `transfer.held`, `transfer.rejected`, `transfer.failed` (also used for EXPIRED and CANCELLED, with a `code`), `reconciliation.failed`
@@ -830,7 +869,7 @@ Each consumer queue retries 3 times with backoff, then goes to its `.dlq`.
 | 500 | `INTERNAL_ERROR` |
 | 503 | `SERVICE_UNAVAILABLE` |
 
-A 500 means **the server** broke, never the client. Client mistakes that Spring detects before our code runs get a 4xx with the same body: unreadable JSON, a wrong type (`?size=abc`, `/transfers/abc`), a missing parameter or header → `400 VALIDATION_FAILED`; unknown path → `404`; wrong method → `405`; wrong `Content-Type` → `415`.
+A 500 means **the server** broke, never the client. Client mistakes that Spring detects before our code runs get a 4xx with the same body: unreadable JSON, a wrong type (`?size=abc`, `/transfers/abc`, `"from": "yesterday"` inside the body), a missing parameter or header → `400 VALIDATION_FAILED`, with `errors[]` naming the field whenever there is one (never echoing the bad value); unknown path → `404`; wrong method → `405`; wrong `Content-Type` → `415`.
 
 ---
 
@@ -856,7 +895,18 @@ Use `ExecutorService` + `CountDownLatch` to start all threads at the same moment
 5. **No system-account bottleneck**: 50 parallel deposits into 50 different accounts all succeed, none waits on a `CASH_VAULT_MAD` lock, and the vault's computed balance is correct.
 6. **After every integration test**: run the reconciliation and assert `OK`.
 
-Target: at least 80% line coverage on ledger domain and service classes (JaCoCo).
+Target: at least 80% line coverage on ledger domain and service classes (JaCoCo). **Enforced** by `mvn verify` (task 2.12): a JaCoCo `check` fails the build if **any single class** in that group is below 80% of its lines (per class, so a new untested service can't hide behind the average). "Service classes" = every `*Service`, every `jobs/*Job`, and `ReconciliationChecks`; "domain classes" = the list below (`Money` is checked in common-core). The bar is one property in the parent POM, `coverage.line.minimum` (0.80).
+
+**"Domain" classes** (the code has no `domain` package; these are the pure business rules, testable without Spring or a database, target ≥ 90%): `Money` (common-core), `JournalEntryDraft`, `PostingLine`, `PostingDirection`, `JournalEntry`, `Posting`, `LedgerAccount`, `AccountProduct`, `AccountFreeze`, `AccountNumberGenerator` (check key), `InterestCalculator` (§8.6 formula).
+
+### Test isolation
+- Before every Spring test class, the test schema is wiped and rebuilt with **Flyway clean + migrate** (a `TestExecutionListener` registered in `META-INF/spring.factories`). Flyway clean is allowed only in the `test` profile, and the listener refuses any schema whose name does not end in `_test`.
+- Inside a class, tests either roll back (`@Transactional`) or really commit when the behaviour needs it (a FAILED status saved in its own transaction). Committing tests must not assume the tables are empty: they look up their own rows.
+- Test data is made through the real code: account builders put money in with `PostingService` (a balanced deposit or withdrawal entry against `CASH_VAULT_MAD`), never with `UPDATE ... SET balance`.
+- **Role matrix** (`EndpointRoleMatrixTest`): one table lists every `/api` endpoint with its allowed roles; each is called anonymously (401), with each other role (403) and with each allowed role (gets past security). The test fails if an endpoint exists that the table doesn't list. Note: Spring checks `@Valid` bodies **before** `@PreAuthorize`, so a wrong role with a broken body gets 400, not 403.
+- **Validation table** (`RequestValidationTest`): one bad input per controller input (body field, query parameter, path variable), each must give `400 VALIDATION_FAILED` with the full error body and the field named.
+- **Reconciliation after every test** (test 6): `ReconciliationAfterEachTestListener` (also in `spring.factories`) runs the three checks after each Spring test method, after any `@Transactional` rollback, and fails the test if the books don't balance. A test that corrupts data on purpose must undo it in `finally`.
+- JUnit runs classes and methods in a **random order** on every build (`junit-platform.properties`), so a hidden dependency between tests shows up early.
 
 ---
 

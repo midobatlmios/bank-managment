@@ -3,6 +3,7 @@ package com.bank.management.ledger.account;
 import com.bank.management.common.core.error.ConflictException;
 import com.bank.management.common.core.error.NotFoundException;
 import com.bank.management.common.core.error.ValidationException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -12,8 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ProductService {
     private final AccountProductRepository repository;
+    private final Clock clock;
 
-    public ProductService(AccountProductRepository repository) {
+    public ProductService(AccountProductRepository repository, Clock clock) {
+        this.clock = clock;
         this.repository = repository;
     }
 
@@ -32,7 +35,7 @@ public class ProductService {
             throw new ConflictException("An account product with this code already exists");
         }
 
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         AccountProduct product = new AccountProduct(
                 request.code(),
                 request.name(),
@@ -62,7 +65,7 @@ public class ProductService {
             throw new ConflictException("An account product with this code already exists");
         }
 
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         AccountProduct replacement = copyWithCode(
                 product,
                 request.code(),
@@ -88,7 +91,7 @@ public class ProductService {
                 product.getDefaultPerTransferLimit(),
                 product.getMaxAccountsPerUser(),
                 false,
-                Instant.now());
+                Instant.now(clock));
         return ProductResponse.from(repository.save(product));
     }
 

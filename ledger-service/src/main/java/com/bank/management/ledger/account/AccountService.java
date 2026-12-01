@@ -13,6 +13,7 @@ import com.bank.management.ledger.directory.UserDirectorySummary;
 import com.bank.management.common.web.security.CurrentUser;
 import com.bank.management.ledger.outbox.OutboxService;
 import com.bank.management.ledger.security.CurrentUserProvider;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +29,7 @@ public class AccountService {
     private final UserDirectoryClient userDirectoryClient;
     private final CurrentUserProvider currentUserProvider;
     private final OutboxService outboxService;
+    private final Clock clock;
 
     public AccountService(
             AccountProductRepository productRepository,
@@ -36,7 +38,9 @@ public class AccountService {
             AccountNumberGenerator accountNumberGenerator,
             UserDirectoryClient userDirectoryClient,
             CurrentUserProvider currentUserProvider,
-            OutboxService outboxService) {
+            OutboxService outboxService,
+            Clock clock) {
+        this.clock = clock;
         this.productRepository = productRepository;
         this.accountRepository = accountRepository;
         this.freezeService = freezeService;
@@ -81,7 +85,7 @@ public class AccountService {
             throw new ConflictException("User has reached the account limit for this product");
         }
 
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         LedgerAccount account = new LedgerAccount(
                 accountNumberGenerator.generateNext(),
                 product,

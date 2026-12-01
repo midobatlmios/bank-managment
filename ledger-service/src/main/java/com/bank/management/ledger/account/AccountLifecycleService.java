@@ -13,6 +13,7 @@ import com.bank.management.ledger.security.CurrentUserProvider;
 import com.bank.management.ledger.transfer.TransferRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -40,6 +41,7 @@ public class AccountLifecycleService {
     private final AuditService auditService;
     private final CurrentUserProvider currentUserProvider;
     private final EntityManager entityManager;
+    private final Clock clock;
 
     public AccountLifecycleService(
             LedgerAccountRepository accountRepository,
@@ -49,7 +51,9 @@ public class AccountLifecycleService {
             OutboxService outboxService,
             AuditService auditService,
             CurrentUserProvider currentUserProvider,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            Clock clock) {
+        this.clock = clock;
         this.accountRepository = accountRepository;
         this.freezeRepository = freezeRepository;
         this.transferRepository = transferRepository;
@@ -74,7 +78,7 @@ public class AccountLifecycleService {
                 request.dailyTransferLimit(),
                 request.perTransferLimit(),
                 request.overdraftLimit(),
-                Instant.now());
+                Instant.now(clock));
         details.put("new", limits(account));
         auditService.record("ACCOUNT_LIMITS_CHANGED", "ACCOUNT", Long.toString(accountId), details);
 
@@ -108,7 +112,7 @@ public class AccountLifecycleService {
             throw refusal("A cash operation on this account is waiting for approval");
         }
 
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         account.close(now);
         // Flush so @Version is bumped before we copy it into the event.
         LedgerAccount closed = accountRepository.saveAndFlush(account);

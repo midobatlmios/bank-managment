@@ -23,6 +23,10 @@
         <spring-cloud.version>2026.0.0</spring-cloud.version>
         <springdoc.version>3.2.1</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <archunit.version>1.4.1</archunit.version>
+        <shedlock.version>7.11.0</shedlock.version>
+        <!-- Coverage gate, DESIGN §13: lines covered per domain/service class. -->
+        <coverage.line.minimum>0.80</coverage.line.minimum>
     </properties>
 
     <modules>

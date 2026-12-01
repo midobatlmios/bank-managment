@@ -2,10 +2,12 @@ package com.bank.management.common.web.audit;
 
 import com.bank.management.common.web.security.CurrentUser;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -19,10 +21,16 @@ import tools.jackson.databind.ObjectMapper;
 public class AuditService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
-    public AuditService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
+    /**
+     * The Clock is optional: a service that defines a {@code Clock} bean (ledger-service, so
+     * tests can pin the time) gets audit rows stamped with it; any other service gets UTC.
+     */
+    public AuditService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, ObjectProvider<Clock> clock) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
+        this.clock = clock.getIfAvailable(Clock::systemUTC);
     }
 
     public void record(
@@ -60,7 +68,7 @@ public class AuditService {
                 targetId,
                 serializedDetails,
                 requestIp(),
-                Timestamp.from(Instant.now()));
+                Timestamp.from(Instant.now(clock)));
     }
 
     private CurrentUser currentUser() {

@@ -7,17 +7,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.bank.management.ledger.account.AccountProductRepository;
-import com.bank.management.ledger.account.LedgerAccount;
-import com.bank.management.ledger.account.LedgerAccountRepository;
+import com.bank.management.ledger.test.TestAccounts;
 import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -36,17 +28,12 @@ import tools.jackson.databind.ObjectMapper;
 class CashApprovalControllerTest {
     private static final long REQUESTER_ID = 7L;
     private static final long APPROVER_ID = 8L;
-    private final List<Long> accountIds = new ArrayList<>();
-    private final List<IdempotencyKey> idempotencyKeys = new ArrayList<>();
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
-    private AccountProductRepository productRepository;
-
-    @Autowired
-    private LedgerAccountRepository accountRepository;
+    private TestAccounts testAccounts;
 
     @Autowired
     private CashOperationRepository operationRepository;
@@ -57,44 +44,6 @@ class CashApprovalControllerTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @AfterEach
-    void cleanUp() {
-        for (Long accountId : accountIds) {
-            List<String> references = jdbcTemplate.query(
-                    "SELECT reference FROM cash_operations WHERE account_id = ?",
-                    (resultSet, rowNumber) -> resultSet.getString("reference"),
-                    accountId);
-            for (String reference : references) {
-                Long journalEntryId = jdbcTemplate.queryForObject(
-                        "SELECT journal_entry_id FROM cash_operations WHERE reference = ?",
-                        Long.class,
-                        reference);
-                jdbcTemplate.update(
-                        """
-                        DELETE FROM outbox_events
-                        WHERE aggregate_type = 'cash_operation' AND aggregate_id = ?
-                        """,
-                        reference);
-                jdbcTemplate.update(
-                        "DELETE FROM audit_log WHERE target_type = 'CASH_OPERATION' AND target_id = ?",
-                        reference);
-                jdbcTemplate.update("DELETE FROM cash_operations WHERE reference = ?", reference);
-                if (journalEntryId != null) {
-                    jdbcTemplate.update("DELETE FROM postings WHERE entry_id = ?", journalEntryId);
-                    jdbcTemplate.update("DELETE FROM journal_entries WHERE id = ?", journalEntryId);
-                }
-            }
-            jdbcTemplate.update("DELETE FROM account_freezes WHERE account_id = ?", accountId);
-            jdbcTemplate.update("DELETE FROM ledger_accounts WHERE id = ?", accountId);
-        }
-        for (IdempotencyKey key : idempotencyKeys) {
-            jdbcTemplate.update(
-                    "DELETE FROM idempotency_records WHERE scope = ? AND idem_key = ?",
-                    key.scope(),
-                    key.key());
-        }
-    }
-
     @Test
     void requesterCannotApproveOrRejectAndAnotherEmployeeCanApproveOnce() throws Exception {
         long accountId = openCurrentAccount();
@@ -104,7 +53,8 @@ class CashApprovalControllerTest {
                         .param("status", "PENDING_APPROVAL")
                         .with(asEmployee(APPROVER_ID)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(pending.id()));
+                // Other tests in this class may have left operations too: look for ours by id.
+                .andExpect(jsonPath("$[?(@.id == %d)]", pending.id()).exists());
 
         mockMvc.perform(post("/api/cash/operations/{id}/approve", pending.id())
                         .with(asEmployee(REQUESTER_ID))
@@ -253,25 +203,11 @@ class CashApprovalControllerTest {
     }
 
     private long openCurrentAccount() {
-        long ownerUserId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        String accountNumber = String.format(
-                Locale.ROOT,
-                "%024d",
-                ThreadLocalRandom.current().nextLong(1_000_000_000_000_000_000L, Long.MAX_VALUE));
-        LedgerAccount account = accountRepository.saveAndFlush(new LedgerAccount(
-                accountNumber,
-                productRepository.findByCode("CURRENT").orElseThrow(),
-                ownerUserId,
-                "Cash approval test",
-                Instant.now()));
-        accountIds.add(account.getId());
-        return account.getId();
+        return testAccounts.aCustomerAccount().named("Cash approval test").create().getId();
     }
 
     private String newIdempotencyKey(long userId) {
-        String key = UUID.randomUUID().toString();
-        idempotencyKeys.add(new IdempotencyKey("cash:" + userId, key));
-        return key;
+        return UUID.randomUUID().toString();
     }
 
     private BigDecimal balance(long accountId) {
@@ -285,6 +221,4 @@ class CashApprovalControllerTest {
         return jdbcTemplate.queryForObject(sql, Integer.class, parameters);
     }
 
-    private record IdempotencyKey(String scope, String key) {
-    }
 }

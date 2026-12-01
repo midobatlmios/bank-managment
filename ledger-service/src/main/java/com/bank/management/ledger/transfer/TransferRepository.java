@@ -3,6 +3,7 @@ package com.bank.management.ledger.transfer;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -40,6 +41,18 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
               and (transfer.fromAccountId = :accountId or transfer.toAccountId = :accountId)
             """)
     boolean existsOnHoldTouching(@Param("accountId") long accountId);
+
+    /** Hold expiry job: holds whose time is up, oldest first. Uses idx_status_hold. */
+    @Query("""
+            select transfer.id
+            from Transfer transfer
+            where transfer.status = com.bank.management.ledger.transfer.TransferStatus.ON_HOLD
+              and transfer.holdExpiresAt <= :now
+            order by transfer.holdExpiresAt, transfer.id
+            """)
+    List<Long> findExpiredHoldIds(
+            @Param("now") Instant now,
+            Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select transfer from Transfer transfer where transfer.id = :id")

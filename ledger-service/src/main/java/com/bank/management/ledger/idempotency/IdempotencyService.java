@@ -2,6 +2,7 @@ package com.bank.management.ledger.idempotency;
 
 import com.bank.management.common.core.error.BusinessException;
 import com.bank.management.common.core.error.ErrorCode;
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -41,8 +42,10 @@ public class IdempotencyService {
      * different amount format than the first answer.
      */
     private final ObjectReader exactReader;
+    private final Clock clock;
 
-    public IdempotencyService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
+    public IdempotencyService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, Clock clock) {
+        this.clock = clock;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.exactReader = objectMapper.reader(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
@@ -71,7 +74,7 @@ public class IdempotencyService {
                 """,
                 scope,
                 key,
-                Timestamp.from(Instant.now()));
+                Timestamp.from(Instant.now(clock)));
     }
 
     public Optional<IdempotencyRecord> find(String scope, String key, String requestHash) {
@@ -94,7 +97,7 @@ public class IdempotencyService {
             throw new IllegalArgumentException("responseStatus must be between 100 and 599");
         }
 
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         Instant expiresAt = now.plus(RECORD_LIFETIME);
         String serializedBody = objectMapper.writeValueAsString(responseBody);
         try {
@@ -120,7 +123,10 @@ public class IdempotencyService {
                     now,
                     expiresAt);
         } catch (DuplicateKeyException exception) {
-            IdempotencyRecord existing = findForUpdate(scope, key)
+            // The duplicate-key error left us a shared lock on that row. Read it with FOR SHARE
+            // (the lock we already hold), not FOR UPDATE: two racers asking for the exclusive
+            // lock would each wait for the other's shared lock, a deadlock (DESIGN §5.1 point 3).
+            IdempotencyRecord existing = findForShare(scope, key)
                     .orElseThrow(() -> exception);
             if (!existing.expiresAt().isAfter(now)) {
                 jdbcTemplate.update(
@@ -153,13 +159,13 @@ public class IdempotencyService {
         }
     }
 
-    private Optional<IdempotencyRecord> findForUpdate(String scope, String key) {
+    private Optional<IdempotencyRecord> findForShare(String scope, String key) {
         return queryOne(
                 """
                 SELECT scope, idem_key, request_hash, response_status, response_body, created_at, expires_at
                 FROM idempotency_records
                 WHERE scope = ? AND idem_key = ?
-                FOR UPDATE
+                FOR SHARE
                 """,
                 scope,
                 key);
