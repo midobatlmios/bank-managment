@@ -1,6 +1,6 @@
 package com.bank.management.ledger.reconciliation;
 
-import com.bank.management.ledger.web.PageResponse;
+import com.bank.management.common.web.page.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;

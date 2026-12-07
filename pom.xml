@@ -32,6 +32,7 @@
     <modules>
         <module>common/common-core</module>
         <module>common/common-web</module>
+        <module>auth-service</module>
         <module>ledger-service</module>
     </modules>
 

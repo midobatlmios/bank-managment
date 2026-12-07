@@ -3,7 +3,7 @@ package com.bank.management.ledger.transfer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import com.bank.management.ledger.security.CurrentUserProvider;
-import com.bank.management.ledger.web.PageResponse;
+import com.bank.management.common.web.page.PageResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

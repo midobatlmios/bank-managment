@@ -1,0 +1,6 @@
+# Run for every Spring test class without any annotation:
+# - CleanDatabaseListener wipes auth_test and re-runs the migrations before each class;
+# - TestClockResetListener puts the TestClock back to the real time after each test.
+org.springframework.test.context.TestExecutionListener=\
+com.bank.management.auth.test.CleanDatabaseListener,\
+com.bank.management.auth.test.TestClockResetListener

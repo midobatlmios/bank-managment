@@ -6,7 +6,7 @@ import com.bank.management.common.core.error.NotFoundException;
 import com.bank.management.common.web.security.CurrentUser;
 import com.bank.management.ledger.account.LedgerAccountRepository;
 import com.bank.management.ledger.web.BankDateRange;
-import com.bank.management.ledger.web.PageResponse;
+import com.bank.management.common.web.page.PageResponse;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;

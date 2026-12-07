@@ -6,7 +6,7 @@ import com.bank.management.common.core.error.NotFoundException;
 import com.bank.management.common.core.event.EventEnvelope;
 import com.bank.management.common.web.audit.AuditService;
 import com.bank.management.common.web.security.CurrentUser;
-import com.bank.management.ledger.outbox.OutboxService;
+import com.bank.management.common.web.outbox.OutboxService;
 import com.bank.management.ledger.security.CurrentUserProvider;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;

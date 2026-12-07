@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    # Same as dev: every timestamp is written as UTC, whoever writes it. See DESIGN §17.
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/auth_test?connectionTimeZone=UTC
+  flyway:
+    # Only here, never in dev or prod: tests wipe auth_test and rebuild it from the
+    # migrations before every test class (CleanDatabaseListener). Clean drops every table.
+    clean-disabled: false
+
+banking:
+  mail:
+    # Send in the request thread, so a test sees the (fake) email right after the call.
+    async: false
+  admin-seed:
+    # Off: auth_test is wiped after startup anyway. AdminSeederTest calls seed() directly.
+    enabled: false
+  national-id:
+    # Random keys in memory for each test run, like the JWT key.
+    generate-ephemeral-keys: true
+  jwt:
+    # A fresh key in memory for each test run: no key file on disk, none in the repository.
+    generate-ephemeral-key: true
+  jobs:
+    scheduling-enabled: false

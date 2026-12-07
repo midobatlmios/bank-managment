@@ -1,0 +1,5 @@
+spring:
+  datasource:
+    # connectionTimeZone=UTC: every timestamp is written as UTC, whoever writes it
+    # (Hibernate or JdbcTemplate). See DESIGN §17.
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/auth_db?connectionTimeZone=UTC

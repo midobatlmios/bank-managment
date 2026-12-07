@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.bank.management.common.core.event.EventEnvelope;
+import com.bank.management.common.web.outbox.OutboxService;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Map;

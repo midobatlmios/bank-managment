@@ -1,6 +1,6 @@
 package com.bank.management.ledger.account;
 
-import com.bank.management.ledger.web.PageResponse;
+import com.bank.management.common.web.page.PageResponse;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;

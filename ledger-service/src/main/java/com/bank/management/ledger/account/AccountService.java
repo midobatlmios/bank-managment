@@ -11,7 +11,7 @@ import com.bank.management.ledger.directory.UserDirectoryClient;
 import com.bank.management.ledger.directory.UserDirectoryStatus;
 import com.bank.management.ledger.directory.UserDirectorySummary;
 import com.bank.management.common.web.security.CurrentUser;
-import com.bank.management.ledger.outbox.OutboxService;
+import com.bank.management.common.web.outbox.OutboxService;
 import com.bank.management.ledger.security.CurrentUserProvider;
 import java.time.Clock;
 import java.time.Instant;

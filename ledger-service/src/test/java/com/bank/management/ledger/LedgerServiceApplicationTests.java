@@ -13,6 +13,7 @@ import static com.bank.management.ledger.test.MockMvcAuthSupport.asAdmin;
 import static com.bank.management.ledger.test.MockMvcAuthSupport.asCustomer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -35,8 +36,17 @@ class LedgerServiceApplicationTests {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Value("${server.port}")
+    private int serverPort;
+
     @Test
     void contextLoads() {
+    }
+
+    /** DESIGN §3: ledger is 8082. 8080 belongs to the gateway, 8081 to auth-service. */
+    @Test
+    void runsOnPort8082() {
+        org.assertj.core.api.Assertions.assertThat(serverPort).isEqualTo(8082);
     }
 
     @Test

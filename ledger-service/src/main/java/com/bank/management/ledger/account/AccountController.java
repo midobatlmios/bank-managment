@@ -2,7 +2,7 @@ package com.bank.management.ledger.account;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import com.bank.management.ledger.web.PageResponse;
+import com.bank.management.common.web.page.PageResponse;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;

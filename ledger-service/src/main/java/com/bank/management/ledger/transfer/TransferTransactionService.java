@@ -13,7 +13,7 @@ import com.bank.management.ledger.journal.JournalEntryDraft;
 import com.bank.management.ledger.journal.PostingDirection;
 import com.bank.management.ledger.journal.PostingLine;
 import com.bank.management.ledger.journal.PostingService;
-import com.bank.management.ledger.outbox.OutboxService;
+import com.bank.management.common.web.outbox.OutboxService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import com.bank.management.common.core.error.NotFoundException;

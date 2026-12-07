@@ -337,55 +337,57 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 
 # Phase 3 — Security
 
-### [ ] 3.1 auth-service skeleton
-- New module, `auth_db` + `auth_test` + `auth_user`, migrations for `users` (including `must_change_password`), `refresh_tokens`, `password_reset_tokens`, `audit_log`, `outbox_events`, `shedlock`.
+### [x] 3.1 auth-service skeleton
+- New module, `auth_db` + `auth_test` + `auth_user` (script `docs/sql/02-create-auth-database.sql`), migrations for `users` (including `must_change_password`), `refresh_tokens`, `password_reset_tokens`, `audit_log`, `outbox_events`, `shedlock`.
 - Reuse common-web: error handling, correlation id, `AuditService`, outbox writer.
 - **Refs:** §7
 - **Done when:** app starts on 8081, `mvn verify` passes.
 
-### [ ] 3.2 Keys, JWT and JWKS
+### [x] 3.2 Keys, JWT and JWKS
 - Generate an RSA key pair (document the command in the README; key files never committed).
 - `JwtService` issues RS256 access tokens (10 min, claims from §6.1) with a `kid`.
 - `GET /.well-known/jwks.json`.
 - **Refs:** §6.1
 - **Done when:** a test decodes an issued token with the public key from the JWKS endpoint.
 
-### [ ] 3.3 Signup
+### [x] 3.3 Signup
 - `POST /auth/signup` with all validation rules; national ID AES-GCM + HMAC; BCrypt 12; role CUSTOMER, KYC PENDING; outbox `user.registered`.
 - **Refs:** §7 (Validation), §6.4
 - **Done when:** tests: success, each validation rule, duplicate email/phone/national ID → 409.
 
-### [ ] 3.4 Login and lockout
+### [x] 3.4 Login and lockout
 - `POST /auth/login`: 5 failures → locked 15 min, success resets the counter, `last_login_at`.
 - Returns the access token and sets the refresh cookie (`httpOnly; Secure; SameSite=Strict; Path=/auth`).
+- Signup (3.3) returns only the access token: make it set the refresh cookie too, like login (§7).
 - If `must_change_password` is true: the response says so, and the token carries the `pwdChange` claim (see §6.1). With that claim, the shared converter gives **no roles**, so only `change-password` works until the password is changed.
 - **Refs:** §6.1, §6.4
 - **Done when:** tests: success, wrong password, lockout and unlock after time (fixed `Clock`).
 
-### [ ] 3.5 Refresh rotation and logout
+### [x] 3.5 Refresh rotation and logout
 - `POST /auth/refresh` from the cookie: rotate inside the same family; reuse of a revoked token revokes the family.
 - `POST /auth/logout` revokes the family.
 - **Refs:** §6.1
 - **Done when:** tests: normal rotation, reuse detection, logout.
 
-### [ ] 3.6 Resource server and profile
+### [x] 3.6 Resource server and profile
 - Shared JWT → authorities converter (roles claim) in common-web.
 - auth-service validates its own tokens for `/api/**`.
 - `GET/PUT /api/users/me` (name and date of birth read-only after KYC VERIFIED; outbox `user.updated`).
 - **Refs:** §7
 - **Done when:** tests with real signed tokens.
 
-### [ ] 3.7 Staff endpoints and admin seed
+### [x] 3.7 Staff endpoints and admin seed
 - `GET /api/users/{id}`, `POST /api/users/search`, `PUT /api/users/{id}/kyc`, `/role`, `/lock`, `/unlock`, `POST /api/staff`; all audited; outbox events.
 - `ApplicationRunner` that creates the first ADMIN from an env variable if none exists.
 - Staff and the seeded admin are created with `must_change_password = true`; `change-password` sets it to false.
 - **Refs:** §7, §17 (Seed data)
 - **Done when:** tests for each endpoint's rules (no self role change, no self lock, note required on KYC reject), and a new staff member can do nothing except change their password.
 
-### [ ] 3.8 Passwords
+### [x] 3.8 Passwords
 - `forgot-password` (same answer always; email sent directly via SMTP/Mailtrap), `reset-password` (single use, revokes all sessions), `change-password` (revokes other sessions; outbox `user.password-changed`).
 - **Refs:** §6.4, §7
-- **Done when:** tests with a fake mail sender cover all three.
+- `change-password` sets `must_change_password = false` (staff and the seeded admin, task 3.7).
+- **Done when:** tests with a fake mail sender cover all three. A new staff member (3.7) can use the API after changing the temporary password.
 
 ### [ ] 3.9 Internal summary endpoint and service keys
 - Service-key filter in common-web (`X-Service-Name` + `X-Service-Key`, allowed callers per endpoint from config).

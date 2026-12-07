@@ -3,7 +3,7 @@ package com.bank.management.ledger.transfer;
 import com.bank.management.common.core.error.NotFoundException;
 import com.bank.management.common.web.security.CurrentUser;
 import com.bank.management.ledger.web.BankDateRange;
-import com.bank.management.ledger.web.PageResponse;
+import com.bank.management.common.web.page.PageResponse;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import org.springframework.beans.factory.annotation.Value;

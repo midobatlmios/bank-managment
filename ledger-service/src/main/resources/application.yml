@@ -19,6 +19,8 @@ spring:
     locations: classpath:db/migration
 
 server:
+  # DESIGN §3 service map. Without this the service took Boot's default 8080, the gateway's port.
+  port: ${SERVER_PORT:8082}
   address: ${SERVER_ADDRESS:127.0.0.1}
 
 management:

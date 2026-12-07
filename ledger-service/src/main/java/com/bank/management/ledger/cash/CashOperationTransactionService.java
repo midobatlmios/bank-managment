@@ -14,7 +14,7 @@ import com.bank.management.ledger.journal.JournalEntryDraft;
 import com.bank.management.ledger.journal.PostingDirection;
 import com.bank.management.ledger.journal.PostingLine;
 import com.bank.management.ledger.journal.PostingService;
-import com.bank.management.ledger.outbox.OutboxService;
+import com.bank.management.common.web.outbox.OutboxService;
 import java.time.Clock;
 import java.math.BigDecimal;
 import java.time.Instant;

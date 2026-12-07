@@ -53,6 +53,7 @@ Not used on purpose in v1: Eureka and Config Server (fixed URLs and environment 
 - Boot 4 is **modular**: many auto-configurations need their own starter (for example `spring-boot-starter-flyway`, plus `flyway-mysql` for MySQL). If a feature silently "does nothing", check the starter first.
 - **Jackson 3**: the main package is now `tools.jackson…`. The annotations (`@JsonProperty`…) keep the `com.fasterxml.jackson.annotation` package. Many blog posts still show Jackson 2 code.
 - The gateway starter is `spring-cloud-starter-gateway-server-webflux`.
+- The resource-server starter is `spring-boot-starter-security-oauth2-resource-server` (the Boot 3 name `spring-boot-starter-oauth2-resource-server` is only an old alias).
 - Most tutorials online are still written for Boot 3. The ideas are the same; when a name or package differs, trust the official reference documentation.
 
 ---
@@ -316,6 +317,8 @@ Every job is protected by **ShedLock** and is safe to run twice (idempotent thro
 ### Data model
 
 **users**: id, first_name, last_name, email (unique), password_hash, phone (unique), national_id_enc, national_id_hmac (unique), date_of_birth, language (`FR`|`EN`), role, status (`ACTIVE`|`LOCKED`|`DISABLED`), kyc_status (`PENDING`|`VERIFIED`|`REJECTED`), kyc_note, kyc_reviewed_by, kyc_reviewed_at, failed_login_attempts, locked_until, last_login_at, must_change_password (default false; true for staff and the seeded admin), version, created_at, updated_at
+
+phone, national ID and date of birth are required at signup but **nullable in the table**: staff created by an admin (`POST /api/staff`) may not have them. MySQL's UNIQUE index allows many NULLs, so uniqueness still holds for real values. `national_id_enc` (AES-GCM, random IV) can't be unique; `national_id_hmac` (deterministic) is.
 
 **refresh_tokens**: id, user_id, family_id, token_hash (unique), expires_at, revoked_at, replaced_by_id, created_at
 
@@ -965,7 +968,7 @@ bank-management/
   pom.xml                     parent POM (Java 17, Spring Boot 4, Spring Cloud BOM)
   common/
     common-core/              Money, ErrorCode, EventEnvelope + event records (no Spring Web)
-    common-web/               exception handler, error body, service-key filter & HTTP client interceptor, idempotency helper
+    common-web/               exception handler, error body, correlation id, AuditService, outbox writer (OutboxService), service-key filter & HTTP client interceptor
   gateway/                    uses common-core only (it is reactive, not servlet)
   auth-service/
   ledger-service/

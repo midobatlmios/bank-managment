@@ -9,7 +9,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.bank.management.common.core.error.DuplicateException;
 import com.bank.management.common.core.error.ErrorCode;
+import com.bank.management.common.core.error.InvalidFieldException;
 import com.bank.management.common.core.error.NotFoundException;
 import com.bank.management.common.web.filter.CorrelationIdFilter;
 import org.junit.jupiter.api.Test;
@@ -46,6 +48,36 @@ class GlobalExceptionHandlerTest {
         assertEquals(CORRELATION_ID, response.getBody().correlationId());
         assertEquals(CORRELATION_ID, response.getHeaders().getFirst(CorrelationIdFilter.HEADER_NAME));
         assertEquals("/api/accounts/1", response.getBody().path());
+    }
+
+    @Test
+    void duplicateNamesItsFieldInTheErrors() {
+        var response = handler.handleBusinessException(
+                new DuplicateException("email", "Email is already registered"),
+                request());
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(ErrorCode.DUPLICATE.name(), response.getBody().code());
+        assertEquals(
+                List.of(new ApiFieldError("email", "Email is already registered")),
+                response.getBody().errors());
+    }
+
+    @Test
+    void invalidFieldIs400NamingTheField() {
+        var response = handler.handleBusinessException(
+                new InvalidFieldException("currentPassword", "is wrong"), request());
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(ErrorCode.VALIDATION_FAILED.name(), response.getBody().code());
+        assertEquals(List.of(new ApiFieldError("currentPassword", "is wrong")), response.getBody().errors());
+    }
+
+    @Test
+    void otherBusinessErrorsHaveNoFieldErrors() {
+        var response = handler.handleBusinessException(new NotFoundException("Account was not found"), request());
+
+        assertEquals(List.of(), response.getBody().errors());
     }
 
     @Test

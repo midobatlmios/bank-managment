@@ -2,8 +2,8 @@ package com.bank.management.ledger.reconciliation;
 
 import com.bank.management.common.core.error.NotFoundException;
 import com.bank.management.common.core.event.EventEnvelope;
-import com.bank.management.ledger.outbox.OutboxService;
-import com.bank.management.ledger.web.PageResponse;
+import com.bank.management.common.web.outbox.OutboxService;
+import com.bank.management.common.web.page.PageResponse;
 import java.time.Clock;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;

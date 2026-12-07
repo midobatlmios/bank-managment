@@ -8,7 +8,7 @@ import com.bank.management.common.web.audit.AuditService;
 import com.bank.management.common.web.security.CurrentUser;
 import com.bank.management.ledger.cash.CashOperationRepository;
 import com.bank.management.ledger.cash.CashOperationStatus;
-import com.bank.management.ledger.outbox.OutboxService;
+import com.bank.management.common.web.outbox.OutboxService;
 import com.bank.management.ledger.security.CurrentUserProvider;
 import com.bank.management.ledger.transfer.TransferRepository;
 import jakarta.persistence.EntityManager;

@@ -1,4 +1,4 @@
-package com.bank.management.ledger.web;
+package com.bank.management.common.web.page;
 
 import java.util.List;
 import java.util.function.Function;

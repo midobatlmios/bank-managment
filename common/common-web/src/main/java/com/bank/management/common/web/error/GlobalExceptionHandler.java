@@ -63,12 +63,17 @@ public class GlobalExceptionHandler {
         String message = exception.getMessage() == null
                 ? errorCode.name()
                 : exception.getMessage();
+        // An error about one field (a duplicate, a wrong current password) names it, so the
+        // client can show the message next to that input.
+        List<ApiFieldError> errors = exception.getField() == null
+                ? List.of()
+                : List.of(new ApiFieldError(exception.getField(), message));
         return response(
                 HttpStatusCode.valueOf(errorCode.httpStatus()),
                 errorCode.name(),
                 message,
                 request,
-                List.of());
+                errors);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

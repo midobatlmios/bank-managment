@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bank.management.ledger.account.LedgerAccount;
-import com.bank.management.ledger.outbox.OutboxService;
+import com.bank.management.common.web.outbox.OutboxService;
 import com.bank.management.ledger.test.TestAccounts;
 import java.util.List;
 import org.junit.jupiter.api.Test;
