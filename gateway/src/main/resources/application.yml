@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: api-gateway
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # auth-service's public key, downloaded at the first token and then cached.
+          jwk-set-uri: ${AUTH_JWKS_URI:http://127.0.0.1:8081/.well-known/jwks.json}
+          jws-algorithms: RS256
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 1000
+            response-timeout: 10s
+          default-filters:
+            # Only services may send these, directly to each other (DESIGN §6.2).
+            - RemoveRequestHeader=X-Service-Name
+            - RemoveRequestHeader=X-Service-Key
+          # An allow-list: a path that isn't here is 404. Never add /internal/**.
+          routes:
+            - id: auth-service
+              uri: ${AUTH_BASE_URL:http://127.0.0.1:8081}
+              predicates:
+                - Path=/auth/**,/api/users/**,/api/staff/**,/.well-known/jwks.json
+            - id: ledger-service
+              uri: ${LEDGER_BASE_URL:http://127.0.0.1:8082}
+              predicates:
+                - Path=/api/products/**,/api/accounts/**,/api/transfers/**,/api/cash/**,/api/journal-entries/**,/api/admin/**
+            # Phases 4 and 5. Until these services exist, their paths answer 503.
+            - id: fraud-service
+              uri: ${FRAUD_BASE_URL:http://127.0.0.1:8083}
+              predicates:
+                - Path=/api/fraud/**
+            - id: notification-service
+              uri: ${NOTIFICATION_BASE_URL:http://127.0.0.1:8084}
+              predicates:
+                - Path=/api/notifications/**
+
+server:
+  port: ${SERVER_PORT:8080}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+banking:
+  rate-limit:
+    # DESIGN §6.4. Configurable for the load tests (Phase 6), where all logins come from one address.
+    login-per-minute: ${RATE_LIMIT_LOGIN:20}
+    lookup-per-minute: ${RATE_LIMIT_LOOKUP:20}
+  cors:
+    # The one website that may call us from a browser.
+    allowed-origin: ${FRONTEND_URL:http://localhost:5173}

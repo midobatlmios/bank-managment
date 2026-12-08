@@ -17,6 +17,14 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # auth-service's public key. Downloaded at the first request with a token, then cached,
+          # so the ledger can start before auth-service.
+          jwk-set-uri: ${AUTH_JWKS_URI:http://127.0.0.1:8081/.well-known/jwks.json}
+          jws-algorithms: RS256
 
 server:
   # DESIGN §3 service map. Without this the service took Boot's default 8080, the gateway's port.
@@ -38,6 +46,12 @@ springdoc:
 
 banking:
   business-time-zone: Africa/Casablanca
+  auth-client:
+    # Opening an account asks auth-service about the user (DESIGN §8.4).
+    base-url: ${AUTH_BASE_URL:http://127.0.0.1:8081}
+    service-key: ${SERVICE_KEY_LEDGER_TO_AUTH:}
+    connect-timeout: 500ms
+    read-timeout: 2s
   bank-code: ${BANK_CODE:127}
   branch-code: ${BRANCH_CODE:001}
   jobs:

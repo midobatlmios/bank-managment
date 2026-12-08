@@ -69,6 +69,13 @@ banking:
     # it must be changed at first login. Never committed.
     email: ${INITIAL_ADMIN_EMAIL:admin@bank.local}
     password: ${INITIAL_ADMIN_PASSWORD:}
+  service-keys:
+    # Who may call /internal/** here, and what (DESIGN §6.2). One key per caller: see README.
+    callers:
+      ledger-service:
+        key: ${SERVICE_KEY_LEDGER_TO_AUTH:}
+        endpoints:
+          - GET /internal/users/{id}/summary
   jwt:
     # RSA private key (PKCS#8 PEM) that signs access tokens. Never committed: see README.
     private-key-path: ${JWT_PRIVATE_KEY_PATH:}

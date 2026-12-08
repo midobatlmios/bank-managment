@@ -31,6 +31,12 @@ public final class Mask {
         return maskAllButLast(value, 4);
     }
 
+    /** First name and the initial of the last name: {@code Yassine A.} */
+    public static String personName(String firstName, String lastName) {
+        // By code point: charAt(0) would cut some rare characters in half.
+        return firstName + " " + Character.toString(Character.toUpperCase(lastName.codePointAt(0))) + ".";
+    }
+
     private static String maskAllButLast(String value, int visibleCharacters) {
         if (value == null) {
             return null;

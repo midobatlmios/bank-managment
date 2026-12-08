@@ -25,6 +25,8 @@
         <jacoco.version>0.8.16</jacoco.version>
         <archunit.version>1.4.1</archunit.version>
         <shedlock.version>7.11.0</shedlock.version>
+        <bucket4j.version>8.22.0</bucket4j.version>
+        <wiremock.version>3.13.2</wiremock.version>
         <!-- Coverage gate, DESIGN §13: lines covered per domain/service class. -->
         <coverage.line.minimum>0.80</coverage.line.minimum>
     </properties>
@@ -34,6 +36,7 @@
         <module>common/common-web</module>
         <module>auth-service</module>
         <module>ledger-service</module>
+        <module>gateway</module>
     </modules>
 
     <dependencyManagement>

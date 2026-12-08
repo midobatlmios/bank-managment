@@ -26,4 +26,10 @@ class MaskTest {
         assertEquals("****", Mask.accountNumber("1234"));
         assertNull(Mask.accountNumber(null));
     }
+
+    @Test
+    void masksPersonNameToFirstNameAndInitial() {
+        assertEquals("Yassine A.", Mask.personName("Yassine", "Alami"));
+        assertEquals("Amina E.", Mask.personName("Amina", "el Fassi"));
+    }
 }

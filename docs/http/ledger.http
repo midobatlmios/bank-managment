@@ -8,13 +8,56 @@
 #      through "# @name", e.g. {{aliceAccount.response.body.$.id}}.
 #      IntelliJ's HTTP client has no "# @name": copy the id and number by hand instead.
 #
-# Login in dev: the X-Debug-User-Id / X-Debug-Roles headers (replaced by real JWTs in task 3.10).
-# Each user may open one CURRENT account, so to run the whole file again, change @alice and @bob.
+# Login: real access tokens from auth-service (task 3.10), so start auth-service too (port 8081,
+# see README for its keys). Before the first run you need:
+#   - two customers, @alice and @bob, created with POST /auth/signup;
+#   - one EMPLOYEE, @cashier, created by an admin with POST /api/staff, who has already replaced the
+#     temporary password with POST /auth/change-password (until then every ledger call is 403).
+# Passwords come from the environment variables WALKTHROUGH_CUSTOMER_PASSWORD (alice and bob) and
+# WALKTHROUGH_CASHIER_PASSWORD, never from this file.
+# Tokens live 10 minutes: on 401 TOKEN_EXPIRED, send the login again.
+# Each user may open one CURRENT account, so to run the whole file again, use two new customers.
 
 @host = http://127.0.0.1:8082
-@alice = 101
-@bob = 102
-@cashier = 7
+@auth = http://127.0.0.1:8081
+@alice = alice@example.com
+@bob = bob@example.com
+@cashier = cashier@example.com
+
+### Login: Alice
+# @name aliceLogin
+POST {{auth}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{alice}}", "password": "{{$processEnv WALKTHROUGH_CUSTOMER_PASSWORD}}" }
+
+### Login: Bob
+# @name bobLogin
+POST {{auth}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{bob}}", "password": "{{$processEnv WALKTHROUGH_CUSTOMER_PASSWORD}}" }
+
+### Login: the cashier
+# @name cashierLogin
+POST {{auth}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{cashier}}", "password": "{{$processEnv WALKTHROUGH_CASHIER_PASSWORD}}" }
+
+### KYC: the cashier verifies Alice (once; a second time answers 409)
+PUT {{auth}}/api/users/{{aliceLogin.response.body.$.user.id}}/kyc
+Authorization: Bearer {{cashierLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "decision": "VERIFIED" }
+
+### KYC: the cashier verifies Bob
+PUT {{auth}}/api/users/{{bobLogin.response.body.$.user.id}}/kyc
+Authorization: Bearer {{cashierLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "decision": "VERIFIED" }
 
 ### 0. Products (public, no login)
 GET {{host}}/api/products
@@ -22,17 +65,15 @@ GET {{host}}/api/products
 ### 1. Alice opens her own CURRENT account (customer)
 # @name aliceAccount
 POST {{host}}/api/accounts
-X-Debug-User-Id: {{alice}}
-X-Debug-Roles: CUSTOMER
+Authorization: Bearer {{aliceLogin.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "productCode": "CURRENT" }
 
 ### 2. A cashier opens a CURRENT account for Bob (employee)
 # @name bobAccount
-POST {{host}}/api/accounts/for-user/{{bob}}
-X-Debug-User-Id: {{cashier}}
-X-Debug-Roles: EMPLOYEE
+POST {{host}}/api/accounts/for-user/{{bobLogin.response.body.$.user.id}}
+Authorization: Bearer {{cashierLogin.response.body.$.accessToken}}
 Content-Type: application/json
 
 { "productCode": "CURRENT" }
@@ -40,24 +81,21 @@ Content-Type: application/json
 ### 3. Alice brings 1,000.00 in cash (employee). Under 50,000, so no second approval.
 # Send it twice: the same Idempotency-Key gives the same answer and the money moves once.
 POST {{host}}/api/cash/deposits
-X-Debug-User-Id: {{cashier}}
-X-Debug-Roles: EMPLOYEE
-Idempotency-Key: walkthrough-deposit-{{alice}}
+Authorization: Bearer {{cashierLogin.response.body.$.accessToken}}
+Idempotency-Key: walkthrough-deposit-{{aliceLogin.response.body.$.user.id}}
 Content-Type: application/json
 
 { "accountId": {{aliceAccount.response.body.$.id}}, "amount": 1000.00 }
 
 ### 4. Alice checks Bob's number before paying (shows the masked name, never the balance)
 GET {{host}}/api/accounts/lookup?number={{bobAccount.response.body.$.accountNumber}}
-X-Debug-User-Id: {{alice}}
-X-Debug-Roles: CUSTOMER
+Authorization: Bearer {{aliceLogin.response.body.$.accessToken}}
 
 ### 5. Alice sends 300.00 to Bob -> 201 COMPLETED (the dev fraud stub always says ALLOW)
 # @name transfer
 POST {{host}}/api/transfers
-X-Debug-User-Id: {{alice}}
-X-Debug-Roles: CUSTOMER
-Idempotency-Key: walkthrough-transfer-{{alice}}
+Authorization: Bearer {{aliceLogin.response.body.$.accessToken}}
+Idempotency-Key: walkthrough-transfer-{{aliceLogin.response.body.$.user.id}}
 Content-Type: application/json
 
 {
@@ -69,20 +107,16 @@ Content-Type: application/json
 
 ### 6. Alice's statement: the deposit (+1,000) and the transfer (-300), balanceAfter 700.00
 GET {{host}}/api/accounts/{{aliceAccount.response.body.$.id}}/statement
-X-Debug-User-Id: {{alice}}
-X-Debug-Roles: CUSTOMER
+Authorization: Bearer {{aliceLogin.response.body.$.accessToken}}
 
 ### 7. Bob's statement: one CREDIT of 300.00 with the transfer's reference
 GET {{host}}/api/accounts/{{bobAccount.response.body.$.id}}/statement
-X-Debug-User-Id: {{bob}}
-X-Debug-Roles: CUSTOMER
+Authorization: Bearer {{bobLogin.response.body.$.accessToken}}
 
 ### 8. Alice's statement as CSV (dates are bank days; replace them with today)
 GET {{host}}/api/accounts/{{aliceAccount.response.body.$.id}}/statement/export?from=2026-11-01&to=2026-12-31
-X-Debug-User-Id: {{alice}}
-X-Debug-Roles: CUSTOMER
+Authorization: Bearer {{aliceLogin.response.body.$.accessToken}}
 
 ### 9. Her transfer, as she sees it
 GET {{host}}/api/transfers/{{transfer.response.body.$.id}}
-X-Debug-User-Id: {{alice}}
-X-Debug-Roles: CUSTOMER
+Authorization: Bearer {{aliceLogin.response.body.$.accessToken}}

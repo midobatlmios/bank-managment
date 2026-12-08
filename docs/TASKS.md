@@ -389,30 +389,30 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - `change-password` sets `must_change_password = false` (staff and the seeded admin, task 3.7).
 - **Done when:** tests with a fake mail sender cover all three. A new staff member (3.7) can use the API after changing the temporary password.
 
-### [ ] 3.9 Internal summary endpoint and service keys
+### [x] 3.9 Internal summary endpoint and service keys
 - Service-key filter in common-web (`X-Service-Name` + `X-Service-Key`, allowed callers per endpoint from config).
 - `GET /internal/users/{id}/summary`.
 - **Refs:** §6.2, §7
 - **Done when:** tests: right key → 200, wrong caller or key → 401.
 
-### [ ] 3.10 Ledger uses real JWTs
+### [x] 3.10 Ledger uses real JWTs
 - Remove the dev auth filter; ledger becomes an OAuth2 resource server with `jwk-set-uri`.
 - Test helper that creates signed test tokens (test key pair) so ledger tests don't need auth-service running.
 - **Refs:** §6.1, §18 (Phase 3)
 - **Done when:** all ledger tests pass with real tokens.
 
-### [ ] 3.11 Ledger: real user directory client
+### [x] 3.11 Ledger: real user directory client
 - `@HttpExchange` client on `RestClient` + Resilience4j timeout and circuit breaker + service key header + forwarded `X-Correlation-Id`. The stub stays for the `dev` profile only if you want.
 - auth down → 503 when opening an account (fail closed).
 - **Refs:** §2, §3 (Core rules), §8.4
 - **Done when:** WireMock tests: success, timeout, circuit open.
 
-### [ ] 3.12 API gateway
+### [x] 3.12 API gateway
 - New module (WebFlux gateway starter), routes from §6/§8–10, validates JWTs, denies `/internal/**`, CORS for `http://localhost:5173` with credentials, forwards the correlation id.
 - **Refs:** §3, §6.2
 - **Done when:** calls through 8080 reach both services; `/internal/...` through the gateway → 403/404.
 
-### [ ] 3.13 Gateway rate limiting
+### [x] 3.13 Gateway rate limiting
 - Custom `GlobalFilter` with Bucket4j: login 20/min per IP, account lookup 20/min per user; 429 with the standard error body.
 - **Refs:** §6.4
 - **Done when:** a test (or `.http` script) shows the 21st call gets 429.

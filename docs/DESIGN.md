@@ -35,7 +35,7 @@ A personal learning project: a small banking backend built to be **correct under
 | Spring Cloud | The release train that matches your Boot 4 version (2025.1.x or newer). Only Gateway is used |
 | Database | MySQL 8, one schema per service, Flyway migrations |
 | Messaging | RabbitMQ (native install), Spring AMQP, publisher confirms |
-| Sync calls | Spring HTTP interface clients (`@HttpExchange` on `RestClient`) + Resilience4j (timeout, circuit breaker). Not OpenFeign: it is in maintenance mode |
+| Sync calls | Spring HTTP interface clients (`@HttpExchange` on `RestClient`) + Resilience4j (circuit breaker). The timeouts are set on the HTTP client itself: Resilience4j's `TimeLimiter` would need an extra thread per call and lose the correlation id. Not OpenFeign: it is in maintenance mode |
 | Gateway | Spring Cloud Gateway (WebFlux variant). Rate limiting: a small custom `GlobalFilter` using Bucket4j in memory (Bucket4j has no ready-made gateway filter) |
 | Scheduling | `@Scheduled` + ShedLock (MySQL) |
 | Observability | Actuator, Micrometer metrics, Micrometer Tracing exported to Zipkin, Boot's structured logging with correlation id |
@@ -280,14 +280,18 @@ Every job is protected by **ShedLock** and is safe to run twice (idempotent thro
 - **Access token**: JWT signed with **RS256**, valid 10 minutes. Claims: `sub` (userId), `email`, `roles`, `iat`, `exp`, `jti`, and `pwdChange: true` when the user must change a temporary password. With that claim, the shared JWT converter grants **no roles**, so only `/auth/change-password` works.
 - auth-service holds the **private key** and publishes the public key at `GET /.well-known/jwks.json`.
 - The **gateway and every service** validate the token themselves (`spring-boot-starter-oauth2-resource-server`, `jwk-set-uri`). No service trusts identity headers from anyone.
+- Services download the public key at the first token and cache it (2 s timeouts). If it can't be fetched, the answer is `503 SERVICE_UNAVAILABLE`: the token may be fine, we just can't check it.
 - **Refresh token**: random 256-bit value, stored as SHA-256 hash, valid 7 days, sent as an `httpOnly; Secure; SameSite=Strict; Path=/auth` cookie.
 - **Rotation with reuse detection**: each refresh revokes the old token and issues a new one in the same `family_id`. If a revoked token is used again, the **whole family is revoked** (it was probably stolen).
 - Accepted trade-off: after a lock or role change, an existing access token stays valid until it expires (at most 10 minutes).
 
 ### 6.2 Service-to-service calls
 
-- Internal endpoints live under `/internal/**`. The gateway **denies** this path.
+- Internal endpoints live under `/internal/**`. The gateway **denies** this path (`404`, with or without a token) and removes `X-Service-Name` / `X-Service-Key` from every request coming from outside.
+- The gateway's routes are an allow-list: a path that is not listed is `404`. It checks the token, not the roles; each service checks both again. If a service is down or takes longer than 10 s, the gateway answers `503 SERVICE_UNAVAILABLE`.
 - The caller sends `X-Service-Name` + `X-Service-Key`. Each callee has its own list of allowed callers and keys (environment variables), so a leaked key only opens what that one caller may access.
+- The list also names the endpoints each caller may use (`banking.service-keys.callers.<name>.endpoints`). Unknown caller, wrong key or an endpoint not on the caller's list → the same `401`. A missing key stops the callee at startup.
+- `/internal/**` has its own security chain: an access token never works there, and a service key never works on `/api/**`.
 - Locally, services bind to `127.0.0.1`.
 - Stretch goal: OAuth2 client-credentials tokens instead of keys.
 
@@ -302,9 +306,10 @@ Every job is protected by **ShedLock** and is safe to run twice (idempotent thro
 ### 6.4 Other rules
 
 - Passwords: BCrypt (strength 12). Never logged.
-- Login protection: after 5 consecutive failures, the account is locked for 15 minutes. **Plus** a per-IP limit of 20 login attempts per minute at the gateway, so an attacker can't lock everyone.
+- Login protection: after 5 consecutive failures, the account is locked for 15 minutes. **Plus** a per-IP limit of 20 login attempts per minute at the gateway, so an attacker can't lock everyone. The IP is that of the real connection, never `X-Forwarded-For` (the client writes that one).
 - Accessing another user's resource returns **404**, not 403, so nobody can probe which ids exist.
-- `GET /api/accounts/lookup` is rate limited (20 per minute per user) and never returns a balance.
+- `GET /api/accounts/lookup` is rate limited (20 per minute per user, at the gateway) and never returns a balance.
+- Over a limit → `429 RATE_LIMITED` with `Retry-After` (seconds).
 - National ID: stored **encrypted** (AES-GCM) plus an **HMAC** column for the uniqueness check. Keys come from environment variables and are never committed.
 - PII (email, national ID, account number) is masked in logs.
 - Password-reset emails are sent **directly by auth-service**. The raw reset token never goes through RabbitMQ or any other database.
@@ -598,8 +603,9 @@ The lookup answers `400` for a number that isn't valid for this bank (format, ch
 ### 8.4 Business rules
 
 **Opening an account**
-- Calls `auth /internal/users/{id}/summary`. The user must be ACTIVE and KYC VERIFIED. If auth is down → `503` (fail closed).
-- In Phases 1–2, before auth-service exists, a `dev`-profile stub of the same client interface answers ACTIVE + VERIFIED.
+- Calls `auth /internal/users/{id}/summary`. The user must be ACTIVE and KYC VERIFIED. If auth is down or its answer is unusable → `503` (fail closed); unknown user → `404`.
+- The call happens **before** the database transaction, so no connection is held during a network call. Timeouts: 500 ms to connect, 2 s to answer. Circuit breaker: opens for 10 s when half of the last 10 calls failed (at least 5 calls); a `404` is not a failure.
+- Phases 1–2 used a stub that answered ACTIVE + VERIFIED. Since task 3.11 it exists only in the test code.
 - The product must be active, and the user must be below `max_accounts_per_user` for it.
 - Limits and overdraft are **copied from the product** at opening. Fee and interest rate are **read from the product** when the monthly job runs (documented choice).
 - `owner_display_name` is stored as a masked snapshot.
@@ -967,8 +973,8 @@ React + Vite, MUI, RTK Query, React Hook Form + zod. Talks only to the gateway.
 bank-management/
   pom.xml                     parent POM (Java 17, Spring Boot 4, Spring Cloud BOM)
   common/
-    common-core/              Money, ErrorCode, EventEnvelope + event records (no Spring Web)
-    common-web/               exception handler, error body, correlation id, AuditService, outbox writer (OutboxService), service-key filter & HTTP client interceptor
+    common-core/              Money, ErrorCode, error body, EventEnvelope + event records (no Spring Web)
+    common-web/               exception handler, correlation id, AuditService, outbox writer (OutboxService), service-key filter & HTTP client interceptor
   gateway/                    uses common-core only (it is reactive, not servlet)
   auth-service/
   ledger-service/

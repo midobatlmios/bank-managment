@@ -2,6 +2,28 @@
 
 A personal learning project for building a bank ledger and payments engine with Java 17, Spring Boot 4, MySQL, and RabbitMQ. See the [design](docs/DESIGN.md) for the architecture and implementation plan.
 
+## Running the services
+
+Start MySQL first, set the keys described below, and build once with `mvn -DskipTests package`. Then
+start each service in its own terminal:
+
+```powershell
+java -jar auth-service/target/auth-service-0.1.0-SNAPSHOT.jar
+```
+
+```powershell
+java -jar ledger-service/target/ledger-service-0.1.0-SNAPSHOT.jar
+```
+
+```powershell
+java -jar gateway/target/gateway-0.1.0-SNAPSHOT.jar
+```
+
+Clients only talk to the gateway, `http://localhost:8080`. It passes requests on to auth-service
+(8081) and ledger-service (8082), and needs no keys of its own. Browsers may call it only from
+`FRONTEND_URL` (default `http://localhost:5173`). Swagger UI is on each service, for example
+`http://localhost:8082/swagger-ui/index.html`, not on the gateway.
+
 ## JWT signing key (auth-service)
 
 auth-service signs access tokens with an RSA private key (RS256, see DESIGN §6.1). Other
@@ -30,6 +52,10 @@ generates a temporary key in memory.
 If you have an older key that starts with `BEGIN RSA PRIVATE KEY` (PKCS#1), convert it:
 `openssl pkcs8 -topk8 -nocrypt -in old.pem -out auth-private.pem`.
 
+ledger-service checks the tokens with the public key from auth-service
+(`AUTH_JWKS_URI`, default `http://127.0.0.1:8081/.well-known/jwks.json`). It can start first, but
+auth-service must be running before the first call with a token, otherwise the ledger answers 503.
+
 ## National ID keys (auth-service)
 
 National IDs are stored encrypted (AES-256-GCM) plus a fingerprint (HMAC-SHA256) for the
@@ -45,6 +71,24 @@ foreach ($name in 'NATIONAL_ID_AES_KEY','NATIONAL_ID_HMAC_KEY') { $b = New-Objec
 **Don't lose or change them** once real data exists: with another AES key the stored IDs can't be
 decrypted, and with another HMAC key the uniqueness check no longer finds existing IDs.
 Without them auth-service refuses to start. Tests don't need them (random keys in memory).
+
+## Service keys
+
+Services call each other's `/internal/**` endpoints with a shared key, sent as `X-Service-Name` +
+`X-Service-Key` (DESIGN §6.2). There is one key per caller and callee, and both sides read the same
+environment variable. auth-service and ledger-service both need `SERVICE_KEY_LEDGER_TO_AUTH` (at
+least 32 characters) and refuse to start without it. Never commit it.
+
+Create it once (PowerShell; open a new terminal afterwards):
+
+```powershell
+$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Environment]::SetEnvironmentVariable('SERVICE_KEY_LEDGER_TO_AUTH', [Convert]::ToBase64String($b), 'User')
+```
+
+The ledger uses it to check the user when an account is opened (`AUTH_BASE_URL`, default
+`http://127.0.0.1:8081`). Without auth-service, opening an account answers 503.
+
+To replace a key, set a new value and restart both services. Tests don't need it (random key in memory).
 
 ## First admin (auth-service)
 

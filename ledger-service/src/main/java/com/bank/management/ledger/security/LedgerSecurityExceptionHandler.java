@@ -1,7 +1,7 @@
 package com.bank.management.ledger.security;
 
 import com.bank.management.common.core.error.ErrorCode;
-import com.bank.management.common.web.error.ApiErrorResponse;
+import com.bank.management.common.core.error.ApiErrorResponse;
 import com.bank.management.common.web.filter.CorrelationIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;

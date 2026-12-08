@@ -17,6 +17,11 @@ banking:
   national-id:
     # Random keys in memory for each test run, like the JWT key.
     generate-ephemeral-keys: true
+  service-keys:
+    callers:
+      ledger-service:
+        # A random key for each test run; tests read it from ServiceKeyProperties.
+        key: ${random.uuid}
   jwt:
     # A fresh key in memory for each test run: no key file on disk, none in the repository.
     generate-ephemeral-key: true

@@ -6,9 +6,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.bank.management.ledger.config.TemporarySecurityConfiguration;
+import com.bank.management.ledger.config.SecurityConfiguration;
 import com.bank.management.ledger.security.LedgerSecurityExceptionHandler;
 import com.bank.management.ledger.test.SecurityTestController;
+import com.bank.management.ledger.test.TestJwtConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -19,7 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(SecurityTestController.class)
-@Import({TemporarySecurityConfiguration.class, LedgerSecurityExceptionHandler.class})
+@Import({SecurityConfiguration.class, LedgerSecurityExceptionHandler.class, TestJwtConfiguration.class})
 @ActiveProfiles("test")
 class SecurityAccessTest {
     @MockitoBean

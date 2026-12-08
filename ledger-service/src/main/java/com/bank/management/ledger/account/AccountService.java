@@ -18,7 +18,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class AccountService {
@@ -30,6 +32,7 @@ public class AccountService {
     private final CurrentUserProvider currentUserProvider;
     private final OutboxService outboxService;
     private final Clock clock;
+    private final TransactionTemplate transaction;
 
     public AccountService(
             AccountProductRepository productRepository,
@@ -39,8 +42,10 @@ public class AccountService {
             UserDirectoryClient userDirectoryClient,
             CurrentUserProvider currentUserProvider,
             OutboxService outboxService,
-            Clock clock) {
+            Clock clock,
+            PlatformTransactionManager transactionManager) {
         this.clock = clock;
+        this.transaction = new TransactionTemplate(transactionManager);
         this.productRepository = productRepository;
         this.accountRepository = accountRepository;
         this.freezeService = freezeService;
@@ -50,12 +55,18 @@ public class AccountService {
         this.outboxService = outboxService;
     }
 
-    @Transactional
     public AccountResponse openForCurrentUser(String productCode) {
         return openForUser(productCode, currentUserProvider.getCurrentUser().userId());
     }
 
-    @Transactional
+    /**
+     * Two steps: ask auth-service about the user, then open the account in one transaction.
+     *
+     * <p>No {@code @Transactional} here on purpose: the first step is a network call, and a
+     * transaction would hold a database connection while we wait for it. Hence the
+     * TransactionTemplate around the second step only ({@code @Transactional} on a private method
+     * called from this class would do nothing).
+     */
     public AccountResponse openForUser(String productCode, long userId) {
         if (userId <= 0) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "userId must be positive");
@@ -71,7 +82,11 @@ public class AccountService {
         if (user.kycStatus() != KycStatus.VERIFIED) {
             throw new BusinessException(ErrorCode.KYC_NOT_VERIFIED, "User KYC is not verified");
         }
+        return transaction.execute(status -> open(productCode, user));
+    }
 
+    private AccountResponse open(String productCode, UserDirectorySummary user) {
+        long userId = user.id();
         AccountProduct product = productRepository.findByCodeForUpdate(productCode)
                 .orElseThrow(() -> new NotFoundException("Account product not found"));
         if (!product.getActive()) {

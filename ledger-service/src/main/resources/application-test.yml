@@ -8,6 +8,9 @@ spring:
     clean-disabled: false
 
 banking:
+  auth-client:
+    # Random: Spring tests use TestUserDirectory and never call auth-service.
+    service-key: ${random.uuid}
   jobs:
     # No timer in tests: a job firing in the middle of a test would change its data.
     # Tests call the jobs directly, with a pinned TestClock.

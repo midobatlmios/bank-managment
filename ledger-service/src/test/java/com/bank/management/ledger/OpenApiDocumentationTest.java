@@ -79,9 +79,9 @@ class OpenApiDocumentationTest {
     }
 
     @Test
-    void theDebugLoginHeadersAreDescribedSoTryItOutWorks() {
+    void theBearerTokenIsDescribedSoTryItOutWorks() {
         JsonNode schemes = api.path("components").path("securitySchemes");
-        assertTrue(schemes.has("debugUserId") && schemes.has("debugRoles"), schemes.toString());
+        assertEquals("bearer", schemes.path("bearerAuth").path("scheme").asText(), schemes.toString());
     }
 
     private void forEachOperation(java.util.function.BiConsumer<String, JsonNode> action) {

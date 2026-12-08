@@ -4,9 +4,11 @@ import static com.bank.management.ledger.test.ErrorBodyAssert.assertErrorBody;
 import static com.bank.management.ledger.test.MockMvcAuthSupport.asAdmin;
 import static com.bank.management.ledger.test.MockMvcAuthSupport.asCustomer;
 import static com.bank.management.ledger.test.MockMvcAuthSupport.asEmployee;
+import static com.bank.management.ledger.test.MockMvcAuthSupport.withToken;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.bank.management.ledger.test.TestTokens;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -36,6 +38,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * <ul>
  *   <li>nobody logged in → 401 UNAUTHORIZED</li>
  *   <li>logged in with a role the endpoint doesn't allow → 403 FORBIDDEN</li>
+ *   <li>any role, but still with a temporary password ({@code pwdChange} token, §6.1) → 403 FORBIDDEN</li>
  *   <li>an allowed role → gets past security (any answer except 401, 403 or a 5xx)</li>
  * </ul>
  *
@@ -57,7 +60,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 class EndpointRoleMatrixTest {
     private static final long MISSING = 999_999L;
 
-    enum Caller { ANONYMOUS, CUSTOMER, EMPLOYEE, ADMIN }
+    enum Caller { ANONYMOUS, CUSTOMER, EMPLOYEE, ADMIN, TEMPORARY_PASSWORD }
 
     private static final Set<Caller> CUSTOMER = EnumSet.of(Caller.CUSTOMER);
     private static final Set<Caller> EMPLOYEE = EnumSet.of(Caller.EMPLOYEE);
@@ -237,8 +240,11 @@ class EndpointRoleMatrixTest {
             case CUSTOMER -> request.with(asCustomer(101));
             case EMPLOYEE -> request.with(asEmployee(201));
             case ADMIN -> request.with(asAdmin(301));
+            // All three roles in the token, and still none of them counts.
+            case TEMPORARY_PASSWORD -> request.with(
+                    withToken(TestTokens.mustChangePassword(401, "CUSTOMER", "EMPLOYEE", "ADMIN")));
             case ANONYMOUS -> {
-                // no login headers
+                // no token
             }
         }
         return mockMvc.perform(request).andReturn();

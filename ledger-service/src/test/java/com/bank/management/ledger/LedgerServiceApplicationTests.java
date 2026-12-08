@@ -87,7 +87,7 @@ class LedgerServiceApplicationTests {
     void commonWebErrorHandlerProducesTheDocumentedBody() throws Exception {
         String correlationId = "ledger-mockmvc-test";
 
-        mockMvc.perform(get("/test/error").header(CorrelationIdFilter.HEADER_NAME, correlationId))
+        mockMvc.perform(get("/test/error").with(asCustomer(15)).header(CorrelationIdFilter.HEADER_NAME, correlationId))
                 .andExpect(status().isNotFound())
                 .andExpect(header().string(CorrelationIdFilter.HEADER_NAME, correlationId))
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"))

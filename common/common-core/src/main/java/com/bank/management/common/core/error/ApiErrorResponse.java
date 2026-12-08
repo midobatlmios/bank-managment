@@ -1,4 +1,4 @@
-package com.bank.management.common.web.error;
+package com.bank.management.common.core.error;
 
 import java.time.Instant;
 import java.util.List;

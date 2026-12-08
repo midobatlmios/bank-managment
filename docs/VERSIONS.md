@@ -7,7 +7,8 @@ Checked on 2026-11-22.
 | Spring Boot | 4.2.0 | Current stable default on [start.spring.io](https://start.spring.io/). |
 | Spring Cloud | 2026.0.0 | Release BOM for Spring Boot 4.2.0; use this release, not the snapshot shown by Initializr. |
 | springdoc-openapi | 3.2.1 | Its release notes explicitly target Spring Boot 4.2.x. |
-| Resilience4j | 2.4.0 | Latest stable release. Verify the Spring integration artifact supports Boot 4 before adding it. |
+| Resilience4j | 2.4.0 | Only the core `resilience4j-circuitbreaker`, no Spring integration. Version managed by the Spring Cloud BOM. |
+| WireMock | 3.13.2 | Tests only. `wiremock-standalone`, so its Jetty and Jackson 2 don't clash with Boot 4. |
 | ShedLock | 7.11.0 | Current version shown in the project README. |
 | Bucket4j | 8.22.0 | Use the `bucket4j_jdk17-core` artifact for Java 17. |
 
@@ -17,7 +18,7 @@ Use the Spring Cloud BOM for Spring Cloud-managed libraries. Keep the separately
 
 - The Spring Cloud 2026.0.0 BOM declares Spring Boot 4.2.0.
 - Initializr's dependency catalog currently gives its `springdoc-openapi` entry a version range ending before Boot 4.2.0. However, springdoc-openapi 3.2.1 release notes explicitly state that it is built on Boot 4.2.0 and supports the 4.2.x line; use the released 3.2.1 artifact.
-- Resilience4j publishes a `spring-boot3` integration artifact. Confirm the right Boot 4 integration approach when adding dependencies; do not assume that starter is compatible just because the core library version is listed here.
+- Resilience4j also publishes a `spring-boot4` starter (2.4.0). Not used: the circuit breaker is a few lines of plain Java (task 3.11).
 
 ## Sources
 
