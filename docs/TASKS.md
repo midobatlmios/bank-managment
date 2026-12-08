@@ -18,8 +18,8 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 |---|---|---|
 | 0. Setup | 0.1 – 0.8 | ☑ |
 | 1. Ledger core | 1.1 – 1.28 | ☑ |
-| 2. Prove it | 2.1 – 2.12 | ☐ |
-| 3. Security | 3.1 – 3.14 | ☐ |
+| 2. Prove it | 2.1 – 2.12 | ☑ |
+| 3. Security | 3.1 – 3.14 | ☑ |
 | 4. Events | 4.1 – 4.14 | ☐ |
 | 5. Fraud | 5.1 – 5.11 | ☐ |
 | 6. Measure | 6.1 – 6.9 | ☐ |
@@ -417,9 +417,10 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §6.4
 - **Done when:** a test (or `.http` script) shows the 21st call gets 429.
 
-### [ ] 3.14 End-to-end walk-through
+### [x] 3.14 End-to-end walk-through
 - `docs/http/e2e.http`: signup → admin verifies KYC → open account → deposit (employee) → transfer → statement, all through the gateway.
 - **Done when:** the walk-through runs by hand without errors.
+- Note (2026-12-08): run by a script against the three real services on the test databases, not by hand. The same steps are in `docs/http/e2e.postman_collection.json`.
 
 ---
 

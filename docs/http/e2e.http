@@ -1,0 +1,171 @@
+### End-to-end walk-through (task 3.14), everything through the gateway:
+### signup -> admin verifies KYC -> open account -> deposit (employee) -> transfer -> statement
+#
+# Before the first run:
+#   1. Set the keys from the README, and these two variables (then restart VS Code, so it sees them):
+#        INITIAL_ADMIN_PASSWORD   the first admin's temporary password
+#        E2E_PASSWORD             the password of everybody in this file; different from the one above.
+#      Both: at least 10 characters, with an upper-case letter, a lower-case letter and a digit.
+#   2. Start MySQL, auth-service, ledger-service and gateway (README, "Running the services").
+#
+# How to run: open this file in VS Code with the "REST Client" extension and click "Send Request"
+# above each request, from top to bottom. The expected status is in each title. Later requests use
+# earlier answers through "# @name".
+#
+# To run it again: change @run to three other digits (they make the emails, phone numbers and national
+# IDs unique) and skip the "FIRST TIME ONLY" steps.
+#
+# A token lives 10 minutes. On 401 TOKEN_EXPIRED: change @run and start again at step 2.
+
+@gateway = http://localhost:8080
+@run = 001
+@admin = admin@bank.local
+
+### 1a. FIRST TIME ONLY: the admin logs in with the temporary password -> 200
+# The token in this answer can do one thing only: change the password.
+# @name adminFirstLogin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{admin}}", "password": "{{$processEnv INITIAL_ADMIN_PASSWORD}}" }
+
+### 1b. FIRST TIME ONLY: the admin chooses a new password -> 200
+POST {{gateway}}/auth/change-password
+Authorization: Bearer {{adminFirstLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "currentPassword": "{{$processEnv INITIAL_ADMIN_PASSWORD}}", "newPassword": "{{$processEnv E2E_PASSWORD}}" }
+
+### 2. The admin logs in -> 200
+# @name adminLogin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{admin}}", "password": "{{$processEnv E2E_PASSWORD}}" }
+
+### 3. Alice signs up -> 201, kycStatus PENDING
+# @name alice
+POST {{gateway}}/auth/signup
+Content-Type: application/json
+
+{
+  "email": "alice{{run}}@example.com",
+  "password": "{{$processEnv E2E_PASSWORD}}",
+  "firstName": "Alice",
+  "lastName": "Alami",
+  "phone": "+212600001{{run}}",
+  "nationalId": "ALI{{run}}",
+  "dateOfBirth": "1995-04-12"
+}
+
+### 4. Bob signs up -> 201
+# @name bob
+POST {{gateway}}/auth/signup
+Content-Type: application/json
+
+{
+  "email": "bob{{run}}@example.com",
+  "password": "{{$processEnv E2E_PASSWORD}}",
+  "firstName": "Bob",
+  "lastName": "Benali",
+  "phone": "+212600002{{run}}",
+  "nationalId": "BOB{{run}}",
+  "dateOfBirth": "1990-09-30"
+}
+
+### 5. The admin verifies Alice's identity (KYC) -> 200
+# Try step 7 before this one, if you like: 403 KYC_NOT_VERIFIED.
+PUT {{gateway}}/api/users/{{alice.response.body.$.user.id}}/kyc
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "decision": "VERIFIED" }
+
+### 6. The admin verifies Bob -> 200
+PUT {{gateway}}/api/users/{{bob.response.body.$.user.id}}/kyc
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "decision": "VERIFIED" }
+
+### 7. Alice opens an account -> 201, balance 0
+# The ledger asks auth-service about her first. Her old token still works: KYC isn't stored in it.
+# @name aliceAccount
+POST {{gateway}}/api/accounts
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "productCode": "CURRENT" }
+
+### 8. Bob opens an account -> 201
+# @name bobAccount
+POST {{gateway}}/api/accounts
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "productCode": "CURRENT" }
+
+### 9. The admin creates an employee for the cash desk -> 201, with a temporary password (shown once)
+# @name newEmployee
+POST {{gateway}}/api/staff
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "email": "cashier{{run}}@bank.local", "firstName": "Karim", "lastName": "Idrissi", "role": "EMPLOYEE" }
+
+### 10. The employee logs in with it -> 200, mustChangePassword true
+# @name employeeFirstLogin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "email": "cashier{{run}}@bank.local", "password": "{{newEmployee.response.body.$.temporaryPassword}}" }
+
+### 11. The employee chooses a new password -> 200, with a new token that has the EMPLOYEE role
+# @name employee
+POST {{gateway}}/auth/change-password
+Authorization: Bearer {{employeeFirstLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "{{newEmployee.response.body.$.temporaryPassword}}",
+  "newPassword": "{{$processEnv E2E_PASSWORD}}"
+}
+
+### 12. Alice brings 1,000.00 in cash; the employee books it -> 201
+# Send it twice: the same Idempotency-Key gives the same answer, and the money moves once.
+POST {{gateway}}/api/cash/deposits
+Authorization: Bearer {{employee.response.body.$.accessToken}}
+Idempotency-Key: e2e-deposit-{{aliceAccount.response.body.$.id}}
+Content-Type: application/json
+
+{ "accountId": {{aliceAccount.response.body.$.id}}, "amount": 1000.00 }
+
+### 13. Alice checks Bob's account number -> 200, "Bob B.", never the balance
+GET {{gateway}}/api/accounts/lookup?number={{bobAccount.response.body.$.accountNumber}}
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+
+### 14. Alice sends Bob 300.00 -> 201, COMPLETED
+# @name transfer
+POST {{gateway}}/api/transfers
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+Idempotency-Key: e2e-transfer-{{aliceAccount.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "fromAccountId": {{aliceAccount.response.body.$.id}},
+  "toAccountNumber": "{{bobAccount.response.body.$.accountNumber}}",
+  "amount": 300.00,
+  "description": "Rent"
+}
+
+### 15. Alice's statement -> 200: +1,000.00 and -300.00, so 700.00 is left
+GET {{gateway}}/api/accounts/{{aliceAccount.response.body.$.id}}/statement
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+
+### 16. Bob's statement -> 200: +300.00
+GET {{gateway}}/api/accounts/{{bobAccount.response.body.$.id}}/statement
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+
+### 17. The proof: the admin runs the reconciliation -> 201, status OK
+POST {{gateway}}/api/admin/reconciliation/run
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}

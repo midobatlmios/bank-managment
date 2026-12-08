@@ -24,6 +24,12 @@ Clients only talk to the gateway, `http://localhost:8080`. It passes requests on
 `FRONTEND_URL` (default `http://localhost:5173`). Swagger UI is on each service, for example
 `http://localhost:8082/swagger-ui/index.html`, not on the gateway.
 
+To see everything work together, run [docs/http/e2e.http](docs/http/e2e.http) step by step: signup, KYC,
+account, deposit, transfer and statement, all through the gateway.
+
+Prefer Postman? Import [docs/http/e2e.postman_collection.json](docs/http/e2e.postman_collection.json) and fill
+in its two password variables. Never commit an exported copy: it can contain your passwords and tokens.
+
 ## JWT signing key (auth-service)
 
 auth-service signs access tokens with an RSA private key (RS256, see DESIGN §6.1). Other
