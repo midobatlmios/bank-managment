@@ -295,7 +295,7 @@ Every job is protected by **ShedLock** (except the outbox publisher, §5.4) and 
 ### 6.2 Service-to-service calls
 
 - Internal endpoints live under `/internal/**`. The gateway **denies** this path (`404`, with or without a token) and removes `X-Service-Name` / `X-Service-Key` from every request coming from outside.
-- The gateway's routes are an allow-list: a path that is not listed is `404`. It checks the token, not the roles; each service checks both again. If a service is down or takes longer than 10 s, the gateway answers `503 SERVICE_UNAVAILABLE`.
+- The gateway's routes are an allow-list: a path that is not listed is `404`. It checks the token, not the roles; each service checks both again. If a service is down or takes longer than 10 s to start its answer, the gateway answers `503 SERVICE_UNAVAILABLE`. An answer that has begun is passed on piece by piece and not cut, so the live stream of §10 works through the gateway.
 - The caller sends `X-Service-Name` + `X-Service-Key`. Each callee has its own list of allowed callers and keys (environment variables), so a leaked key only opens what that one caller may access.
 - The list also names the endpoints each caller may use (`banking.service-keys.callers.<name>.endpoints`). Unknown caller, wrong key or an endpoint not on the caller's list → the same `401`. A missing key stops the callee at startup.
 - `/internal/**` has its own security chain: an access token never works there, and a service key never works on `/api/**`.
@@ -800,8 +800,10 @@ A pure consumer. It makes **no synchronous calls**. It keeps a local copy of wha
 - **user_directory**: user_id, email, first_name, language, role, status, aggregate_version. Fed by `user.*` events
 - **notifications**: id, user_id, type, title, message, link, read_at, created_at
 - **email_deliveries**: id, notification_id, to_email, status (`PENDING`|`SENT`|`FAILED`), attempts, next_attempt_at, last_error
-- **notification_preferences**: user_id + type (unique), in_app, email
-- **processed_events**
+- **notification_preferences**: user_id + type (unique), in_app, email. Only what a user changed: no row means both channels are on
+- **processed_events**, **shedlock** (email and cleanup jobs)
+
+`user_id` has no foreign key to `user_directory`: events from two services can arrive in any order, so a notification may come before its user is known.
 
 ### Rules
 - Every event from the catalogue (§11) maps to a template (Thymeleaf, FR and EN, chosen from `language`).

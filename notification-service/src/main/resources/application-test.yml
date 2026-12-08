@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    # Same as dev: every timestamp is written as UTC, whoever writes it. See DESIGN §17.
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/notification_test?connectionTimeZone=UTC
+  flyway:
+    # Only here, never in dev or prod: tests wipe notification_test and rebuild it from the
+    # migrations before every test class (CleanDatabaseListener). Clean drops every table.
+    clean-disabled: false

@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: notification-service
+  profiles:
+    default: dev
+  datasource:
+    username: ${NOTIFICATION_DB_USERNAME:notification_user}
+    password: ${NOTIFICATION_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # auth-service's public key. Downloaded at the first request with a token, then cached,
+          # so this service can start before auth-service.
+          jwk-set-uri: ${AUTH_JWKS_URI:http://127.0.0.1:8081/.well-known/jwks.json}
+          jws-algorithms: RS256
+
+server:
+  port: ${SERVER_PORT:8084}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  paths-to-match: /api/**

@@ -36,6 +36,7 @@
         <module>common/common-web</module>
         <module>auth-service</module>
         <module>ledger-service</module>
+        <module>notification-service</module>
         <module>gateway</module>
     </modules>
 

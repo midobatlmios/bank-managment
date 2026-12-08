@@ -14,6 +14,9 @@ spring:
         webflux:
           httpclient:
             connect-timeout: 1000
+            # How long a service may take to start answering. It doesn't end an answer that has begun,
+            # so the live stream (SSE) of notification-service can stay open and silent
+            # (NotificationStreamTest).
             response-timeout: 10s
           default-filters:
             # Only services may send these, directly to each other (DESIGN §6.2).
@@ -29,7 +32,7 @@ spring:
               uri: ${LEDGER_BASE_URL:http://127.0.0.1:8082}
               predicates:
                 - Path=/api/products/**,/api/accounts/**,/api/transfers/**,/api/cash/**,/api/journal-entries/**,/api/admin/**
-            # Phases 4 and 5. Until these services exist, their paths answer 503.
+            # Phase 5. Until this service exists, its paths answer 503.
             - id: fraud-service
               uri: ${FRAUD_BASE_URL:http://127.0.0.1:8083}
               predicates:

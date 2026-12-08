@@ -16,11 +16,15 @@ java -jar ledger-service/target/ledger-service-0.1.0-SNAPSHOT.jar
 ```
 
 ```powershell
+java -jar notification-service/target/notification-service-0.1.0-SNAPSHOT.jar
+```
+
+```powershell
 java -jar gateway/target/gateway-0.1.0-SNAPSHOT.jar
 ```
 
 Clients only talk to the gateway, `http://localhost:8080`. It passes requests on to auth-service
-(8081) and ledger-service (8082), and needs no keys of its own. Browsers may call it only from
+(8081), ledger-service (8082) and notification-service (8084), and needs no keys of its own. Browsers may call it only from
 `FRONTEND_URL` (default `http://localhost:5173`). Swagger UI is on each service, for example
 `http://localhost:8082/swagger-ui/index.html`, not on the gateway.
 
@@ -29,6 +33,13 @@ account, deposit, transfer and statement, all through the gateway.
 
 Prefer Postman? Import [docs/http/e2e.postman_collection.json](docs/http/e2e.postman_collection.json) and fill
 in its two password variables. Never commit an exported copy: it can contain your passwords and tokens.
+
+## Databases
+
+Each service has its own schema, test schema and MySQL user. Create them once by running the scripts in
+[docs/sql](docs/sql) as a MySQL administrator. MySQL shows each new user's generated password one time:
+store it in `LEDGER_DB_PASSWORD`, `AUTH_DB_PASSWORD` or `NOTIFICATION_DB_PASSWORD` (user environment
+variables; open a new terminal afterwards). The tables are created by the services themselves (Flyway).
 
 ## RabbitMQ
 

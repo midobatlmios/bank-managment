@@ -449,7 +449,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §7 (Events produced), §11
 - **Done when:** same check as 4.3.
 
-### [ ] 4.5 notification-service skeleton
+### [x] 4.5 notification-service skeleton
 - Module, `notification_db` + test schema + user, migrations for all tables in §10.
 - Add the `/api/notifications/**` route to the gateway (SSE must not be buffered or timed out by the gateway).
 - **Refs:** §10
@@ -487,6 +487,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 
 ### [ ] 4.12 Real-time stream
 - `POST /api/notifications/stream-ticket` (one-time, 30 s) and `GET /api/notifications/stream?ticket=` (SSE). Push the new unread count.
+- Let `GET /api/notifications/stream` through without a token, in the gateway and in notification-service: the ticket replaces it.
 - **Refs:** §10
 - **Done when:** `curl` on the stream shows an update when a transfer completes.
 
