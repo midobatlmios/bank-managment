@@ -54,6 +54,7 @@ Not used on purpose in v1: Eureka and Config Server (fixed URLs and environment 
 - **Jackson 3**: the main package is now `tools.jackson…`. The annotations (`@JsonProperty`…) keep the `com.fasterxml.jackson.annotation` package. Many blog posts still show Jackson 2 code.
 - The gateway starter is `spring-cloud-starter-gateway-server-webflux`.
 - The resource-server starter is `spring-boot-starter-security-oauth2-resource-server` (the Boot 3 name `spring-boot-starter-oauth2-resource-server` is only an old alias).
+- The RabbitMQ starter is `spring-boot-starter-rabbitmq`. In Boot 4.2 the old name, `spring-boot-starter-amqp`, is a different thing: the generic AMQP 1.0 client.
 - Most tutorials online are still written for Boot 3. The ideas are the same; when a name or package differs, trust the official reference documentation.
 
 ---
@@ -235,7 +236,12 @@ outbox_events: event_id (UUID, unique), aggregate_type, aggregate_id, aggregate_
 
 - The event row is inserted in the same transaction as the business change.
 - A publisher runs every second: `SELECT … WHERE status='PENDING' AND next_attempt_at <= now ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`, publishes with **publisher confirms**, and marks the rows SENT only after the broker confirms.
-- Failures use exponential backoff. After 10 attempts the row becomes FAILED and an error is logged and counted in metrics.
+- That transaction is **READ COMMITTED**. With MySQL's default (REPEATABLE READ), `FOR UPDATE` also locks the gaps between the rows, and a transfer inserting its own outbox row would wait for RabbitMQ.
+- **No ShedLock** here: `SKIP LOCKED` already lets two instances publish side by side without sending the same row twice.
+- **Refused by RabbitMQ** (it was reachable and said no) → exponential backoff: 2 s, 4 s, 8 s… at most 5 minutes. After 10 attempts the row becomes FAILED and an error is logged and counted in metrics (`outbox_failed_total`).
+- **RabbitMQ unreachable or not answering** (5 s per batch) → not counted as an attempt; the rows stay PENDING and are tried again every second. An outage says nothing about the event. If it counted, about a quarter of an hour without RabbitMQ would turn every waiting event into FAILED.
+- A batch is sent on one channel, in `id` order. Order is still not guaranteed after a retry, so consumers use `aggregateVersion` (§5.5).
+- Turned on per service by importing `OutboxPublisherConfiguration` (common-web).
 - Delivery is **at least once**, so consumers must deduplicate.
 
 ### 5.5 Event envelope
@@ -259,7 +265,7 @@ Consumers:
 
 ### 5.6 Scheduled jobs
 
-Every job is protected by **ShedLock** and is safe to run twice (idempotent through `source_ref`, or because it only touches rows still in the state it changes).
+Every job is protected by **ShedLock** (except the outbox publisher, §5.4) and is safe to run twice (idempotent through `source_ref`, or because it only touches rows still in the state it changes).
 
 - **ShedLock** uses the JDBC provider and the `shedlock` table, with the **database's clock** for `lock_until` (`usingDbTime()`), so two machines with slightly different clocks still agree on who holds the lock. `lockAtMostFor` is the safety net if a node dies while holding a lock.
 - **Time comes from an injected `java.time.Clock`** (one `Clock` bean, UTC), never `Instant.now()` directly. Tests replace it with a `TestClock` that can be pinned to a fixed moment, so "48 h later" is one line instead of a 48 h wait. `ShedLock` keeps the database time: it is about coordination, not business time.
@@ -820,6 +826,13 @@ A pure consumer. It makes **no synchronous calls**. It keeps a local copy of wha
 Exchange: `banking.events` (topic, durable). Dead-letter exchange: `banking.dlx`.
 Each consumer queue retries 3 times with backoff, then goes to its `.dlq`.
 
+**Who declares what** (shared code: `BankingTopology` in common-web):
+- Every service that uses RabbitMQ declares the two exchanges at startup, so none depends on another starting first.
+- Each consumer declares **one queue of its own**, named `<service>.events`, its `.dlq`, and one binding per routing key it wants: `ledger.events` (Phase 5 reads it), later `notification.events` and `fraud.events`. auth-service consumes nothing, so it has no queue.
+- `banking.dlx` is a **direct** exchange, and a dead message leaves with the name of its `.dlq` as routing key. With the event's own key, one service's failure would also land in the `.dlq` of every other service listening to that event.
+- RabbitMQ down at startup → a warning, the service starts anyway (events wait in the outbox, §5.4). For the same reason RabbitMQ is not part of `/actuator/health`.
+- An event that no queue is bound to is dropped by RabbitMQ. A new consumer only gets events published after its queue exists.
+
 | Routing key | Producer | Consumers | Payload |
 |---|---|---|---|
 | `user.registered` | auth | notification | userId, email, firstName, language, role |
@@ -912,6 +925,7 @@ Target: at least 80% line coverage on ledger domain and service classes (JaCoCo)
 - Before every Spring test class, the test schema is wiped and rebuilt with **Flyway clean + migrate** (a `TestExecutionListener` registered in `META-INF/spring.factories`). Flyway clean is allowed only in the `test` profile, and the listener refuses any schema whose name does not end in `_test`.
 - Inside a class, tests either roll back (`@Transactional`) or really commit when the behaviour needs it (a FAILED status saved in its own transaction). Committing tests must not assume the tables are empty: they look up their own rows.
 - Test data is made through the real code: account builders put money in with `PostingService` (a balanced deposit or withdrawal entry against `CASH_VAULT_MAD`), never with `UPDATE ... SET balance`.
+- RabbitMQ tests use their own **virtual host**, `bank_test` (a separate set of exchanges and queues), so a service running on the same PC never receives a test's events.
 - **Role matrix** (`EndpointRoleMatrixTest`): one table lists every `/api` endpoint with its allowed roles; each is called anonymously (401), with each other role (403) and with each allowed role (gets past security). The test fails if an endpoint exists that the table doesn't list. Note: Spring checks `@Valid` bodies **before** `@PreAuthorize`, so a wrong role with a broken body gets 400, not 403.
 - **Validation table** (`RequestValidationTest`): one bad input per controller input (body field, query parameter, path variable), each must give `400 VALIDATION_FAILED` with the full error body and the field named.
 - **Reconciliation after every test** (test 6): `ReconciliationAfterEachTestListener` (also in `spring.factories`) runs the three checks after each Spring test method, after any `@Transactional` rollback, and fails the test if the books don't balance. A test that corrupts data on purpose must undo it in `finally`.
@@ -933,7 +947,7 @@ Target: at least 80% line coverage on ledger domain and service classes (JaCoCo)
 After each run: run the reconciliation and record the results.
 
 ### Metrics to add (Micrometer)
-`transfers_total{status}`, `transfer_duration_seconds` (histogram), `fraud_check_duration_seconds`, `fraud_fallback_total`, `outbox_pending` (gauge), `outbox_publish_lag_seconds`, `lock_wait_seconds`, HikariCP pool metrics.
+`transfers_total{status}`, `transfer_duration_seconds` (histogram), `fraud_check_duration_seconds`, `fraud_fallback_total`, `outbox_pending` (gauge), `outbox_failed_total`, `outbox_publish_lag_seconds`, `lock_wait_seconds`, HikariCP pool metrics.
 
 ### Experiments (keep the results in `docs/results/`)
 
@@ -974,7 +988,7 @@ bank-management/
   pom.xml                     parent POM (Java 17, Spring Boot 4, Spring Cloud BOM)
   common/
     common-core/              Money, ErrorCode, error body, EventEnvelope + event records (no Spring Web)
-    common-web/               exception handler, correlation id, AuditService, outbox writer (OutboxService), service-key filter & HTTP client interceptor
+    common-web/               exception handler, correlation id, AuditService, outbox writer and publisher, RabbitMQ topology, service-key filter & HTTP client interceptor
   gateway/                    uses common-core only (it is reactive, not servlet)
   auth-service/
   ledger-service/

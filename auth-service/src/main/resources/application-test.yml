@@ -2,6 +2,10 @@ spring:
   datasource:
     # Same as dev: every timestamp is written as UTC, whoever writes it. See DESIGN §17.
     url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/auth_test?connectionTimeZone=UTC
+  rabbitmq:
+    # Tests have their own virtual host, like their own MySQL schema: a service running on this
+    # PC never receives a test's events. Create it once: see README.
+    virtual-host: bank_test
   flyway:
     # Only here, never in dev or prod: tests wipe auth_test and rebuild it from the
     # migrations before every test class (CleanDatabaseListener). Clean drops every table.

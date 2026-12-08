@@ -4,7 +4,7 @@ A personal learning project for building a bank ledger and payments engine with 
 
 ## Running the services
 
-Start MySQL first, set the keys described below, and build once with `mvn -DskipTests package`. Then
+Start MySQL and [RabbitMQ](#rabbitmq) first, set the keys described below, and build once with `mvn -DskipTests package`. Then
 start each service in its own terminal:
 
 ```powershell
@@ -29,6 +29,66 @@ account, deposit, transfer and statement, all through the gateway.
 
 Prefer Postman? Import [docs/http/e2e.postman_collection.json](docs/http/e2e.postman_collection.json) and fill
 in its two password variables. Never commit an exported copy: it can contain your passwords and tokens.
+
+## RabbitMQ
+
+RabbitMQ carries the events between services (DESIGN §11). `mvn verify` needs it running too.
+
+Start it in its own terminal and leave it open (Ctrl+C stops it):
+
+```powershell
+& "$env:USERPROFILE\tools\rabbitmq_server-4.4.1\sbin\rabbitmq-server.bat"
+```
+
+The management page is `http://localhost:15672`, user `guest`, password `guest` (RabbitMQ's built-in
+user, which only works from the same machine). After auth-service and ledger-service have started,
+it shows the exchanges `banking.events` and `banking.dlx`, and the queues `ledger.events` and
+`ledger.events.dlq`. The services start without RabbitMQ as well; they only log a warning.
+
+Installing it on a new PC, once:
+
+1. Unzip [Erlang](https://github.com/erlang/otp/releases) and
+   [RabbitMQ](https://github.com/rabbitmq/rabbitmq-server/releases) (the `win64` and `windows` zips,
+   versions in [docs/VERSIONS.md](docs/VERSIONS.md)) into the `tools` folder of your user folder, and
+   set the `ERLANG_HOME` environment variable to the Erlang folder.
+2. Make it listen on this PC only. In `%APPDATA%\RabbitMQ\rabbitmq.conf`:
+
+   ```ini
+   listeners.tcp.local = 127.0.0.1:5672
+   management.tcp.ip = 127.0.0.1
+   management.tcp.port = 15672
+   ```
+
+   In `%APPDATA%\RabbitMQ\advanced.config` (the port RabbitMQ's own command-line tools use):
+
+   ```erlang
+   [{kernel, [{inet_dist_use_interface, {127,0,0,1}}]}].
+   ```
+
+   In `%APPDATA%\RabbitMQ\rabbitmq-env-conf.bat` (`localhost` as the node's name):
+
+   ```bat
+   set NODENAME=rabbit@localhost
+   set RABBITMQ_NODENAME=rabbit@localhost
+   set ERL_EPMD_ADDRESS=127.0.0.1
+   ```
+
+3. In the `sbin` folder, turn on the management page, then start the server:
+
+   ```powershell
+   .\rabbitmq-plugins.bat enable --offline rabbitmq_management
+   ```
+
+4. With the server running, create the virtual host for the tests (a separate space, like the
+   `*_test` schemas in MySQL) and let `guest` use it:
+
+   ```powershell
+   .\rabbitmqctl.bat add_vhost bank_test
+   ```
+
+   ```powershell
+   .\rabbitmqctl.bat set_permissions -p bank_test guest ".*" ".*" ".*"
+   ```
 
 ## JWT signing key (auth-service)
 

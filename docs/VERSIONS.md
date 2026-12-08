@@ -11,6 +11,8 @@ Checked on 2026-11-22.
 | WireMock | 3.13.2 | Tests only. `wiremock-standalone`, so its Jetty and Jackson 2 don't clash with Boot 4. |
 | ShedLock | 7.11.0 | Current version shown in the project README. |
 | Bucket4j | 8.22.0 | Use the `bucket4j_jdk17-core` artifact for Java 17. |
+| RabbitMQ server | 4.4.1 | Installed on the PC, not a Maven library. Needs Erlang 27 to 29 ([matrix](https://www.rabbitmq.com/docs/which-erlang)). Checked on 2026-12-08. |
+| Erlang/OTP | 28.5.0.9 | The language RabbitMQ is written in. |
 
 Use the Spring Cloud BOM for Spring Cloud-managed libraries. Keep the separately versioned libraries above in Maven properties so they can be updated in one place.
 

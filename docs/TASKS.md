@@ -426,13 +426,13 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 
 # Phase 4 — Events
 
-### [ ] 4.1 RabbitMQ setup and topology
+### [x] 4.1 RabbitMQ setup and topology
 - Install RabbitMQ (+ Erlang), enable the management plugin.
 - Declare `banking.events` (topic), `banking.dlx`, and each consumer's queue + `.dlq` (each service declares its own queues).
 - **Refs:** §11
 - **Done when:** the management UI shows the exchange and queues after starting the services.
 
-### [ ] 4.2 Outbox publisher
+### [x] 4.2 Outbox publisher
 - Scheduled every second, `FOR UPDATE SKIP LOCKED`, batch 100, publisher confirms, mark SENT after confirm, backoff, FAILED after 10 attempts, `outbox_pending` gauge.
 - Put it in common-web so every producer reuses it.
 - **Refs:** §5.4

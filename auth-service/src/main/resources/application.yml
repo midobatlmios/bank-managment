@@ -18,6 +18,23 @@ spring:
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
+  rabbitmq:
+    # guest/guest is RabbitMQ's built-in user; it only works from the same machine.
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    # Don't hold up the start for a minute when RabbitMQ doesn't answer.
+    connection-timeout: 2s
+    # RabbitMQ answers "I have it" for each message. The outbox publisher needs that answer before
+    # it marks an event SENT (DESIGN §5.4).
+    publisher-confirm-type: correlated
+  task:
+    scheduling:
+      pool:
+        # Boot's default is one thread for all jobs. A long job would then stop the events, and a
+        # slow RabbitMQ would delay the jobs.
+        size: 2
   jpa:
     open-in-view: false
     hibernate:
@@ -43,6 +60,10 @@ management:
     health:
       show-details: never
   health:
+    rabbit:
+      # Off, so RabbitMQ being down doesn't report the whole service DOWN: events wait in the
+      # outbox (DESIGN §5.4) and everything else still works.
+      enabled: false
     mail:
       # The mail starter adds a health check that connects to the SMTP server. Email is only used
       # for password resets; if Mailtrap is unreachable, login and signup still work. Leaving the

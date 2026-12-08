@@ -1,0 +1,295 @@
+package com.bank.management.common.web.outbox;
+
+import com.bank.management.common.web.messaging.BankingTopology;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.MessageDeliveryMode;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.connection.Connection;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Sends the PENDING rows of {@code outbox_events} to RabbitMQ (DESIGN §5.4). {@link OutboxService}
+ * writes the rows; this class is the other half.
+ *
+ * <p><b>At least once.</b> A row becomes SENT only after RabbitMQ has <i>confirmed</i> the message. If
+ * the service dies between the confirm and the commit, the row is still PENDING and is sent again.
+ * A duplicate is possible, a lost event is not, so consumers must ignore an event id they have seen.
+ *
+ * <p><b>READ COMMITTED</b>, not MySQL's default: with REPEATABLE READ, {@code FOR UPDATE} also locks
+ * the gaps between the rows, and a transfer adding its own outbox row would wait until RabbitMQ has
+ * answered us. A slow broker must never slow down a payment.
+ *
+ * <p><b>No ShedLock.</b> {@code SKIP LOCKED} is enough: a second instance skips the rows this one is
+ * sending and takes the next ones.
+ */
+public class OutboxPublisher {
+    static final int BATCH_SIZE = 100;
+    static final int MAX_ATTEMPTS = 10;
+    static final Duration MAX_BACKOFF = Duration.ofMinutes(5);
+
+    private static final Logger log = LoggerFactory.getLogger(OutboxPublisher.class);
+
+    private final JdbcTemplate jdbcTemplate;
+    private final TransactionTemplate transaction;
+    private final RabbitTemplate rabbitTemplate;
+    private final Clock clock;
+    private final Duration confirmTimeout;
+    private final Counter failedCounter;
+
+    /** True while RabbitMQ is unreachable, to log it once and not every second. */
+    private volatile boolean brokerDown;
+
+    public OutboxPublisher(
+            JdbcTemplate jdbcTemplate,
+            PlatformTransactionManager transactionManager,
+            RabbitTemplate rabbitTemplate,
+            Clock clock,
+            MeterRegistry meterRegistry,
+            Duration confirmTimeout) {
+        if (!rabbitTemplate.getConnectionFactory().isPublisherConfirms()) {
+            // Without confirms no answer would ever come, and no row would ever become SENT.
+            throw new IllegalStateException(
+                    "The outbox publisher needs spring.rabbitmq.publisher-confirm-type=correlated");
+        }
+        this.jdbcTemplate = jdbcTemplate;
+        this.transaction = new TransactionTemplate(transactionManager);
+        this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.rabbitTemplate = rabbitTemplate;
+        this.clock = clock;
+        this.confirmTimeout = confirmTimeout;
+        // Micrometer names use dots; Prometheus shows them as outbox_pending and outbox_failed_total.
+        Gauge.builder("outbox.pending", this, OutboxPublisher::countPending)
+                .description("Events waiting to be published")
+                .register(meterRegistry);
+        this.failedCounter = Counter.builder("outbox.failed")
+                .description("Events given up after " + MAX_ATTEMPTS + " attempts")
+                .register(meterRegistry);
+    }
+
+    /**
+     * One batch. {@code fixedDelay} counts from the end of the previous run, so runs never overlap.
+     *
+     * @return how many events became SENT
+     */
+    @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.SECONDS)
+    public int publishPending() {
+        Connection connection;
+        try {
+            // First, before locking anything: if RabbitMQ is down there is nothing to do.
+            connection = rabbitTemplate.getConnectionFactory().createConnection();
+        } catch (AmqpException exception) {
+            reportBrokerDown(exception.getMessage());
+            return 0;
+        }
+        if (brokerDown) {
+            brokerDown = false;
+            log.info("RabbitMQ is reachable again, publishing continues");
+        }
+        Integer sent = transaction.execute(status -> publishBatch(connection));
+        return sent == null ? 0 : sent;
+    }
+
+    private int publishBatch(Connection connection) {
+        List<OutboxRow> rows = lockBatch();
+        if (rows.isEmpty()) {
+            return 0;
+        }
+        List<Outgoing> outgoing = send(rows);
+
+        long deadline = System.nanoTime() + confirmTimeout.toNanos();
+        List<Long> sentIds = new ArrayList<>();
+        List<Refusal> refusals = new ArrayList<>();
+        int unanswered = 0;
+        for (Outgoing message : outgoing) {
+            Answer answer = waitForAnswer(message, deadline);
+            switch (answer.kind()) {
+                case CONFIRMED -> sentIds.add(message.row().id());
+                case REFUSED -> refusals.add(new Refusal(message.row(), answer.reason()));
+                case NONE -> unanswered++;
+            }
+        }
+
+        markSent(sentIds);
+        // A lost connection also makes Spring report "refused" for everything still on its way.
+        // That is an outage, not a verdict on these events: leave the rows as they are.
+        if (!connection.isOpen()) {
+            reportBrokerDown("connection lost while publishing");
+        } else {
+            refusals.forEach(refusal -> recordRefusal(refusal.row(), refusal.reason()));
+            if (unanswered > 0) {
+                log.warn("RabbitMQ did not confirm {} event(s) within {}; they will be sent again",
+                        unanswered, confirmTimeout);
+            }
+        }
+        return sentIds.size();
+    }
+
+    private List<OutboxRow> lockBatch() {
+        return jdbcTemplate.query(
+                """
+                SELECT id, event_id, event_type, routing_key, payload, attempts
+                FROM outbox_events
+                WHERE status = 'PENDING' AND next_attempt_at <= ?
+                ORDER BY id
+                LIMIT %d
+                FOR UPDATE SKIP LOCKED
+                """.formatted(BATCH_SIZE),
+                (resultSet, rowNumber) -> new OutboxRow(
+                        resultSet.getLong("id"),
+                        resultSet.getString("event_id"),
+                        resultSet.getString("event_type"),
+                        resultSet.getString("routing_key"),
+                        resultSet.getString("payload"),
+                        resultSet.getInt("attempts")),
+                Timestamp.from(Instant.now(clock)));
+    }
+
+    /**
+     * Sends everything first and waits for the answers afterwards: waiting after each message would
+     * cost one round trip per event. {@code invoke} keeps the whole batch on one channel, and
+     * RabbitMQ only keeps the order of messages that share a channel.
+     *
+     * <p>When a send throws, the channel is unusable: the rest of the batch waits for the next run.
+     */
+    private List<Outgoing> send(List<OutboxRow> rows) {
+        List<Outgoing> outgoing = new ArrayList<>();
+        try {
+            rabbitTemplate.invoke(operations -> {
+                for (OutboxRow row : rows) {
+                    CorrelationData correlation = new CorrelationData(row.eventId());
+                    try {
+                        rabbitTemplate.send(
+                                BankingTopology.EVENTS_EXCHANGE, row.routingKey(), toMessage(row), correlation);
+                        outgoing.add(new Outgoing(row, correlation, null));
+                    } catch (AmqpException exception) {
+                        outgoing.add(new Outgoing(row, correlation, exception.getMessage()));
+                        break;
+                    }
+                }
+                return null;
+            });
+        } catch (AmqpException exception) {
+            // No channel could be opened, or closing it failed. What was sent still gets its answer.
+            log.warn("RabbitMQ channel problem while publishing: {}", exception.getMessage());
+        }
+        return outgoing;
+    }
+
+    private static Message toMessage(OutboxRow row) {
+        return MessageBuilder.withBody(row.payload().getBytes(StandardCharsets.UTF_8))
+                .setContentType(MessageProperties.CONTENT_TYPE_JSON)
+                .setContentEncoding(StandardCharsets.UTF_8.name())
+                .setMessageId(row.eventId())
+                .setType(row.eventType())
+                // Written to disk by RabbitMQ: a restart doesn't lose it.
+                .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
+                .build();
+    }
+
+    /** The deadline is for the whole batch, so the rows are never locked much longer than that. */
+    private static Answer waitForAnswer(Outgoing message, long deadline) {
+        if (message.sendError() != null) {
+            return new Answer(AnswerKind.REFUSED, message.sendError());
+        }
+        try {
+            long remaining = Math.max(0, deadline - System.nanoTime());
+            CorrelationData.Confirm confirm =
+                    message.correlation().getFuture().get(remaining, TimeUnit.NANOSECONDS);
+            return confirm.ack()
+                    ? new Answer(AnswerKind.CONFIRMED, null)
+                    : new Answer(AnswerKind.REFUSED, confirm.reason());
+        } catch (TimeoutException exception) {
+            return new Answer(AnswerKind.NONE, null);
+        } catch (ExecutionException exception) {
+            return new Answer(AnswerKind.REFUSED, String.valueOf(exception.getCause()));
+        } catch (InterruptedException exception) {
+            // The service is stopping. Unanswered rows stay PENDING and go out after the restart.
+            Thread.currentThread().interrupt();
+            return new Answer(AnswerKind.NONE, null);
+        }
+    }
+
+    private void markSent(List<Long> ids) {
+        Timestamp now = Timestamp.from(Instant.now(clock));
+        jdbcTemplate.batchUpdate(
+                "UPDATE outbox_events SET status = 'SENT', sent_at = ? WHERE id = ?",
+                ids.stream().map(id -> new Object[] {now, id}).toList());
+    }
+
+    private void recordRefusal(OutboxRow row, String reason) {
+        int attempts = row.attempts() + 1;
+        boolean giveUp = attempts >= MAX_ATTEMPTS;
+        jdbcTemplate.update(
+                "UPDATE outbox_events SET status = ?, attempts = ?, next_attempt_at = ? WHERE id = ?",
+                giveUp ? "FAILED" : "PENDING",
+                attempts,
+                Timestamp.from(Instant.now(clock).plus(backoff(attempts))),
+                row.id());
+        if (giveUp) {
+            failedCounter.increment();
+            log.error("Outbox event {} ({}) FAILED after {} attempts: {}",
+                    row.eventId(), row.eventType(), attempts, reason);
+        } else {
+            log.warn("Outbox event {} ({}) refused, attempt {}: {}",
+                    row.eventId(), row.eventType(), attempts, reason);
+        }
+    }
+
+    /** 2 s, 4 s, 8 s... up to 5 minutes. */
+    static Duration backoff(int attempts) {
+        Duration delay = Duration.ofSeconds(1L << Math.min(attempts, 20));
+        return delay.compareTo(MAX_BACKOFF) < 0 ? delay : MAX_BACKOFF;
+    }
+
+    private void reportBrokerDown(String reason) {
+        if (!brokerDown) {
+            brokerDown = true;
+            log.warn("RabbitMQ is unreachable, events wait in the outbox: {}", reason);
+        }
+    }
+
+    private double countPending() {
+        Long pending = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM outbox_events WHERE status = 'PENDING'", Long.class);
+        return pending == null ? 0 : pending;
+    }
+
+    private record OutboxRow(
+            long id, String eventId, String eventType, String routingKey, String payload, int attempts) {
+    }
+
+    /** {@code sendError}: why the send itself threw, or null when the message left. */
+    private record Outgoing(OutboxRow row, CorrelationData correlation, String sendError) {
+    }
+
+    private record Refusal(OutboxRow row, String reason) {
+    }
+
+    private enum AnswerKind { CONFIRMED, REFUSED, NONE }
+
+    private record Answer(AnswerKind kind, String reason) {
+    }
+}

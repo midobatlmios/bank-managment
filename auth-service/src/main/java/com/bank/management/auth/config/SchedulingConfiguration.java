@@ -14,8 +14,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * Scheduled jobs + ShedLock (DESIGN §5.6). Same setup as ledger-service.
  *
  * <p>auth-service has no job yet: the outbox publisher and token cleanup come in later tasks.
- * The lock provider is wired now, with the {@code shedlock} table, so those jobs only need
- * {@code @Scheduled} + {@code @SchedulerLock}.
+ * The lock provider is wired now, with the {@code shedlock} table, so the cleanup only needs
+ * {@code @Scheduled} + {@code @SchedulerLock}. (The publisher uses row locks instead, §5.4.)
  *
  * <p><b>ShedLock</b> makes sure a job runs on only one instance at a time: before running, the
  * instance writes "locked until X" in the {@code shedlock} table; another instance that finds

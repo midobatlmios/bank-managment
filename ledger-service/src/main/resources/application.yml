@@ -6,6 +6,23 @@ spring:
   datasource:
     username: ${LEDGER_DB_USERNAME:ledger_user}
     password: ${LEDGER_DB_PASSWORD}
+  rabbitmq:
+    # guest/guest is RabbitMQ's built-in user; it only works from the same machine.
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    # Don't hold up the start for a minute when RabbitMQ doesn't answer.
+    connection-timeout: 2s
+    # RabbitMQ answers "I have it" for each message. The outbox publisher needs that answer before
+    # it marks an event SENT (DESIGN §5.4).
+    publisher-confirm-type: correlated
+  task:
+    scheduling:
+      pool:
+        # Boot's default is one thread for all jobs. A long job would then stop the events, and a
+        # slow RabbitMQ would delay the jobs.
+        size: 2
   jpa:
     open-in-view: false
     hibernate:
@@ -39,6 +56,11 @@ management:
   endpoint:
     health:
       show-details: never
+  health:
+    rabbit:
+      # Off, so RabbitMQ being down doesn't report the whole service DOWN: events wait in the
+      # outbox (DESIGN §5.4) and everything else still works.
+      enabled: false
 
 springdoc:
   # Only the real API. Keeps test-only controllers (and anything internal) out of Swagger.
