@@ -354,7 +354,7 @@ Also: `audit_log`, `outbox_events`.
 | GET | `/api/users/{id}` | EMPLOYEE, ADMIN | |
 | POST | `/api/users/search` | EMPLOYEE, ADMIN | Filters: query, role, status, kycStatus |
 | PUT | `/api/users/{id}/kyc` | EMPLOYEE, ADMIN | `VERIFIED` or `REJECTED` + note (note required on reject) |
-| PUT | `/api/users/{id}/role` | ADMIN | Not on yourself |
+| PUT | `/api/users/{id}/role` | ADMIN | Not on yourself. Publishes `user.updated` |
 | PUT | `/api/users/{id}/lock` · `/unlock` | ADMIN | Lock revokes refresh tokens. Not on yourself |
 | POST | `/api/staff` | ADMIN | Create an EMPLOYEE or ADMIN with a temporary password (must change at first login). Publishes `user.registered` like a signup |
 | GET | `/internal/users/{id}/summary` | Service key (ledger) | id, displayName (masked), status, kycStatus |
@@ -372,6 +372,8 @@ Also: `audit_log`, `outbox_events`.
 
 ### Events produced
 `user.registered`, `user.updated`, `user.status-changed`, `user.kyc-changed`, `user.password-changed`
+
+`user.updated` is sent when the user edits their profile **and** when an admin changes their role. notification-service keeps the role in its user directory (§10) to decide who gets staff notifications; without this event, someone who is no longer staff would keep receiving them.
 
 ---
 
@@ -837,7 +839,7 @@ Each consumer queue retries 3 times with backoff, then goes to its `.dlq`.
 | Routing key | Producer | Consumers | Payload |
 |---|---|---|---|
 | `user.registered` | auth | notification | userId, email, firstName, language, role |
-| `user.updated` | auth | notification | userId, email, firstName, language |
+| `user.updated` | auth | notification | userId, email, firstName, language, role |
 | `user.status-changed` | auth | notification | userId, oldStatus, newStatus |
 | `user.kyc-changed` | auth | notification | userId, kycStatus, note |
 | `user.password-changed` | auth | notification | userId |

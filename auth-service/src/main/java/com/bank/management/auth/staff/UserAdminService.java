@@ -1,6 +1,7 @@
 package com.bank.management.auth.staff;
 
 import com.bank.management.auth.crypto.NationalIdCipher;
+import com.bank.management.auth.profile.UserUpdatedEvent;
 import com.bank.management.auth.session.RefreshTokenRepository;
 import com.bank.management.auth.signup.UserRegisteredEvent;
 import com.bank.management.auth.user.Language;
@@ -122,16 +123,19 @@ public class UserAdminService {
     // ---------------------------------------------------------------- role
 
     /**
-     * No event: §11 has none for roles. The change reaches the user's access token at their next
-     * refresh, at most 10 minutes later (§6.1, accepted trade-off).
+     * The change reaches the user's access token at their next refresh, at most 10 minutes later
+     * (§6.1, accepted trade-off). {@code user.updated} tells notification-service the new role, so
+     * it knows who gets staff notifications (§7).
      */
     @Transactional
     public StaffUserView changeRole(long actorId, long userId, Role newRole) {
         refuseSelf(actorId, userId, "You can't change your own role");
         User user = load(userId);
-        Role old = user.changeRole(newRole, clock.instant());
+        Instant now = clock.instant();
+        Role old = user.changeRole(newRole, now);
         flush(user);
         auditService.record("ROLE_CHANGE", "USER", Long.toString(userId), Map.of("from", old.name(), "to", newRole.name()));
+        userEvents.publish("user.updated", user, UserUpdatedEvent.from(user), now);
         return toView(user);
     }
 

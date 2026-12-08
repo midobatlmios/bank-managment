@@ -443,7 +443,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §8.8, §11
 - **Done when:** messages appear in a temporary test queue for each event type.
 
-### [ ] 4.4 Auth publishes its events
+### [x] 4.4 Auth publishes its events
 - Publisher on in auth-service; check every `user.*` event.
 - `outbox_events.payload` as text, like `V8` in ledger-service (§5.4).
 - **Refs:** §7 (Events produced), §11

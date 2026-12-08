@@ -13,7 +13,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 /**
  * Scheduled jobs + ShedLock (DESIGN §5.6). Same setup as ledger-service.
  *
- * <p>auth-service has no job yet: the outbox publisher and token cleanup come in later tasks.
+ * <p>auth-service has no job under ShedLock yet: the token cleanup comes in a later task.
  * The lock provider is wired now, with the {@code shedlock} table, so the cleanup only needs
  * {@code @Scheduled} + {@code @SchedulerLock}. (The publisher uses row locks instead, §5.4.)
  *

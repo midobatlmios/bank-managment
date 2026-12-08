@@ -85,7 +85,7 @@ public class ProfileService {
                 "auth-service",
                 "user:" + user.getId(),
                 user.getVersion(),
-                new UserUpdatedEvent(user.getId(), user.getEmail(), user.getFirstName(), user.getLanguage().name())));
+                UserUpdatedEvent.from(user)));
         return toResponse(user);
     }
 
