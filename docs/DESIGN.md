@@ -230,11 +230,12 @@ account_freezes: type (MANUAL | FRAUD | NEGATIVE_BALANCE), reason, external_ref,
 
 ```
 outbox_events: event_id (UUID, unique), aggregate_type, aggregate_id, aggregate_version,
-               event_type, routing_key, payload JSON, status (PENDING|SENT|FAILED),
+               event_type, routing_key, payload MEDIUMTEXT, status (PENDING|SENT|FAILED),
                attempts, next_attempt_at, created_at, sent_at
 ```
 
 - The event row is inserted in the same transaction as the business change.
+- `payload` holds the whole envelope (§5.5) as **text**, not as a `JSON` column: MySQL's JSON type turns decimal numbers into floating point (100.10 → 100.1), and a big amount loses digits.
 - A publisher runs every second: `SELECT … WHERE status='PENDING' AND next_attempt_at <= now ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`, publishes with **publisher confirms**, and marks the rows SENT only after the broker confirms.
 - That transaction is **READ COMMITTED**. With MySQL's default (REPEATABLE READ), `FOR UPDATE` also locks the gaps between the rows, and a transfer inserting its own outbox row would wait for RabbitMQ.
 - **No ShedLock** here: `SKIP LOCKED` already lets two instances publish side by side without sending the same row twice.
@@ -249,7 +250,7 @@ outbox_events: event_id (UUID, unique), aggregate_type, aggregate_id, aggregate_
 ```java
 public record EventEnvelope<T>(
     UUID eventId,
-    String eventType,        // "TransferCompleted"
+    String eventType,        // "transfer.completed", the same as the routing key (§11)
     int schemaVersion,       // 1
     Instant occurredAt,
     String producer,         // "ledger-service"

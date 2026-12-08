@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.bank.management.common.core.event.EventEnvelope;
 import com.bank.management.common.web.outbox.OutboxService;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Map;
@@ -94,6 +95,24 @@ class OutboxServiceTest {
         } finally {
             jdbcTemplate.update("DELETE FROM outbox_events WHERE event_id = ?", eventId.toString());
             jdbcTemplate.update("DELETE FROM audit_log WHERE target_id = ?", businessTargetId);
+        }
+    }
+
+    /** As a JSON column, MySQL gave back 1.234567890123457e16 and 100.1 (V8). */
+    @Test
+    void amountsAreStoredDigitForDigit() {
+        UUID eventId = UUID.randomUUID();
+        EventEnvelope<Map<String, Object>> event = new EventEnvelope<>(
+                eventId, "cash.completed", 1, Instant.now(), "ledger-service", "cash_operation:1", 1,
+                Map.of("big", new BigDecimal("12345678901234567.89"), "small", new BigDecimal("100.10")));
+
+        try {
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> outboxService.add(event));
+
+            assertEquals(objectMapper.writeValueAsString(event), jdbcTemplate.queryForObject(
+                    "SELECT payload FROM outbox_events WHERE event_id = ?", String.class, eventId.toString()));
+        } finally {
+            jdbcTemplate.update("DELETE FROM outbox_events WHERE event_id = ?", eventId.toString());
         }
     }
 

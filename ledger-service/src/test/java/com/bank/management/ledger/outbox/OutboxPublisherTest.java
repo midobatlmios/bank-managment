@@ -7,7 +7,6 @@ import com.bank.management.common.core.event.EventEnvelope;
 import com.bank.management.common.web.messaging.BankingTopology;
 import com.bank.management.common.web.messaging.TopologyInitializer;
 import com.bank.management.common.web.outbox.OutboxPublisher;
-import com.bank.management.common.web.outbox.OutboxPublisherConfiguration;
 import com.bank.management.common.web.outbox.OutboxService;
 import com.bank.management.ledger.test.TestClock;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -36,7 +35,6 @@ import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -50,7 +48,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(OutboxPublisherConfiguration.class)
 class OutboxPublisherTest {
     private static final Instant NOW = Instant.parse("2026-12-08T10:00:00Z");
 

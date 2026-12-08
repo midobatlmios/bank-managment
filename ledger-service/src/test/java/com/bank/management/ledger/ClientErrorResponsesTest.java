@@ -55,14 +55,15 @@ class ClientErrorResponsesTest {
                 .andExpect(content().string(not(containsString(secretLookingValue))));
     }
 
+    /** Not "abc": the random correlation id in the body is hexadecimal and sometimes contains it. */
     @Test
     void queryParameterOfTheWrongTypeIs400NamingTheField() throws Exception {
         assertStandardBody(
-                        mockMvc.perform(get("/api/transfers/my").param("size", "abc").with(asCustomer(USER))),
+                        mockMvc.perform(get("/api/transfers/my").param("size", "wrong").with(asCustomer(USER))),
                         400,
                         "VALIDATION_FAILED")
                 .andExpect(jsonPath("$.errors[0].field").value("size"))
-                .andExpect(content().string(not(containsString("abc"))));
+                .andExpect(content().string(not(containsString("wrong"))));
     }
 
     @Test

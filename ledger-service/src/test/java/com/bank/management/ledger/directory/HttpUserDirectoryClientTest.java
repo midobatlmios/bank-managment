@@ -88,13 +88,18 @@ class HttpUserDirectoryClientTest {
         assertThat(client.getSummary(15).status().name()).isEqualTo(status);
     }
 
+    /**
+     * User 99, not 15: we hang up, but WireMock is still busy with the request and may count it only
+     * in the next test. With another URL it can't disturb a test that counts the calls for user 15.
+     */
     @Test
     void slowAnswerIsCutOffAndBecomes503() {
         client = client(Duration.ofMillis(200));
-        authAnswers(okJson(VERIFIED).withFixedDelay(3_000));
+        AUTH.stubFor(get(urlEqualTo("/internal/users/99/summary"))
+                .willReturn(okJson(VERIFIED.replace("15", "99")).withFixedDelay(3_000)));
 
         long start = System.nanoTime();
-        assertUnavailable();
+        assertUnavailable(99);
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(2_500));
     }
 
@@ -182,7 +187,11 @@ class HttpUserDirectoryClientTest {
     }
 
     private void assertUnavailable() {
-        assertThatThrownBy(() -> client.getSummary(15))
+        assertUnavailable(15);
+    }
+
+    private void assertUnavailable(long userId) {
+        assertThatThrownBy(() -> client.getSummary(userId))
                 .isInstanceOfSatisfying(BusinessException.class, exception ->
                         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.SERVICE_UNAVAILABLE));
     }

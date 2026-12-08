@@ -2,7 +2,7 @@ package com.bank.management.ledger.transfer;
 
 import java.math.BigDecimal;
 
-/** Payload of {@code transfer.completed} (DESIGN §11). fraudDecision stays null until task 1.22. */
+/** Payload of {@code transfer.completed} (DESIGN §11). */
 public record TransferCompletedEvent(
         String transferRef,
         long userId,
