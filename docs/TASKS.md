@@ -460,7 +460,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §5.5
 - **Done when:** a test delivers the same event twice and the effect happens once; a failing handler ends in the DLQ.
 
-### [ ] 4.7 User directory
+### [x] 4.7 User directory
 - Consume `user.*` events into `user_directory`, ignoring older `aggregateVersion`.
 - **Refs:** §10, §5.5
 - **Done when:** a test sends v2 then v1 and v2 stays.

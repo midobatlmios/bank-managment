@@ -262,7 +262,7 @@ public record EventEnvelope<T>(
 Consumers:
 1. Check `processed_events (consumer, event_id)`. If already processed, ack and skip.
 2. Apply the effect and insert into `processed_events` **in the same transaction**.
-3. For state copies (like the user directory), ignore events whose `aggregateVersion` is older than the stored one.
+3. For state copies (like the user directory), ignore events whose `aggregateVersion` is older than the stored one. When different events carry different fields, keep one version per group of fields (see §10, user directory).
 
 Shared code: `IdempotentConsumer` (common-web, turned on by importing `EventConsumerConfiguration`) does steps 1 and 2 in one transaction around a handler. If two copies run at the same moment, both pass step 1; the primary key lets only one insert its `processed_events` row, and the other one rolls back, effect included, and counts as "already handled". The handler does database work only (an email can't be rolled back, so it goes through `email_deliveries`).
 
@@ -799,13 +799,20 @@ Consumed: `transfer.completed`, `transfer.failed`, `transfer.rejected` (→ `tra
 A pure consumer. It makes **no synchronous calls**. It keeps a local copy of what it needs.
 
 ### Data model
-- **user_directory**: user_id, email, first_name, language, role, status, aggregate_version. Fed by `user.*` events
+- **user_directory**: user_id, email, first_name, language, role, aggregate_version, status, status_version. Fed by `user.*` events (rules below)
 - **notifications**: id, user_id, type, title, message, link, read_at, created_at
 - **email_deliveries**: id, notification_id, to_email, status (`PENDING`|`SENT`|`FAILED`), attempts, next_attempt_at, last_error
 - **notification_preferences**: user_id + type (unique), in_app, email. Only what a user changed: no row means both channels are on
 - **processed_events**, **shedlock** (email and cleanup jobs)
 
 `user_id` has no foreign key to `user_directory`: events from two services can arrive in any order, so a notification may come before its user is known.
+
+**How the user directory follows the `user.*` events.** All of a user's events carry the same counter (the user's `@Version` in auth-service), but each event carries only **some** fields. So one version for the whole row is not enough: if `user.status-changed` v3 arrived before `user.updated` v2, a single version would make us drop v2 and lose a new email. Instead, each group of fields has its own version, and an event only touches its own group:
+- `user.registered`, `user.updated` → email, first_name, language, role, applied if newer than `aggregate_version`.
+- `user.status-changed` → status, applied if newer than `status_version`.
+- `user.kyc-changed`, `user.password-changed` → nothing in the directory (they only make notifications).
+
+Each event is one `INSERT … ON DUPLICATE KEY UPDATE`: a user we don't know yet is created by **any** of these events. A row created by `user.status-changed` has no email or name yet (those columns are nullable), and gets them when the profile event arrives. A version of `-1` means "no event for this group yet".
 
 ### Rules
 - Every event from the catalogue (§11) maps to a template (Thymeleaf, FR and EN, chosen from `language`).
