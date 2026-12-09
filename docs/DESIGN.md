@@ -800,7 +800,7 @@ A pure consumer. It makes **no synchronous calls**. It keeps a local copy of wha
 
 ### Data model
 - **user_directory**: user_id, email, first_name, language, role, aggregate_version, status, status_version. Fed by `user.*` events (rules below)
-- **notifications**: id, user_id, type, title, message, link, read_at, created_at
+- **notifications**: id, user_id, type, title, message, link, in_app, read_at, created_at. `in_app` = shown in the inbox (see preferences below)
 - **email_deliveries**: id, notification_id, to_email, status (`PENDING`|`SENT`|`FAILED`), attempts, next_attempt_at, last_error
 - **notification_preferences**: user_id + type (unique), in_app, email. Only what a user changed: no row means both channels are on
 - **processed_events**, **shedlock** (email and cleanup jobs)
@@ -834,7 +834,11 @@ Each event is one `INSERT … ON DUPLICATE KEY UPDATE`: a user we don't know yet
 | `fraud.alert.raised` / `resolved` | `FRAUD_ALERT` / `FRAUD_ALERT_RESOLVED` | `/alerts/{alertId}` |
 
   `reconciliation.failed` has no customer: it is a staff notification (task 4.13).
-- Security types (`PASSWORD_CHANGED`, `FRAUD_ALERT`, `ACCOUNT_FROZEN`) can't have both channels disabled.
+- Security types (`PASSWORD_CHANGED`, `FRAUD_ALERT`, `ACCOUNT_FROZEN`) can't have both channels disabled. `PUT /api/notifications/preferences` refuses it (`400 VALIDATION_FAILED`, the item named), and a `CHECK` in the table refuses it too.
+- **Preferences apply when the event is handled**, not later: changing them affects new notifications only.
+  - Both channels off → no notification at all.
+  - Otherwise the `notifications` row is written (an email in `email_deliveries` points to it, task 4.11), with `in_app` from the preference. The inbox, the unread count and the stream only show `in_app` rows (tasks 4.10, 4.12).
+- Preferences API: `GET` lists every type with its channels (both on when there is no row) and whether it is a security type. `PUT` takes `{ "preferences": [ { type, inApp, email } ] }`, changes only the types it lists, and returns the same list as `GET`. Setting both on deletes the row (no row = both on).
 - Emails: SMTP (Mailtrap in development), 3 retries with backoff, then FAILED. The in-app copy always stays.
 - Staff notifications: new KYC to review (`user.registered`), cash operation waiting for approval, fraud alert assigned, reconciliation failed.
 - Notifications older than 90 days are deleted nightly.

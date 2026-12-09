@@ -9,9 +9,9 @@ public enum NotificationType {
     PROFILE_UPDATED,
     USER_STATUS_CHANGED,
     KYC_UPDATED,
-    PASSWORD_CHANGED,
+    PASSWORD_CHANGED(true),
     ACCOUNT_OPENED,
-    ACCOUNT_FROZEN,
+    ACCOUNT_FROZEN(true),
     ACCOUNT_UNFROZEN,
     ACCOUNT_CLOSED,
     CASH_COMPLETED,
@@ -20,6 +20,25 @@ public enum NotificationType {
     TRANSFER_HELD,
     TRANSFER_REJECTED,
     TRANSFER_FAILED,
-    FRAUD_ALERT,
-    FRAUD_ALERT_RESOLVED
+    FRAUD_ALERT(true),
+    FRAUD_ALERT_RESOLVED;
+
+    private final boolean security;
+
+    NotificationType() {
+        this(false);
+    }
+
+    NotificationType(boolean security) {
+        this.security = security;
+    }
+
+    /**
+     * A warning about the user's own security: someone else changed the password, the account was
+     * frozen, a payment looks like fraud. At least one channel must stay on (DESIGN §10), or the
+     * user could miss exactly the message that tells them something is wrong.
+     */
+    public boolean isSecurity() {
+        return security;
+    }
 }

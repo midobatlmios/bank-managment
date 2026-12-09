@@ -39,6 +39,10 @@ public class Notification {
 
     private String link;
 
+    /** Shown in the inbox. False when the user wants this type by email only (DESIGN §10). */
+    @Column(name = "in_app", nullable = false)
+    private boolean inApp;
+
     @Column(name = "read_at")
     private Instant readAt;
 
@@ -48,8 +52,10 @@ public class Notification {
     protected Notification() {
     }
 
-    public Notification(long userId, NotificationType type, RenderedText text, String link, Instant createdAt) {
+    public Notification(
+            long userId, NotificationType type, RenderedText text, String link, boolean inApp, Instant createdAt) {
         this.userId = userId;
+        this.inApp = inApp;
         this.type = type;
         this.title = shorten(text.title(), TITLE_MAX);
         this.message = shorten(text.message(), MESSAGE_MAX);
@@ -87,6 +93,10 @@ public class Notification {
 
     public String getLink() {
         return link;
+    }
+
+    public boolean isInApp() {
+        return inApp;
     }
 
     public Instant getReadAt() {

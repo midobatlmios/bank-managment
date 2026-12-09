@@ -42,7 +42,7 @@ class NotificationTemplatesTest {
     @Test
     void tooLongTextIsCut() {
         Notification notification = new Notification(1, NotificationType.KYC_UPDATED,
-                new RenderedText("Title", "x".repeat(1500)), "/profile", java.time.Instant.now());
+                new RenderedText("Title", "x".repeat(1500)), "/profile", true, java.time.Instant.now());
 
         assertThat(notification.getMessage()).hasSize(Notification.MESSAGE_MAX).endsWith("…");
     }

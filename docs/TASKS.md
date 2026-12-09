@@ -470,7 +470,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §10, §11
 - **Done when:** a test per event type creates the right notification in the right language.
 
-### [ ] 4.9 Preferences
+### [x] 4.9 Preferences
 - `GET/PUT /api/notifications/preferences`; security types can't have both channels off.
 - **Refs:** §10
 - **Done when:** tests for the security rule.
