@@ -264,6 +264,8 @@ Consumers:
 2. Apply the effect and insert into `processed_events` **in the same transaction**.
 3. For state copies (like the user directory), ignore events whose `aggregateVersion` is older than the stored one.
 
+Shared code: `IdempotentConsumer` (common-web, turned on by importing `EventConsumerConfiguration`) does steps 1 and 2 in one transaction around a handler. If two copies run at the same moment, both pass step 1; the primary key lets only one insert its `processed_events` row, and the other one rolls back, effect included, and counts as "already handled". The handler does database work only (an email can't be rolled back, so it goes through `email_deliveries`).
+
 ### 5.6 Scheduled jobs
 
 Every job is protected by **ShedLock** (except the outbox publisher, §5.4) and is safe to run twice (idempotent through `source_ref`, or because it only touches rows still in the state it changes).
@@ -829,7 +831,7 @@ A pure consumer. It makes **no synchronous calls**. It keeps a local copy of wha
 ## 11. Event Catalogue
 
 Exchange: `banking.events` (topic, durable). Dead-letter exchange: `banking.dlx`.
-Each consumer queue retries 3 times with backoff, then goes to its `.dlq`.
+Each consumer queue retries 3 times with backoff, then goes to its `.dlq`: one try plus 3 retries in the consumer (pauses 1 s, 2 s, 4 s), then the message is rejected without requeue and RabbitMQ dead-letters it (`EventConsumerConfiguration`).
 
 **Who declares what** (shared code: `BankingTopology` in common-web):
 - Every service that uses RabbitMQ declares the two exchanges at startup, so none depends on another starting first.
