@@ -1,0 +1,2 @@
+[# th:if="${type == 'WITHDRAWAL'}"]Retrait d'espèces[/][# th:unless="${type == 'WITHDRAWAL'}"]Dépôt d'espèces[/]
+[# th:if="${type == 'WITHDRAWAL'}"]Retrait de [(${amount})] de votre compte.[/][# th:unless="${type == 'WITHDRAWAL'}"]Dépôt de [(${amount})] sur votre compte.[/] Référence [(${reference})].

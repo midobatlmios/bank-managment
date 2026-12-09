@@ -1,0 +1,2 @@
+Compte bloqué
+Les paiements depuis votre compte sont bloqués [# th:switch="${freezeType}"][# th:case="'FRAUD'"]le temps de vérifier une activité inhabituelle.[/][# th:case="'NEGATIVE_BALANCE'"]car son solde est négatif. Alimentez-le pour le débloquer.[/][# th:case="*"]par la banque. Contactez-nous pour en savoir plus.[/][/]

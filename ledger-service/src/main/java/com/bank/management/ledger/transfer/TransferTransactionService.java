@@ -178,6 +178,7 @@ public class TransferTransactionService {
                         checked.sourceAccountId(),
                         checked.destinationAccountId(),
                         checked.amount(),
+                        checked.currency(),
                         code)));
         idempotencyService.store(
                 scope,
@@ -238,7 +239,8 @@ public class TransferTransactionService {
                         checked.userId(),
                         checked.sourceAccountId(),
                         checked.destinationAccountId(),
-                        checked.amount())));
+                        checked.amount(),
+                        checked.currency())));
         idempotencyService.store(
                 scope,
                 idempotencyKey,
@@ -271,6 +273,7 @@ public class TransferTransactionService {
                         transfer.getFromAccountId(),
                         transfer.getToAccountId(),
                         transfer.getAmount(),
+                        transfer.getCurrency(),
                         transfer.getFailureCode())));
         return TransferResponse.from(transfer);
     }
@@ -302,6 +305,7 @@ public class TransferTransactionService {
                         transfer.getFromAccountId(),
                         transfer.getToAccountId(),
                         transfer.getAmount(),
+                        transfer.getCurrency(),
                         transfer.getFailureCode())));
         return true;
     }

@@ -1,0 +1,2 @@
+Money received
+You received a transfer of [(${amount})].

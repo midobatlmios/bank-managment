@@ -1,0 +1,2 @@
+[# th:switch="${newStatus}"][# th:case="'LOCKED'"]Votre accès est bloqué[/][# th:case="'DISABLED'"]Votre accès est fermé[/][# th:case="*"]Votre accès est rétabli[/][/]
+[# th:switch="${newStatus}"][# th:case="'LOCKED'"]Vous ne pouvez plus vous connecter. Contactez la banque pour en savoir plus.[/][# th:case="'DISABLED'"]Votre accès en ligne a été fermé. Contactez la banque pour toute question.[/][# th:case="*"]Vous pouvez de nouveau vous connecter.[/][/]

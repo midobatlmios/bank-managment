@@ -1,0 +1,2 @@
+Est-ce bien vous ?
+Nous avons remarqué une activité inhabituelle sur votre compte[# th:if="${reference != null}"] (virement [(${reference})])[/]. Dites-nous si c'était vous.

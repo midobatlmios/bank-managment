@@ -1,0 +1,2 @@
+Compte ouvert
+Votre [# th:switch="${productCode}"][# th:case="'SAVINGS'"]compte d'épargne[/][# th:case="'CURRENT'"]compte courant[/][# th:case="*"]compte[/][/] [(${accountNumber})] est ouvert.

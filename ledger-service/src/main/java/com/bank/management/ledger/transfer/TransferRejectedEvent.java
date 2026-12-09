@@ -8,5 +8,6 @@ public record TransferRejectedEvent(
         long userId,
         long fromAccountId,
         long toAccountId,
-        BigDecimal amount) {
+        BigDecimal amount,
+        String currency) {
 }

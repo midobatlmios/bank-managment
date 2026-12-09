@@ -816,6 +816,24 @@ Each event is one `INSERT … ON DUPLICATE KEY UPDATE`: a user we don't know yet
 
 ### Rules
 - Every event from the catalogue (§11) maps to a template (Thymeleaf, FR and EN, chosen from `language`).
+  - One text template per type and language: `notification-templates/{fr,en}/<TYPE>.txt`. Its first line is the title, the rest is the message. Amounts are formatted in Java for the language (`1 234,50 MAD` / `1,234.50 MAD`), never as a float.
+  - The notification is written in the language the user has **when the event is handled**. A user we don't know yet (no row, or no language) gets **French**, the bank's first language.
+  - Customer notifications (task 4.8), to the event's `userId`:
+
+| Event | Type | Link |
+|---|---|---|
+| `user.registered` | `WELCOME` | `/profile` |
+| `user.updated` | `PROFILE_UPDATED` | `/profile` |
+| `user.status-changed` | `USER_STATUS_CHANGED` | `/profile` |
+| `user.kyc-changed` | `KYC_UPDATED` | `/profile` |
+| `user.password-changed` | `PASSWORD_CHANGED` | `/profile` |
+| `account.opened` / `frozen` / `unfrozen` / `closed` | `ACCOUNT_OPENED` / `ACCOUNT_FROZEN` / `ACCOUNT_UNFROZEN` / `ACCOUNT_CLOSED` | `/accounts/{accountId}` |
+| `cash.completed` | `CASH_COMPLETED` | `/accounts/{accountId}` |
+| `transfer.completed` | `TRANSFER_SENT`, and `TRANSFER_RECEIVED` to `toUserId` (not when both are the same person) | `/transfers/{transferRef}`, `/accounts/{toAccountId}` |
+| `transfer.held` / `rejected` / `failed` | `TRANSFER_HELD` / `TRANSFER_REJECTED` / `TRANSFER_FAILED` | `/transfers/{transferRef}` |
+| `fraud.alert.raised` / `resolved` | `FRAUD_ALERT` / `FRAUD_ALERT_RESOLVED` | `/alerts/{alertId}` |
+
+  `reconciliation.failed` has no customer: it is a staff notification (task 4.13).
 - Security types (`PASSWORD_CHANGED`, `FRAUD_ALERT`, `ACCOUNT_FROZEN`) can't have both channels disabled.
 - Emails: SMTP (Mailtrap in development), 3 retries with backoff, then FAILED. The in-app copy always stays.
 - Staff notifications: new KYC to review (`user.registered`), cash operation waiting for approval, fraud alert assigned, reconciliation failed.
@@ -860,10 +878,10 @@ Each consumer queue retries 3 times with backoff, then goes to its `.dlq`: one t
 | `cash.completed` | ledger | notification | operationRef, accountId, userId, type, amount, currency |
 | `transfer.completed` | ledger | notification, fraud | transferRef, userId, fromAccountId, toAccountId, toUserId, amount, currency, fraudDecision |
 | `transfer.held` | ledger | notification | transferRef, userId, holdReason |
-| `transfer.rejected` | ledger | notification, fraud | transferRef, userId, fromAccountId, toAccountId, amount |
-| `transfer.failed` | ledger | notification, fraud | transferRef, userId, fromAccountId, toAccountId, amount, code |
+| `transfer.rejected` | ledger | notification, fraud | transferRef, userId, fromAccountId, toAccountId, amount, currency |
+| `transfer.failed` | ledger | notification, fraud | transferRef, userId, fromAccountId, toAccountId, amount, currency, code |
 | `fraud.alert.raised` | fraud | ledger, notification | alertId, userId, accountId, transferRef, severity |
-| `fraud.alert.resolved` | fraud | ledger, notification | alertId, accountId, transferRef, outcome |
+| `fraud.alert.resolved` | fraud | ledger, notification | alertId, userId, accountId, transferRef, outcome |
 | `reconciliation.failed` | ledger | notification | runId, mismatchCount |
 
 ---

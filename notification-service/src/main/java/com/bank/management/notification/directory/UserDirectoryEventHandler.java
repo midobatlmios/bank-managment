@@ -3,6 +3,7 @@ package com.bank.management.notification.directory;
 import com.bank.management.common.core.event.EventEnvelope;
 import com.bank.management.notification.messaging.EventHandler;
 import java.util.Set;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -12,8 +13,12 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>{@code user.kyc-changed} and {@code user.password-changed} are not here: they change nothing we
  * keep about a user. They only make notifications (task 4.8).
+ *
+ * <p>{@code @Order(0)}: runs before the notification handler, so a notification for the same event
+ * already uses the language this event just stored.
  */
 @Component
+@Order(0)
 public class UserDirectoryEventHandler implements EventHandler {
     static final String REGISTERED = "user.registered";
     static final String UPDATED = "user.updated";

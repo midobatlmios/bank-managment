@@ -209,7 +209,8 @@ class LedgerEventsTest {
                 "userId", aliceId,
                 "fromAccountId", alice.getId(),
                 "toAccountId", bob.getId(),
-                "amount", new BigDecimal("300.10")));
+                "amount", new BigDecimal("300.10"),
+                "currency", "MAD"));
     }
 
     @Test
@@ -278,6 +279,7 @@ class LedgerEventsTest {
                 "fromAccountId", from.getId(),
                 "toAccountId", to.getId(),
                 "amount", new BigDecimal(amount),
+                "currency", "MAD",
                 "code", code);
     }
 

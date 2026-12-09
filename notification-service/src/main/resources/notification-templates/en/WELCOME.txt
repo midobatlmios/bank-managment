@@ -1,0 +1,3 @@
+Welcome, [(${firstName})]
+[# th:if="${role == 'CUSTOMER'}"]Your space is ready. We are checking your identity documents: you can open an account as soon as they are verified.[/]
+[# th:unless="${role == 'CUSTOMER'}"]Your staff access is ready. Change your temporary password when you first log in.[/]

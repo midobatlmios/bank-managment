@@ -1,0 +1,2 @@
+Transfer refused
+Your transfer of [(${amount})] was refused by our security check. No money left your account. Reference [(${reference})].

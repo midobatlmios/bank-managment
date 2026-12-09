@@ -73,15 +73,15 @@ class UserDirectoryEventsTest {
                 new DirectoryUser(userId, "amina@example.com", "Amina", "FR", "CUSTOMER", "LOCKED"));
     }
 
-    /** Not a directory event: the queue isn't bound to it yet (its notification comes in task 4.8). */
+    /** No handler wants it yet (staff notifications come in task 4.13), so the queue isn't bound to it. */
     @Test
-    void passwordChangedDoesNotReachTheQueue() {
-        UUID passwordChanged = publish("user.password-changed", 5, Map.of("userId", userId));
+    void anEventNobodyHandlesDoesNotReachTheQueue() {
+        UUID reconciliationFailed = publish("reconciliation.failed", 5, Map.of("runId", 1, "mismatchCount", 2));
         UUID registered = publish("user.registered", 0, profile("amina@example.com", "FR", "CUSTOMER"));
 
         // Same channel, same order: once the second is handled, the first was routed (or dropped).
         awaitHandled(registered);
-        assertThat(processedRows(passwordChanged)).isZero();
+        assertThat(processedRows(reconciliationFailed)).isZero();
     }
 
     private Map<String, Object> profile(String email, String language, String role) {

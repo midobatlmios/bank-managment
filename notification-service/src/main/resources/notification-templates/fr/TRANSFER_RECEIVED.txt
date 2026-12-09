@@ -1,0 +1,2 @@
+Virement reçu
+Vous avez reçu un virement de [(${amount})].

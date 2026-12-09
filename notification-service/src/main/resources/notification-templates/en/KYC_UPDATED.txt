@@ -1,0 +1,3 @@
+[# th:if="${kycStatus == 'VERIFIED'}"]Identity verified[/][# th:unless="${kycStatus == 'VERIFIED'}"]Identity not verified[/]
+[# th:if="${kycStatus == 'VERIFIED'}"]Your identity documents are verified. You can now open an account.[/]
+[# th:unless="${kycStatus == 'VERIFIED'}"]We could not verify your identity: [(${note})][/]

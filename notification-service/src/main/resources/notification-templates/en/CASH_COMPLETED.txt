@@ -1,0 +1,2 @@
+[# th:if="${type == 'WITHDRAWAL'}"]Cash withdrawal[/][# th:unless="${type == 'WITHDRAWAL'}"]Cash deposit[/]
+[# th:if="${type == 'WITHDRAWAL'}"][(${amount})] was withdrawn from your account.[/][# th:unless="${type == 'WITHDRAWAL'}"][(${amount})] was deposited into your account.[/] Reference [(${reference})].

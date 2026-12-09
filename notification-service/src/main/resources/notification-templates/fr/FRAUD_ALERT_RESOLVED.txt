@@ -1,0 +1,2 @@
+[# th:if="${outcome == 'CONFIRMED_FRAUD'}"]Fraude confirmée[/][# th:unless="${outcome == 'CONFIRMED_FRAUD'}"]Alerte clôturée[/]
+[# th:if="${outcome == 'CONFIRMED_FRAUD'}"]Nous avons confirmé une fraude sur votre compte. La banque vous contactera pour la suite.[/][# th:unless="${outcome == 'CONFIRMED_FRAUD'}"]Nous avons vérifié l'activité de votre compte : tout est en ordre.[/]

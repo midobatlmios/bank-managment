@@ -1,0 +1,2 @@
+Transfer on hold
+[# th:if="${holdReason == 'FRAUD_UNAVAILABLE'}"]Your transfer [(${reference})] is on hold: we could not check it right away. We will try again shortly.[/][# th:unless="${holdReason == 'FRAUD_UNAVAILABLE'}"]Your transfer [(${reference})] is on hold while we check it. We will tell you the outcome.[/]

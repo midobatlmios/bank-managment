@@ -14,8 +14,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
 
 /**
  * Handles each event <b>once</b>, even though RabbitMQ may deliver it twice (DESIGN §5.5).
@@ -53,7 +55,7 @@ public class IdempotentConsumer {
 
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
-    private final ObjectMapper objectMapper;
+    private final ObjectReader envelopeReader;
     private final Clock clock;
 
     public IdempotentConsumer(
@@ -63,7 +65,10 @@ public class IdempotentConsumer {
             Clock clock) {
         this.jdbcTemplate = jdbcTemplate;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
-        this.objectMapper = objectMapper;
+        // Money arrives as JSON numbers (300.10). Read as a double, it becomes 300.1, and a big amount
+        // loses digits. As BigDecimal it stays exact, the same reason the outbox keeps text (§5.4).
+        this.envelopeReader = objectMapper.readerFor(ENVELOPE)
+                .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
         this.clock = clock;
     }
 
@@ -79,7 +84,7 @@ public class IdempotentConsumer {
      */
     public boolean process(String consumer, Message message, Consumer<EventEnvelope<JsonNode>> handler) {
         Objects.requireNonNull(message, "message");
-        EventEnvelope<JsonNode> event = objectMapper.readValue(message.getBody(), ENVELOPE);
+        EventEnvelope<JsonNode> event = envelopeReader.readValue(message.getBody());
         return process(consumer, event, handler);
     }
 

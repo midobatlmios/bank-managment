@@ -1,0 +1,2 @@
+Account blocked
+Payments from your account are blocked [# th:switch="${freezeType}"][# th:case="'FRAUD'"]while we check unusual activity.[/][# th:case="'NEGATIVE_BALANCE'"]because its balance is negative. Add money to unblock it.[/][# th:case="*"]by the bank. Contact us to find out why.[/][/]

@@ -1,0 +1,2 @@
+Virement en attente
+[# th:if="${holdReason == 'FRAUD_UNAVAILABLE'}"]Votre virement [(${reference})] est en attente : nous n'avons pas pu le vérifier tout de suite. Nous réessaierons bientôt.[/][# th:unless="${holdReason == 'FRAUD_UNAVAILABLE'}"]Votre virement [(${reference})] est en attente le temps que nous le vérifiions. Nous vous informerons du résultat.[/]

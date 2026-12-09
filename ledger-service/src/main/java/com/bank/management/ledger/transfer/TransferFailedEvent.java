@@ -9,5 +9,6 @@ public record TransferFailedEvent(
         long fromAccountId,
         long toAccountId,
         BigDecimal amount,
+        String currency,
         String code) {
 }

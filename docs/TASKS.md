@@ -465,7 +465,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §10, §5.5
 - **Done when:** a test sends v2 then v1 and v2 stays.
 
-### [ ] 4.8 Notifications from events
+### [x] 4.8 Notifications from events
 - Map each event type to a notification (title, message, link) using Thymeleaf templates in FR and EN.
 - **Refs:** §10, §11
 - **Done when:** a test per event type creates the right notification in the right language.

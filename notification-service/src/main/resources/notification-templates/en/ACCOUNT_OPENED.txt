@@ -1,0 +1,2 @@
+Account opened
+Your [# th:switch="${productCode}"][# th:case="'SAVINGS'"]savings account[/][# th:case="'CURRENT'"]current account[/][# th:case="*"]account[/][/] [(${accountNumber})] is open.

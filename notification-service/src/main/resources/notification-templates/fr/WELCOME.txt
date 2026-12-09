@@ -1,0 +1,3 @@
+Bienvenue, [(${firstName})]
+[# th:if="${role == 'CUSTOMER'}"]Votre espace est prêt. Nous vérifions vos pièces d'identité : vous pourrez ouvrir un compte dès qu'elles seront validées.[/]
+[# th:unless="${role == 'CUSTOMER'}"]Votre accès employé est prêt. Changez votre mot de passe temporaire à la première connexion.[/]

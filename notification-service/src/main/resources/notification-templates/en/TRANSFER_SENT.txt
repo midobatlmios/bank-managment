@@ -1,0 +1,2 @@
+Transfer sent
+Your transfer of [(${amount})] is done. Reference [(${reference})].

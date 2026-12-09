@@ -1,0 +1,2 @@
+Virement effectué
+Votre virement de [(${amount})] est effectué. Référence [(${reference})].

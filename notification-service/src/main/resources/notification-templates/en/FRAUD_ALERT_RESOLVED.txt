@@ -1,0 +1,2 @@
+[# th:if="${outcome == 'CONFIRMED_FRAUD'}"]Fraud confirmed[/][# th:unless="${outcome == 'CONFIRMED_FRAUD'}"]Alert closed[/]
+[# th:if="${outcome == 'CONFIRMED_FRAUD'}"]We confirmed fraud on your account. The bank will contact you about the next steps.[/][# th:unless="${outcome == 'CONFIRMED_FRAUD'}"]We checked the activity on your account: everything is in order.[/]

@@ -1,0 +1,2 @@
+Virement refusé
+Votre virement de [(${amount})] a été refusé par notre contrôle de sécurité. Aucun argent n'a quitté votre compte. Référence [(${reference})].
