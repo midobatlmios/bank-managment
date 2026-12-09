@@ -11,7 +11,15 @@ spring:
     # migrations before every test class (CleanDatabaseListener). Clean drops every table.
     clean-disabled: false
 
+  mail:
+    # Never used: tests send through FakeEmailSender. Set so the real sender can still be built.
+    host: localhost
+
 banking:
+  jobs:
+    # No timer in tests: a job firing in the middle of a test would change its data.
+    # Tests call the jobs directly, with a pinned TestClock.
+    scheduling-enabled: false
   messaging:
     retry:
       # A failing event is retried 3 times (EventConsumerConfiguration). 10 ms instead of 1 s keeps

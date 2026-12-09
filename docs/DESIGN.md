@@ -839,7 +839,11 @@ Each event is one `INSERT … ON DUPLICATE KEY UPDATE`: a user we don't know yet
   - Both channels off → no notification at all.
   - Otherwise the `notifications` row is written (an email in `email_deliveries` points to it, task 4.11), with `in_app` from the preference. The inbox, the unread count and the stream only show `in_app` rows (tasks 4.10, 4.12).
 - Preferences API: `GET` lists every type with its channels (both on when there is no row) and whether it is a security type. `PUT` takes `{ "preferences": [ { type, inApp, email } ] }`, changes only the types it lists, and returns the same list as `GET`. Setting both on deletes the row (no row = both on).
-- Emails: SMTP (Mailtrap in development), 3 retries with backoff, then FAILED. The in-app copy always stays.
+- Emails: SMTP (Mailtrap in development), **3 tries** in all, then FAILED. The in-app copy always stays (task 4.11).
+  - The `email_deliveries` row is written in the event's transaction, to the address in `user_directory`. A user with no address yet (the event came before `user.registered`) gets no email, only the in-app copy.
+  - A job (every 10 s, ShedLock `emailDelivery`) sends what is due, 50 at a time: subject = the notification's title, text = its message + `FRONTEND_URL` + its link. Each email is sent **outside** any transaction (a slow mail server must not hold a DB connection), then its result is written in a short transaction of its own.
+  - After a failure it waits 1 min, then 4 min; the 3rd failure makes it FAILED, with `last_error`.
+  - At least once: if the service dies between "the server accepted it" and "SENT is written", the email goes out again. A rare duplicate is better than a lost security email.
 - Staff notifications: new KYC to review (`user.registered`), cash operation waiting for approval, fraud alert assigned, reconciliation failed.
 - Notifications older than 90 days are deleted nightly.
 

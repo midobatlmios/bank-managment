@@ -480,7 +480,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §10
 - **Done when:** tests including another user's notification → 404.
 
-### [ ] 4.11 Email delivery
+### [x] 4.11 Email delivery
 - `email_deliveries` + job: send via SMTP (Mailtrap), 3 retries with backoff, then FAILED.
 - **Refs:** §10
 - **Done when:** a test with a failing fake sender ends FAILED after 3 tries; a real email arrives in Mailtrap.

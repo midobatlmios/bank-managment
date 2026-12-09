@@ -187,3 +187,14 @@ auth-service sends reset links itself over SMTP (Mailtrap in development). Set `
 `FRONTEND_URL` (default `http://localhost:5173`) is used to build the link, and `MAIL_FROM` is the
 sender. Without SMTP credentials the service still starts; only the reset emails fail (logged).
 Tests never send email: they use a fake sender that records the messages.
+
+## Notification emails (notification-service)
+
+notification-service uses the same variables (`SMTP_*`, `MAIL_FROM`, `FRONTEND_URL`). Emails are
+queued in `email_deliveries` and sent by a job every 10 seconds: 3 tries (waits of 1 then 4 minutes),
+then `FAILED` with the error in `last_error`. Without SMTP credentials the service still works; the
+emails just end `FAILED`, and the in-app notifications are not affected. To watch them:
+
+```sql
+SELECT id, to_email, status, attempts, next_attempt_at, last_error FROM notification_db.email_deliveries ORDER BY id DESC LIMIT 10;
+```

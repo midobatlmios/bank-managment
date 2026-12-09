@@ -1,4 +1,7 @@
-# Runs for every Spring test class without any annotation: wipes notification_test and re-runs the
-# migrations before each class.
+# Run for every Spring test class without any annotation:
+# - CleanDatabaseListener wipes notification_test and re-runs the migrations before each class;
+# - TestClockResetListener puts the TestClock back to the real time and empties FakeEmailSender
+#   after each test.
 org.springframework.test.context.TestExecutionListener=\
-com.bank.management.notification.test.CleanDatabaseListener
+com.bank.management.notification.test.CleanDatabaseListener,\
+com.bank.management.notification.test.TestClockResetListener
