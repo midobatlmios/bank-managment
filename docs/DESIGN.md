@@ -856,7 +856,7 @@ Each event is one `INSERT … ON DUPLICATE KEY UPDATE`: a user we don't know yet
 | PUT | `/api/notifications/{id}/read` · `/api/notifications/read-all` | Owner |
 | GET / PUT | `/api/notifications/preferences` | Logged in |
 | POST | `/api/notifications/stream-ticket` | Logged in → one-time ticket valid 30 s |
-| GET | `/api/notifications/stream?ticket=` | SSE (the ticket replaces the JWT in the URL) |
+| GET | `/api/notifications/stream?ticket=` | No token: the ticket replaces it. SSE |
 | POST | `/api/notifications/broadcast` | ADMIN, to everyone or one role (uses `user_directory`) |
 
 Inbox details (task 4.10):
@@ -865,6 +865,12 @@ Inbox details (task 4.10):
 - `my/unread-count` → `{ "count": 3 }`.
 - `{id}/read` → the notification. Reading it again changes nothing (the first `readAt` stays), so a retry is safe.
 - `read-all` → `{ "updated": 5 }`, the number of notifications it marked.
+
+Live stream details (task 4.12):
+- Why a ticket: a browser's `EventSource` can't send an `Authorization` header, and a URL ends up in logs and history. So the page first calls `POST /stream-ticket` with its token, and gets `{ ticket, expiresAt }`: 32 random bytes, usable **once**, for **30 s**, only to open a stream. `GET /stream` needs no token, in the gateway and in the service; a missing, unknown, used or expired ticket is `401 UNAUTHORIZED` (the usual JSON body, even though the browser asked for `text/event-stream`).
+- Tickets and open streams live **in memory**: we run one instance (§19). With two, tickets would go in a table, and a change would have to reach the instance that holds the stream.
+- The stream sends `event: unread-count` / `data: {"count": n}`: once when it opens, then each time the count may have changed (a new `in_app` notification, `{id}/read`, `read-all`). The count is read again from the database **after the commit**: never a count from a transaction that is then rolled back. A user's tabs each get it.
+- A `: ping` comment every 25 s finds streams whose browser left. A stream ends after 30 minutes; the page gets a new ticket and opens another one, so an old login can't keep a stream for ever. (The browser's own reconnect reuses the used ticket and gets 401: the page must take a new ticket itself.)
 
 ---
 

@@ -4,6 +4,8 @@ import com.bank.management.common.core.error.NotFoundException;
 import com.bank.management.common.web.page.PageResponse;
 import java.time.Clock;
 import java.time.Instant;
+import com.bank.management.notification.stream.UnreadCountChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -21,10 +23,12 @@ public class InboxService {
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final NotificationRepository repository;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    public InboxService(NotificationRepository repository, Clock clock) {
+    public InboxService(NotificationRepository repository, ApplicationEventPublisher events, Clock clock) {
         this.repository = repository;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -46,12 +50,20 @@ public class InboxService {
         Notification notification = repository.findByIdAndUserIdAndInAppTrue(notificationId, userId)
                 .orElseThrow(() -> new NotFoundException("Notification not found"));
         // The change is saved at commit: the entity is managed inside this transaction.
-        notification.markRead(Instant.now(clock));
+        if (notification.getReadAt() == null) {
+            notification.markRead(Instant.now(clock));
+            // The user's other tabs update their counter too (task 4.12).
+            events.publishEvent(new UnreadCountChanged(userId));
+        }
         return NotificationView.from(notification);
     }
 
     @Transactional
     public ReadAllResponse markAllRead(long userId) {
-        return new ReadAllResponse(repository.markAllRead(userId, Instant.now(clock)));
+        int updated = repository.markAllRead(userId, Instant.now(clock));
+        if (updated > 0) {
+            events.publishEvent(new UnreadCountChanged(userId));
+        }
+        return new ReadAllResponse(updated);
     }
 }

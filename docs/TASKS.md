@@ -485,7 +485,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §10
 - **Done when:** a test with a failing fake sender ends FAILED after 3 tries; a real email arrives in Mailtrap.
 
-### [ ] 4.12 Real-time stream
+### [x] 4.12 Real-time stream
 - `POST /api/notifications/stream-ticket` (one-time, 30 s) and `GET /api/notifications/stream?ticket=` (SSE). Push the new unread count.
 - Let `GET /api/notifications/stream` through without a token, in the gateway and in notification-service: the ticket replaces it.
 - **Refs:** §10

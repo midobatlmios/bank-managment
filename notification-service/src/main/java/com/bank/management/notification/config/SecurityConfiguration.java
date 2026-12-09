@@ -6,6 +6,7 @@ import java.time.Duration;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.JwkSetUriJwtDecoderBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -42,6 +43,10 @@ public class SecurityConfiguration {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/swagger-ui/**", "/v3/api-docs/**")
+                        .permitAll()
+                        // The live stream: a browser's EventSource can't send a token, so the one-time
+                        // ticket replaces it and is checked by StreamController (task 4.12).
+                        .requestMatchers(HttpMethod.GET, "/api/notifications/stream")
                         .permitAll()
                         .requestMatchers("/api/**")
                         .hasAnyRole("CUSTOMER", "EMPLOYEE", "ADMIN")

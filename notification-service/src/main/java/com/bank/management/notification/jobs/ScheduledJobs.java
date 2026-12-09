@@ -1,6 +1,7 @@
 package com.bank.management.notification.jobs;
 
 import com.bank.management.notification.email.EmailDeliveryJob;
+import com.bank.management.notification.stream.NotificationStreams;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,9 +17,11 @@ public class ScheduledJobs {
     private static final Logger log = LoggerFactory.getLogger(ScheduledJobs.class);
 
     private final EmailDeliveryJob emailDeliveryJob;
+    private final NotificationStreams streams;
 
-    public ScheduledJobs(EmailDeliveryJob emailDeliveryJob) {
+    public ScheduledJobs(EmailDeliveryJob emailDeliveryJob, NotificationStreams streams) {
         this.emailDeliveryJob = emailDeliveryJob;
+        this.streams = streams;
     }
 
     /**
@@ -33,5 +36,14 @@ public class ScheduledJobs {
         if (result.sent() > 0 || result.failedAttempts() > 0) {
             log.info("Emails: {} sent, {} failed attempt(s)", result.sent(), result.failedAttempts());
         }
+    }
+
+    /**
+     * A "ping" to every open stream (task 4.12). No ShedLock: each instance pings <i>its own</i>
+     * streams, so every instance must run it.
+     */
+    @Scheduled(fixedRate = 25_000)
+    public void pingStreams() {
+        streams.heartbeat();
     }
 }

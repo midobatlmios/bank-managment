@@ -40,7 +40,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * Task 4.5: the live stream (SSE) through the real gateway. The gateway's normal limit is 1 second in
+ * Tasks 4.5 and 4.12: the live stream (SSE) through the real gateway. The gateway's normal limit is 1 second in
  * this test, and a small server plays auth-service and notification-service. Not WireMock: it can't
  * hold a stream open and send the next line only when the test says so.
  */
@@ -76,7 +76,8 @@ class NotificationStreamTest {
      */
     @Test
     void streamIsNotBufferedAndNotTimedOut() throws Exception {
-        HttpResponse<InputStream> response = get("/api/notifications/stream?ticket=abc");
+        // No token, like a browser's EventSource (task 4.12): the ticket replaces it.
+        HttpResponse<InputStream> response = send(HttpRequest.newBuilder(uri("/api/notifications/stream?ticket=abc")));
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("text/event-stream");
 
@@ -90,6 +91,15 @@ class NotificationStreamTest {
         }
     }
 
+    /** Only the stream is open without a token: getting a ticket still needs one (task 4.12). */
+    @Test
+    void ticketStillNeedsAToken() throws Exception {
+        HttpResponse<InputStream> response = send(HttpRequest.newBuilder(uri("/api/notifications/stream-ticket"))
+                .POST(HttpRequest.BodyPublishers.noBody()));
+
+        assertThat(response.statusCode()).isEqualTo(401);
+    }
+
     /** The limit is there, and it is about the start of the answer: a service that says nothing is cut off. */
     @Test
     void serviceThatDoesNotStartAnsweringIs503() throws Exception {
@@ -97,10 +107,15 @@ class NotificationStreamTest {
     }
 
     private HttpResponse<InputStream> get(String path) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                .header("Authorization", "Bearer " + token())
-                .build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofInputStream());
+        return send(HttpRequest.newBuilder(uri(path)).header("Authorization", "Bearer " + token()));
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://127.0.0.1:" + port + path);
+    }
+
+    private static HttpResponse<InputStream> send(HttpRequest.Builder request) throws Exception {
+        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
     }
 
     private static HttpServer startService() {

@@ -73,6 +73,10 @@ class SecurityConfiguration {
                 .authorizeExchange(authorize -> authorize
                         .pathMatchers(HttpMethod.GET, "/actuator/health", "/.well-known/jwks.json", "/api/products")
                         .permitAll()
+                        // The live stream: a browser's EventSource can't send a token. The one-time ticket
+                        // in the URL replaces it, and notification-service checks it (DESIGN §10).
+                        .pathMatchers(HttpMethod.GET, "/api/notifications/stream")
+                        .permitAll()
                         // The same list as in auth-service.
                         .pathMatchers(HttpMethod.POST, "/auth/signup", "/auth/login", "/auth/refresh", "/auth/logout",
                                 "/auth/forgot-password", "/auth/reset-password")

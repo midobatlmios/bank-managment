@@ -5,6 +5,7 @@ import com.bank.management.notification.directory.UserDirectory;
 import com.bank.management.notification.email.EmailDeliveries;
 import com.bank.management.notification.preferences.Channels;
 import com.bank.management.notification.preferences.NotificationPreferences;
+import com.bank.management.notification.stream.UnreadCountChanged;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -12,6 +13,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /**
@@ -28,6 +30,8 @@ import org.springframework.stereotype.Service;
  * {@code EmailDeliveryJob} sends it later (task 4.11). We need the user's address for that: a user
  * we don't know yet (an event that came before {@code user.registered}) gets no email, only the
  * in-app copy.
+ *
+ * <p>In-app on → the user's open live streams get the new unread count, after the commit (task 4.12).
  */
 @Service
 public class NotificationWriter {
@@ -38,6 +42,7 @@ public class NotificationWriter {
     private final NotificationRepository repository;
     private final NotificationPreferences preferences;
     private final EmailDeliveries emailDeliveries;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public NotificationWriter(
@@ -46,12 +51,14 @@ public class NotificationWriter {
             NotificationRepository repository,
             NotificationPreferences preferences,
             EmailDeliveries emailDeliveries,
+            ApplicationEventPublisher events,
             Clock clock) {
         this.userDirectory = userDirectory;
         this.templates = templates;
         this.repository = repository;
         this.preferences = preferences;
         this.emailDeliveries = emailDeliveries;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -74,6 +81,10 @@ public class NotificationWriter {
         RenderedText text = templates.render(type, language, values.apply(language));
         Notification notification = repository.save(
                 new Notification(userId, type, text, link, channels.inApp(), Instant.now(clock)));
+        if (channels.inApp()) {
+            // The open pages get the new count once this transaction commits (task 4.12).
+            events.publishEvent(new UnreadCountChanged(userId));
+        }
         if (channels.email()) {
             Optional<String> email = user.map(DirectoryUser::email);
             if (email.isPresent()) {
