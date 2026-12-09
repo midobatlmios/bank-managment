@@ -475,7 +475,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §10
 - **Done when:** tests for the security rule.
 
-### [ ] 4.10 In-app API
+### [x] 4.10 In-app API
 - `my`, `unread-count`, `{id}/read`, `read-all`; owner only.
 - **Refs:** §10
 - **Done when:** tests including another user's notification → 404.

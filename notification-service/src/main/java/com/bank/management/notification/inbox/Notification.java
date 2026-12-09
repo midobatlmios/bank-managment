@@ -71,6 +71,13 @@ public class Notification {
         return text.length() <= max ? text : text.substring(0, max - 1) + "…";
     }
 
+    /** Only the first read counts: reading again keeps the original time, so a retry is harmless. */
+    public void markRead(Instant now) {
+        if (readAt == null) {
+            readAt = now;
+        }
+    }
+
     public Long getId() {
         return id;
     }

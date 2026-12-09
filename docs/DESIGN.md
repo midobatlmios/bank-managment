@@ -855,6 +855,13 @@ Each event is one `INSERT … ON DUPLICATE KEY UPDATE`: a user we don't know yet
 | GET | `/api/notifications/stream?ticket=` | SSE (the ticket replaces the JWT in the URL) |
 | POST | `/api/notifications/broadcast` | ADMIN, to everyone or one role (uses `user_directory`) |
 
+Inbox details (task 4.10):
+- Only the caller's own `in_app` notifications exist for these endpoints. Someone else's notification, an unknown id, or an email-only one → `404 NOT_FOUND`: the answer never tells whether the id exists.
+- `my`: newest first (`created_at`, then `id`), the §12 page shape, `size` 1–100. `unreadOnly` and `type` are optional filters.
+- `my/unread-count` → `{ "count": 3 }`.
+- `{id}/read` → the notification. Reading it again changes nothing (the first `readAt` stays), so a retry is safe.
+- `read-all` → `{ "updated": 5 }`, the number of notifications it marked.
+
 ---
 
 ## 11. Event Catalogue
