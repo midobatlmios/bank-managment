@@ -120,11 +120,20 @@ jobs:
 
       - name: Start RabbitMQ 4.4 with the bank_test virtual host
         run: |
-          # A normal container with its port published: the tests still connect to 127.0.0.1:5672.
-          # (The machine's own network, like MySQL, made RabbitMQ fail to start on the first try.)
+          # A normal container with its port published: the tests connect to 127.0.0.1:5672.
           # RabbitMQ only lets guest in from its own machine, but the official image lifts that
           # rule, so guest works through the published port.
-          docker run -d --name rabbitmq -p 127.0.0.1:5672:5672 rabbitmq:4.4
+          #
+          # The Erlang cookie (the secret RabbitMQ and its command-line tools share) is given on the
+          # command line. On GitHub's machine the container can't read its own cookie file
+          # ("Error when reading /var/lib/rabbitmq/.erlang.cookie: eacces"), and RabbitMQ stops at
+          # once. Given directly, the file is never read. Made up for this run, like the passwords.
+          cookie="$(openssl rand -hex 20)"
+          echo "::add-mask::$cookie"
+          docker run -d --name rabbitmq -p 127.0.0.1:5672:5672 \
+            -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="-setcookie $cookie" \
+            rabbitmq:4.4
+          ctl() { docker exec rabbitmq "$1" --erlang-cookie "$cookie" "${@:2}"; }
           # Problems become "::error::" lines on the run's summary, readable without a login.
           fail() {
             echo "::error title=RabbitMQ: $1::$(echo "$2" | tail -5 | tr '\n' ' ')"
@@ -133,14 +142,18 @@ jobs:
           }
           # Retried: in the first seconds the node isn't even there to be asked.
           for i in $(seq 1 60); do
-            if out=$(docker exec rabbitmq rabbitmq-diagnostics -q check_running 2>&1); then
+            if out=$(ctl rabbitmq-diagnostics -q check_running 2>&1); then
               echo "RabbitMQ is up"; break
+            fi
+            # A container that stopped won't come back: no point waiting 2 minutes.
+            if [ "$(docker inspect -f '{{.State.Running}}' rabbitmq)" != true ]; then
+              fail "the container stopped" "$out"
             fi
             if [ "$i" = 60 ]; then fail "not running after 2 minutes" "$out"; fi
             sleep 2
           done
-          out=$(docker exec rabbitmq rabbitmqctl add_vhost bank_test 2>&1) || fail "add_vhost" "$out"
-          out=$(docker exec rabbitmq rabbitmqctl set_permissions -p bank_test guest ".*" ".*" ".*" 2>&1) \
+          out=$(ctl rabbitmqctl add_vhost bank_test 2>&1) || fail "add_vhost" "$out"
+          out=$(ctl rabbitmqctl set_permissions -p bank_test guest ".*" ".*" ".*" 2>&1) \
             || fail "set_permissions" "$out"
           echo "Virtual host bank_test ready"
 
