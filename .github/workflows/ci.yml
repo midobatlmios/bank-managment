@@ -120,19 +120,29 @@ jobs:
 
       - name: Start RabbitMQ 4.4 with the bank_test virtual host
         run: |
-          # Same network trick: the tests connect to 127.0.0.1:5672 as guest, which RabbitMQ only
-          # allows from the same machine.
-          docker run -d --name rabbitmq --network host rabbitmq:4.4
+          # A normal container with its port published: the tests still connect to 127.0.0.1:5672.
+          # (The machine's own network, like MySQL, made RabbitMQ fail to start on the first try.)
+          # RabbitMQ only lets guest in from its own machine, but the official image lifts that
+          # rule, so guest works through the published port.
+          docker run -d --name rabbitmq -p 127.0.0.1:5672:5672 rabbitmq:4.4
+          # Problems become "::error::" lines on the run's summary, readable without a login.
+          fail() {
+            echo "::error title=RabbitMQ: $1::$(echo "$2" | tail -5 | tr '\n' ' ')"
+            echo "::error title=RabbitMQ log (end)::$(docker logs rabbitmq 2>&1 | tail -15 | tr '\n' ' ')"
+            exit 1
+          }
           # Retried: in the first seconds the node isn't even there to be asked.
-          for i in $(seq 1 30); do
-            if docker exec rabbitmq rabbitmqctl await_startup --timeout 10 > /dev/null 2>&1; then
+          for i in $(seq 1 60); do
+            if out=$(docker exec rabbitmq rabbitmq-diagnostics -q check_running 2>&1); then
               echo "RabbitMQ is up"; break
             fi
-            if [ "$i" = 30 ]; then docker logs rabbitmq; exit 1; fi
+            if [ "$i" = 60 ]; then fail "not running after 2 minutes" "$out"; fi
             sleep 2
           done
-          docker exec rabbitmq rabbitmqctl add_vhost bank_test
-          docker exec rabbitmq rabbitmqctl set_permissions -p bank_test guest ".*" ".*" ".*"
+          out=$(docker exec rabbitmq rabbitmqctl add_vhost bank_test 2>&1) || fail "add_vhost" "$out"
+          out=$(docker exec rabbitmq rabbitmqctl set_permissions -p bank_test guest ".*" ".*" ".*" 2>&1) \
+            || fail "set_permissions" "$out"
+          echo "Virtual host bank_test ready"
 
       - name: mvn verify (every test, coverage gate)
         # -B: no colours or progress bars in the log. -ntp: don't list every download.
