@@ -45,11 +45,9 @@ jobs:
       - name: Start MySQL 8.4
         run: |
           # --network host: the tests reach it on 127.0.0.1:3306, like on a PC.
-          # --skip-name-resolve=OFF: the image turns host-name lookup off, and then the scripts'
-          # 'user'@'localhost' accounts would not match a connection from 127.0.0.1.
           docker run -d --name mysql --network host \
             -e MYSQL_ROOT_PASSWORD \
-            mysql:8.4 --skip-name-resolve=OFF --bind-address=127.0.0.1
+            mysql:8.4 --bind-address=127.0.0.1
           # Wait for the real server on TCP: while the image sets itself up, it runs a first server
           # without networking, which would already answer on the socket.
           for i in $(seq 1 60); do
@@ -65,6 +63,11 @@ jobs:
         run: |
           # The developer's own scripts. Their output shows the random passwords MySQL made up:
           # not printed, and replaced just below.
+          #
+          # Then the same users again for host 127.0.0.1, same password, same two schemas only.
+          # Why: here MySQL sees the tests' TCP connection as coming from '127.0.0.1', not
+          # 'localhost' (found on the first runs, even with host-name lookup on), so the scripts'
+          # 'user'@'localhost' accounts don't match it. On a Windows PC they do.
           for script in docs/sql/*.sql; do
             echo "Running $script"
             docker exec -i -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql mysql -uroot > /dev/null < "$script"
@@ -73,6 +76,15 @@ jobs:
           ALTER USER 'auth_user'@'localhost' IDENTIFIED BY '$AUTH_DB_PASSWORD';
           ALTER USER 'ledger_user'@'localhost' IDENTIFIED BY '$LEDGER_DB_PASSWORD';
           ALTER USER 'notification_user'@'localhost' IDENTIFIED BY '$NOTIFICATION_DB_PASSWORD';
+          CREATE USER 'auth_user'@'127.0.0.1' IDENTIFIED BY '$AUTH_DB_PASSWORD';
+          GRANT ALL PRIVILEGES ON auth_db.* TO 'auth_user'@'127.0.0.1';
+          GRANT ALL PRIVILEGES ON auth_test.* TO 'auth_user'@'127.0.0.1';
+          CREATE USER 'ledger_user'@'127.0.0.1' IDENTIFIED BY '$LEDGER_DB_PASSWORD';
+          GRANT ALL PRIVILEGES ON ledger_db.* TO 'ledger_user'@'127.0.0.1';
+          GRANT ALL PRIVILEGES ON ledger_test.* TO 'ledger_user'@'127.0.0.1';
+          CREATE USER 'notification_user'@'127.0.0.1' IDENTIFIED BY '$NOTIFICATION_DB_PASSWORD';
+          GRANT ALL PRIVILEGES ON notification_db.* TO 'notification_user'@'127.0.0.1';
+          GRANT ALL PRIVILEGES ON notification_test.* TO 'notification_user'@'127.0.0.1';
           SQL
 
       - name: Check that each service's user can log in
