@@ -511,7 +511,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 
 # Phase 5 — Fraud
 
-### [ ] 5.1 fraud-service skeleton
+### [x] 5.1 fraud-service skeleton
 - Module, `fraud_db` + test schema + user, migrations (§9 tables), seed the 5 rules.
 - Add the `/api/fraud/**` route to the gateway. Turn on the outbox publisher and declare fraud's queues.
 - **Refs:** §9

@@ -36,7 +36,7 @@ jobs:
       - name: Make up this run's passwords
         run: |
           # Random, hidden in the log, and gone when the run ends.
-          for name in MYSQL_ROOT_PASSWORD AUTH_DB_PASSWORD LEDGER_DB_PASSWORD NOTIFICATION_DB_PASSWORD; do
+          for name in MYSQL_ROOT_PASSWORD AUTH_DB_PASSWORD LEDGER_DB_PASSWORD FRAUD_DB_PASSWORD NOTIFICATION_DB_PASSWORD; do
             value="$(openssl rand -hex 24)"
             echo "::add-mask::$value"
             echo "$name=$value" >> "$GITHUB_ENV"
@@ -75,6 +75,7 @@ jobs:
           docker exec -i -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql mysql -uroot <<SQL
           ALTER USER 'auth_user'@'localhost' IDENTIFIED BY '$AUTH_DB_PASSWORD';
           ALTER USER 'ledger_user'@'localhost' IDENTIFIED BY '$LEDGER_DB_PASSWORD';
+          ALTER USER 'fraud_user'@'localhost' IDENTIFIED BY '$FRAUD_DB_PASSWORD';
           ALTER USER 'notification_user'@'localhost' IDENTIFIED BY '$NOTIFICATION_DB_PASSWORD';
           CREATE USER 'auth_user'@'127.0.0.1' IDENTIFIED BY '$AUTH_DB_PASSWORD';
           GRANT ALL PRIVILEGES ON auth_db.* TO 'auth_user'@'127.0.0.1';
@@ -82,6 +83,9 @@ jobs:
           CREATE USER 'ledger_user'@'127.0.0.1' IDENTIFIED BY '$LEDGER_DB_PASSWORD';
           GRANT ALL PRIVILEGES ON ledger_db.* TO 'ledger_user'@'127.0.0.1';
           GRANT ALL PRIVILEGES ON ledger_test.* TO 'ledger_user'@'127.0.0.1';
+          CREATE USER 'fraud_user'@'127.0.0.1' IDENTIFIED BY '$FRAUD_DB_PASSWORD';
+          GRANT ALL PRIVILEGES ON fraud_db.* TO 'fraud_user'@'127.0.0.1';
+          GRANT ALL PRIVILEGES ON fraud_test.* TO 'fraud_user'@'127.0.0.1';
           CREATE USER 'notification_user'@'127.0.0.1' IDENTIFIED BY '$NOTIFICATION_DB_PASSWORD';
           GRANT ALL PRIVILEGES ON notification_db.* TO 'notification_user'@'127.0.0.1';
           GRANT ALL PRIVILEGES ON notification_test.* TO 'notification_user'@'127.0.0.1';
@@ -105,6 +109,7 @@ jobs:
           }
           check auth_user "$AUTH_DB_PASSWORD" auth_test
           check ledger_user "$LEDGER_DB_PASSWORD" ledger_test
+          check fraud_user "$FRAUD_DB_PASSWORD" fraud_test
           check notification_user "$NOTIFICATION_DB_PASSWORD" notification_test
           if [ "$failed" = 1 ]; then
             # What's needed to find out why. Never a password: users and hosts only.

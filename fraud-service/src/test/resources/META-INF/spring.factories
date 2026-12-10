@@ -1,0 +1,4 @@
+# Run for every Spring test class without any annotation:
+# CleanDatabaseListener wipes fraud_test and re-runs the migrations before each class.
+org.springframework.test.context.TestExecutionListener=\
+com.bank.management.fraud.test.CleanDatabaseListener

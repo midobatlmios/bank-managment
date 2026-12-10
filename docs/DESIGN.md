@@ -739,11 +739,12 @@ How it runs (`ReconciliationService`):
 
 ### Data model
 
-- **fraud_rules**: id, code (unique), name, type, parameters JSON, weight (1–100), enabled, version, timestamps
+- **fraud_rules**: id, code (unique), name, type, parameters JSON, weight (1–100), enabled, version, timestamps. `type` picks the Java class that evaluates the rule (one per row of the table below), so two rules can share a type with different parameters. Amounts in `parameters` are JSON **strings** (`"20000.00"`): the JSON type stores numbers as floating point, and a threshold must stay exact.
 - **check_requests**: every pre-check received: transfer_reference, user_id, from_account_id, to_account_id, amount, decision, score, created_at. Indexed on `(from_account_id, created_at)`
-- **transfer_outcomes**: from ledger events: transfer_reference, from/to account, amount, status (COMPLETED | FAILED | REJECTED), occurred_at
-- **fraud_alerts**: id, reference, user_id, account_id, transfer_reference, triggered_rules, risk_score, severity, decision, status (`OPEN`|`INVESTIGATING`|`CONFIRMED_FRAUD`|`FALSE_POSITIVE`), customer_response, assigned_to, resolution_notes, resolved_at, timestamps
-- Plus: outbox_events, processed_events
+- **transfer_outcomes**: from ledger events: transfer_reference (unique: a transfer ends once), from/to account, amount, status (COMPLETED | FAILED | REJECTED), occurred_at
+- **fraud_alerts**: id, reference (UUID), user_id, account_id, transfer_reference, triggered_rules (JSON array of codes), risk_score, severity, decision (REVIEW | BLOCK), status (`OPEN`|`INVESTIGATING`|`CONFIRMED_FRAUD`|`FALSE_POSITIVE`), customer_response, assigned_to, resolution_notes, resolved_at, version (an employee resolving and the customer answering at the same moment), timestamps
+- Plus: outbox_events, processed_events. No `shedlock` yet: the outbox publisher doesn't need it (§5.4), and fraud has no other job.
+- Queue `fraud.events` (+ `.dlq`), bound to `transfer.completed`, `transfer.failed`, `transfer.rejected`.
 
 ### Rules (seeded)
 
