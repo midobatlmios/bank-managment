@@ -1,5 +1,6 @@
 package com.bank.management.notification.directory;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -71,6 +72,25 @@ public class UserDirectory {
                 change.userId(),
                 change.newStatus(),
                 version);
+    }
+
+    /**
+     * Who gets a staff notification or a broadcast (task 4.13): every user with this role, or every
+     * user we know when {@code role} is null. {@code DISABLED} users are left out. A user whose
+     * profile event hasn't come yet has no role, so only an "everyone" broadcast reaches them.
+     *
+     * <p>Read from our own copy, never from auth-service: notification-service makes no
+     * synchronous calls (§10). The index {@code (role, status)} serves the role filter.
+     */
+    public List<Long> recipients(String role) {
+        if (role == null) {
+            return jdbcTemplate.queryForList(
+                    "SELECT user_id FROM user_directory WHERE status <> 'DISABLED' ORDER BY user_id",
+                    Long.class);
+        }
+        return jdbcTemplate.queryForList(
+                "SELECT user_id FROM user_directory WHERE role = ? AND status <> 'DISABLED' ORDER BY user_id",
+                Long.class, role);
     }
 
     public Optional<DirectoryUser> find(long userId) {

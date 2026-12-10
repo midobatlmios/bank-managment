@@ -72,6 +72,14 @@ public class EmailDelivery {
     }
 
     /** One more failed try: wait longer before the next one, or give up after the last one. */
+    /**
+     * The mail server couldn't take it (down, busy, over its limit): not this email's fault, so it
+     * keeps its tries and stays due (DESIGN §10). Only the reason is kept, for whoever looks.
+     */
+    public void noteServerProblem(String error) {
+        lastError = shorten(error == null ? "mail server unavailable" : error);
+    }
+
     public void markFailedAttempt(String error, Instant now) {
         attempts++;
         lastError = shorten(error == null ? "unknown error" : error);

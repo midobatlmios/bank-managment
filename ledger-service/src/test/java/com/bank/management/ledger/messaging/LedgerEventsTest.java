@@ -158,6 +158,25 @@ class LedgerEventsTest {
                 "currency", "MAD"));
     }
 
+    /** Task 4.13: a large operation waits for a second person, and the other employees are told. */
+    @Test
+    void cashApprovalRequested() throws Exception {
+        LedgerAccount account = account(aliceId, "0.00");
+
+        String reference = call(post("/api/cash/deposits").header("Idempotency-Key", key()), asEmployee(7),
+                "{\"accountId\":%d,\"amount\":50000.00}".formatted(account.getId()), status().isAccepted())
+                .get("reference").asString();
+
+        assertPublished("cash.approval-requested", "cash_operation:" + reference, Map.of(
+                "operationRef", reference,
+                "accountId", account.getId(),
+                "userId", aliceId,
+                "requestedBy", 7,
+                "type", "DEPOSIT",
+                "amount", new BigDecimal("50000.00"),
+                "currency", "MAD"));
+    }
+
     @Test
     void transferCompleted() throws Exception {
         LedgerAccount alice = account(aliceId, "500.00");

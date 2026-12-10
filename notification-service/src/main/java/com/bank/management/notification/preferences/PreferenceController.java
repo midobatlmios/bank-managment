@@ -25,13 +25,17 @@ public class PreferenceController {
 
     @GetMapping
     public PreferencesResponse get(@AuthenticationPrincipal CurrentUser currentUser) {
-        return preferenceService.get(currentUser.userId());
+        return preferenceService.get(currentUser.userId(), isStaff(currentUser));
     }
 
     @PutMapping
     public PreferencesResponse update(
             @AuthenticationPrincipal CurrentUser currentUser,
             @Valid @RequestBody UpdatePreferencesRequest request) {
-        return preferenceService.update(currentUser.userId(), request);
+        return preferenceService.update(currentUser.userId(), isStaff(currentUser), request);
+    }
+
+    private static boolean isStaff(CurrentUser currentUser) {
+        return currentUser.hasRole("EMPLOYEE") || currentUser.hasRole("ADMIN");
     }
 }

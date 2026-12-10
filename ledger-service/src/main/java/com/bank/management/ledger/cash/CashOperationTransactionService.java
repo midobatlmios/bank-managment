@@ -191,6 +191,7 @@ public class CashOperationTransactionService {
     public CashOperationResult createPendingApproval(
             CashOperationRequest request,
             CashOperationType type,
+            long accountOwnerId,
             String currency,
             long requestedBy,
             String reference,
@@ -214,6 +215,26 @@ public class CashOperationTransactionService {
                 null,
                 now));
         CashOperationResponse response = CashOperationResponse.from(operation);
+        // Tells the other employees that someone must approve it (DESIGN §10, task 4.13). In the
+        // same transaction as the row, like every outbox event: no pending operation without its
+        // alert, and no alert for an operation that was rolled back. Version 0: cash.completed,
+        // if it is approved later, is version 1 of the same operation.
+        outboxService.add(new EventEnvelope<>(
+                UUID.randomUUID(),
+                "cash.approval-requested",
+                1,
+                now,
+                "ledger-service",
+                "cash_operation:" + reference,
+                0,
+                new CashApprovalRequestedEvent(
+                        reference,
+                        request.accountId(),
+                        accountOwnerId,
+                        requestedBy,
+                        type,
+                        request.amount(),
+                        currency)));
         auditService.record(
                 "CASH_OPERATION_PENDING_APPROVAL",
                 "CASH_OPERATION",

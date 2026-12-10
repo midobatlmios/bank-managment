@@ -16,6 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
  * bug skipped this method, the database would still refuse.
  *
  * <p>All or nothing: one bad line rejects the whole request, so a screen never ends up half saved.
+ *
+ * <p><b>Staff-only types</b> (task 4.13) exist only for staff: a customer doesn't see them and
+ * can't set them. {@code staff} comes from the caller's token, never from the request.
  */
 @Service
 public class PreferenceService {
@@ -26,8 +29,9 @@ public class PreferenceService {
     }
 
     @Transactional(readOnly = true)
-    public PreferencesResponse get(long userId) {
+    public PreferencesResponse get(long userId, boolean staff) {
         List<PreferenceView> views = preferences.allFor(userId).entrySet().stream()
+                .filter(entry -> staff || !entry.getKey().isStaffOnly())
                 .map(entry -> new PreferenceView(
                         entry.getKey(), entry.getValue().inApp(), entry.getValue().email(),
                         entry.getKey().isSecurity()))
@@ -36,12 +40,15 @@ public class PreferenceService {
     }
 
     @Transactional
-    public PreferencesResponse update(long userId, UpdatePreferencesRequest request) {
+    public PreferencesResponse update(long userId, boolean staff, UpdatePreferencesRequest request) {
         List<PreferenceItem> items = request.preferences();
         Set<NotificationType> seen = EnumSet.noneOf(NotificationType.class);
         for (int i = 0; i < items.size(); i++) {
             PreferenceItem item = items.get(i);
             String field = "preferences[" + i + "]";
+            if (item.type().isStaffOnly() && !staff) {
+                throw new InvalidFieldException(field + ".type", "is for staff only");
+            }
             if (!seen.add(item.type())) {
                 throw new InvalidFieldException(field + ".type", "is listed twice");
             }
@@ -53,6 +60,6 @@ public class PreferenceService {
         for (PreferenceItem item : items) {
             preferences.set(userId, item.type(), new Channels(item.inApp(), item.email()));
         }
-        return get(userId);
+        return get(userId, staff);
     }
 }

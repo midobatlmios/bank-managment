@@ -1,5 +1,7 @@
 # Bank Management
 
+[![CI](https://github.com/midobatlmios/bank-managment/actions/workflows/ci.yml/badge.svg)](https://github.com/midobatlmios/bank-managment/actions/workflows/ci.yml)
+
 A personal learning project for building a bank ledger and payments engine with Java 17, Spring Boot 4, MySQL, and RabbitMQ. See the [design](docs/DESIGN.md) for the architecture and implementation plan.
 
 ## Running the services
@@ -33,6 +35,14 @@ account, deposit, transfer and statement, all through the gateway.
 
 Prefer Postman? Import [docs/http/e2e.postman_collection.json](docs/http/e2e.postman_collection.json) and fill
 in its two password variables. Never commit an exported copy: it can contain your passwords and tokens.
+
+## Tests on GitHub
+
+Every push and pull request runs the full `mvn verify` on GitHub's machine
+([.github/workflows/ci.yml](.github/workflows/ci.yml)), with the same MySQL, RabbitMQ and JDK as here. The badge
+at the top shows the last result. When a run fails, its page has a `test-reports` file to download: the
+same reports as in `target/surefire-reports`. Nothing to set up: the workflow makes up its own passwords
+for each run.
 
 ## Databases
 

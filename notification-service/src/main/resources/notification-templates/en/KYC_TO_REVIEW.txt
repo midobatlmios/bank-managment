@@ -1,0 +1,2 @@
+New customer to check
+A new customer[# th:if="${firstName != null}"], [(${firstName})],[/] signed up. Check their identity documents.

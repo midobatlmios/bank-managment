@@ -107,7 +107,8 @@ class PreferenceControllerTest {
     void defaultsAreBothChannelsForEveryType() throws Exception {
         mockMvc.perform(get(PATH).with(asCustomer(userId)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.preferences.length()").value(NotificationType.values().length))
+                .andExpect(jsonPath("$.preferences.length()").value(customerTypes()))
+                .andExpect(jsonPath("$.preferences[?(@.type == 'KYC_TO_REVIEW')]").isEmpty())
                 .andExpect(jsonPath("$.preferences[?(@.inApp == false || @.email == false)]").isEmpty())
                 .andExpect(jsonPath("$.preferences[?(@.type == 'FRAUD_ALERT')].security").value(true))
                 .andExpect(jsonPath("$.preferences[?(@.type == 'TRANSFER_SENT')].security").value(false));
@@ -162,6 +163,35 @@ class PreferenceControllerTest {
         mockMvc.perform(put(PATH).with(asCustomer(userId)).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
+
+    // --- Staff-only types (task 4.13) ---
+
+    @Test
+    void staffSeeEveryType() throws Exception {
+        mockMvc.perform(get(PATH).with(asEmployee(userId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preferences.length()").value(NotificationType.values().length))
+                .andExpect(jsonPath("$.preferences[?(@.type == 'RECONCILIATION_FAILED')].email").value(true));
+
+        mockMvc.perform(put(PATH).with(asEmployee(userId)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferences\":[{\"type\":\"KYC_TO_REVIEW\",\"inApp\":true,\"email\":false}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preferences[?(@.type == 'KYC_TO_REVIEW')].email").value(false));
+    }
+
+    @Test
+    void customerCantSetAStaffType() throws Exception {
+        update("{\"type\":\"KYC_TO_REVIEW\",\"inApp\":true,\"email\":false}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("preferences[0].type"));
+
+        assertThat(rows()).isZero();
+    }
+
+    private static int customerTypes() {
+        return (int) java.util.Arrays.stream(NotificationType.values()).filter(type -> !type.isStaffOnly()).count();
     }
 
     @Test

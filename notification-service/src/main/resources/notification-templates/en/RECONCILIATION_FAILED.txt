@@ -1,0 +1,2 @@
+Reconciliation failed
+The books do not balance: [(${mismatchCount})] problem(s) found. Check the reconciliation run.

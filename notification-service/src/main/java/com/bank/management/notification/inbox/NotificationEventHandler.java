@@ -21,8 +21,8 @@ import tools.jackson.databind.JsonNode;
  * <p>We read only the payload fields we need, by name. A field another service adds later is simply
  * ignored, so producers can grow their events without breaking us.
  *
- * <p>Not here: {@code reconciliation.failed} and every other staff notification (task 4.13), and
- * the preferences that may turn a channel off (task 4.9).
+ * <p>Not here: the staff notifications ({@code StaffNotificationHandler}, task 4.13). The
+ * preferences that may turn a channel off are applied by {@link NotificationWriter}.
  */
 @Component
 @Order(100)

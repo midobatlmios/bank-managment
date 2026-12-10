@@ -21,16 +21,31 @@ public enum NotificationType {
     TRANSFER_REJECTED,
     TRANSFER_FAILED,
     FRAUD_ALERT(true),
-    FRAUD_ALERT_RESOLVED;
+    FRAUD_ALERT_RESOLVED,
+
+    // Staff only (task 4.13): work waiting for an employee or an admin.
+    KYC_TO_REVIEW(false, true),
+    CASH_APPROVAL_NEEDED(false, true),
+    FRAUD_ALERT_ASSIGNED(false, true),
+    RECONCILIATION_FAILED(false, true),
+
+    /** An admin's message to everyone or to one role (task 4.13). */
+    BROADCAST;
 
     private final boolean security;
+    private final boolean staffOnly;
 
     NotificationType() {
-        this(false);
+        this(false, false);
     }
 
     NotificationType(boolean security) {
+        this(security, false);
+    }
+
+    NotificationType(boolean security, boolean staffOnly) {
         this.security = security;
+        this.staffOnly = staffOnly;
     }
 
     /**
@@ -40,5 +55,13 @@ public enum NotificationType {
      */
     public boolean isSecurity() {
         return security;
+    }
+
+    /**
+     * Only ever sent to EMPLOYEE or ADMIN users. A customer never gets one, so their preferences
+     * screen doesn't list it (a "Reconciliation failed" switch would only confuse them).
+     */
+    public boolean isStaffOnly() {
+        return staffOnly;
     }
 }

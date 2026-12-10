@@ -1,0 +1,2 @@
+Nouveau client à vérifier
+Un nouveau client[# th:if="${firstName != null}"], [(${firstName})],[/] s'est inscrit. Vérifiez ses pièces d'identité.

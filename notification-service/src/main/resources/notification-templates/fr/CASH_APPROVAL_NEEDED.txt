@@ -1,0 +1,2 @@
+Opération d'espèces à approuver
+[# th:if="${type == 'WITHDRAWAL'}"]Un retrait[/][# th:unless="${type == 'WITHDRAWAL'}"]Un dépôt[/] de [(${amount})] doit être approuvé par une deuxième personne dans les 24 heures. Référence [(${reference})].

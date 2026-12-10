@@ -48,6 +48,10 @@ public class SecurityConfiguration {
                         // ticket replaces it and is checked by StreamController (task 4.12).
                         .requestMatchers(HttpMethod.GET, "/api/notifications/stream")
                         .permitAll()
+                        // A message to many users at once (task 4.13). Before /api/**: the first
+                        // matching rule wins.
+                        .requestMatchers("/api/notifications/broadcast")
+                        .hasRole("ADMIN")
                         .requestMatchers("/api/**")
                         .hasAnyRole("CUSTOMER", "EMPLOYEE", "ADMIN")
                         .anyRequest().authenticated())

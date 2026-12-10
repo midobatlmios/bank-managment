@@ -1,0 +1,2 @@
+Alerte de fraude à traiter
+Une alerte de fraude [(${severity})][# th:if="${reference != null}"] (virement [(${reference})])[/] vous a été attribuée.

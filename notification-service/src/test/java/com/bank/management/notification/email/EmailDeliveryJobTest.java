@@ -12,6 +12,7 @@ import com.bank.management.notification.preferences.Channels;
 import com.bank.management.notification.preferences.NotificationPreferences;
 import com.bank.management.notification.test.FakeEmailSender;
 import com.bank.management.notification.test.TestClock;
+import com.bank.management.notification.test.TestSleeper;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -55,6 +56,9 @@ class EmailDeliveryJobTest {
 
     @Autowired
     private TestClock clock;
+
+    @Autowired
+    private TestSleeper sleeper;
 
     private long userId;
     private String email;
@@ -152,6 +156,67 @@ class EmailDeliveryJobTest {
         assertThat(deliveryOf(notification).getStatus()).isEqualTo(EmailDeliveryStatus.SENT);
         assertThat(deliveryOf(notification).getAttempts()).isEqualTo(2);
         assertThat(deliveryOf(notification).getLastError()).isNull();
+    }
+
+    // --- Gentle with the mail server (after task 4.14) ---
+
+    /**
+     * A busy server (Mailtrap's "too many per second") is not the email's fault: no try counted,
+     * the run stops, and the job leaves the server alone for a minute. However long it lasts, the
+     * email never ends FAILED because of it.
+     */
+    @Test
+    void busyServerCountsNoTryAndPausesTheJob() {
+        sender.busyFor(email);
+        Notification first = write();
+        Notification second = write();
+
+        EmailDeliveryJob.Result result = job.run();
+
+        assertThat(result.serverUnavailable()).isTrue();
+        assertThat(sender.triedFor(email)).as("the run stops at the first refusal").hasSize(1);
+        EmailDelivery delivery = deliveryOf(first);
+        assertThat(delivery.getStatus()).isEqualTo(EmailDeliveryStatus.PENDING);
+        assertThat(delivery.getAttempts()).as("no try used").isZero();
+        assertThat(delivery.getNextAttemptAt()).as("still due").isEqualTo(NOON);
+        assertThat(delivery.getLastError()).contains("Too many emails per second");
+
+        clock.advance(Duration.ofSeconds(59));
+        job.run();
+        assertThat(sender.triedFor(email)).as("paused for a minute").hasSize(1);
+
+        for (int minute = 0; minute < 5; minute++) {
+            clock.advance(Duration.ofMinutes(1));
+            job.run();
+        }
+        assertThat(sender.triedFor(email)).as("one knock per minute").hasSize(6);
+        assertThat(deliveryOf(first).getAttempts()).isZero();
+        assertThat(deliveryOf(first).getStatus()).isEqualTo(EmailDeliveryStatus.PENDING);
+
+        sender.stopBeingBusyFor(email);
+        clock.advance(Duration.ofMinutes(1));
+        EmailDeliveryJob.Result back = job.run();
+
+        assertThat(back.serverUnavailable()).isFalse();
+        assertThat(deliveryOf(first).getStatus()).isEqualTo(EmailDeliveryStatus.SENT);
+        assertThat(deliveryOf(first).getAttempts()).isEqualTo(1);
+        assertThat(deliveryOf(second).getStatus()).isEqualTo(EmailDeliveryStatus.SENT);
+    }
+
+    /** A pause between two emails (2 s in the test profile), none before the first. */
+    @Test
+    void emailsArePaced() {
+        write();
+        write();
+        write();
+
+        job.run();
+
+        // Other tests' emails may still be due in the same table, so compare with every send.
+        assertThat(sender.triedFor(email)).hasSize(3);
+        assertThat(sleeper.pauses())
+                .hasSize(sender.triedCount() - 1)
+                .containsOnly(Duration.ofSeconds(2));
     }
 
     /** One broken address must not stop the emails behind it. */

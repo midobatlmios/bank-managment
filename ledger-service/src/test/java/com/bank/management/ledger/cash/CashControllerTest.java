@@ -163,10 +163,18 @@ class CashControllerTest {
         assertEquals(1, count(
                 "SELECT COUNT(*) FROM cash_operations WHERE account_id = ? AND status = 'PENDING_APPROVAL'",
                 accountId));
+        // No money moved, so no cash.completed; only the request for a second person (task 4.13).
         assertEquals(0, count(
                 """
                 SELECT COUNT(*) FROM outbox_events
+                WHERE aggregate_type = 'cash_operation' AND aggregate_id = ? AND event_type = 'cash.completed'
+                """,
+                referenceForAccount(accountId)));
+        assertEquals(1, count(
+                """
+                SELECT COUNT(*) FROM outbox_events
                 WHERE aggregate_type = 'cash_operation' AND aggregate_id = ?
+                  AND event_type = 'cash.approval-requested'
                 """,
                 referenceForAccount(accountId)));
     }

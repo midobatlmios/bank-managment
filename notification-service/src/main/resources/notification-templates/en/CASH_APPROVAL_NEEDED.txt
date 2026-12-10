@@ -1,0 +1,2 @@
+Cash operation to approve
+[# th:if="${type == 'WITHDRAWAL'}"]A withdrawal[/][# th:unless="${type == 'WITHDRAWAL'}"]A deposit[/] of [(${amount})] needs a second person to approve it within 24 hours. Reference [(${reference})].

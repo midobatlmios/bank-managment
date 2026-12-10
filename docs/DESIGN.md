@@ -629,7 +629,7 @@ The lookup answers `400` for a number that isn't valid for this bank (format, ch
 
 **Cash desk**
 - Amount > 0, at most 2 decimals, at most 1,000,000.
-- **Four-eyes rule**: amounts ≥ 50,000 create a `PENDING_APPROVAL` operation. A **different** employee or an admin approves it, and only then is it posted. Pending operations expire after 24 h: the cash approval expiry job marks them EXPIRED, and an approve or reject that comes after 24 h but before the job has run is refused too (`409 INVALID_STATE`), so the 24 h rule never depends on when the job last ran.
+- **Four-eyes rule**: amounts ≥ 50,000 create a `PENDING_APPROVAL` operation. A **different** employee or an admin approves it, and only then is it posted. Creating it publishes `cash.approval-requested`, so the other employees are told (§10). Pending operations expire after 24 h: the cash approval expiry job marks them EXPIRED, and an approve or reject that comes after 24 h but before the job has run is refused too (`409 INVALID_STATE`), so the 24 h rule never depends on when the job last ran.
 
 **Reversals (ADMIN)**
 - Allowed on DEPOSIT, WITHDRAWAL, TRANSFER (the whole entry, both sides) and FEE entries. Not on a REVERSAL, and not twice (unique `reverses_entry_id`).
@@ -728,7 +728,7 @@ How it runs (`ReconciliationService`):
 - `details` holds the counts, up to 100 listed problems per check, and the trial balance per currency. Amounts are stored as **strings**, because the JSON column rewrites numbers (300.00 → 300.0).
 
 ### 8.8 Events produced
-`account.opened`, `account.frozen`, `account.unfrozen`, `account.closed`, `cash.completed`, `transfer.completed`, `transfer.held`, `transfer.rejected`, `transfer.failed` (also used for EXPIRED and CANCELLED, with a `code`), `reconciliation.failed`
+`account.opened`, `account.frozen`, `account.unfrozen`, `account.closed`, `cash.completed`, `cash.approval-requested` (an operation is waiting for a second person, §8 Cash desk), `transfer.completed`, `transfer.held`, `transfer.rejected`, `transfer.failed` (also used for EXPIRED and CANCELLED, with a `code`), `reconciliation.failed`
 
 ### 8.9 Events consumed
 `fraud.alert.raised` (CRITICAL → add a FRAUD freeze, idempotent by alert id), `fraud.alert.resolved` (release the freeze, then execute or reject the held transfer)
@@ -843,9 +843,22 @@ Each event is one `INSERT … ON DUPLICATE KEY UPDATE`: a user we don't know yet
   - The `email_deliveries` row is written in the event's transaction, to the address in `user_directory`. A user with no address yet (the event came before `user.registered`) gets no email, only the in-app copy.
   - A job (every 10 s, ShedLock `emailDelivery`) sends what is due, 50 at a time: subject = the notification's title, text = its message + `FRONTEND_URL` + its link. Each email is sent **outside** any transaction (a slow mail server must not hold a DB connection), then its result is written in a short transaction of its own.
   - After a failure it waits 1 min, then 4 min; the 3rd failure makes it FAILED, with `last_error`.
+  - **Paced:** a pause of `banking.mail.min-interval` between two emails (none by default, 2 s in dev). A mail server may limit how many emails it takes per second (Mailtrap's sandbox does, per 10 s, and refuses the rest).
+  - **A server problem is not the email's fault**, and doesn't count as a try (found in task 4.14: Mailtrap refused a burst of 40, and they would have ended FAILED just for being sent too fast). A server problem is: can't connect, an SMTP `4xx` answer (temporary, by the SMTP rules), or an answer saying "too many" (Mailtrap answers `550 5.7.0 Too many emails per second`, though the rules say a limit should be `4xx`). Then the email keeps its tries (only `last_error` is written), the run stops, and the job sends nothing for **1 minute**: one try per minute while the server is down or over its limit, not one per email. The same idea as the outbox (§5.4): an outage must not use up the tries. An email can stay PENDING for as long as the server refuses everyone; a refusal of *this* email (bad address, `5xx`) still counts.
   - At least once: if the service dies between "the server accepted it" and "SENT is written", the email goes out again. A rare duplicate is better than a lost security email.
-- Staff notifications: new KYC to review (`user.registered`), cash operation waiting for approval, fraud alert assigned, reconciliation failed.
-- Notifications older than 90 days are deleted nightly.
+- Staff notifications (task 4.13). The staff are found in `user_directory` **when the event is handled**: someone who becomes an employee later does not get old ones. A `DISABLED` user gets nothing. Each staff member gets their own row, in their own language, with their own preferences, exactly like a customer notification.
+
+| Event | Type | To | Link |
+|---|---|---|---|
+| `user.registered` with role `CUSTOMER` | `KYC_TO_REVIEW` | every `EMPLOYEE` | `/back-office/customers/{userId}` |
+| `cash.approval-requested` | `CASH_APPROVAL_NEEDED` | every `EMPLOYEE` except `requestedBy` (four-eyes: they can't approve their own) | `/back-office/cash/{operationRef}` |
+| `fraud.alert.assigned` | `FRAUD_ALERT_ASSIGNED` | `assignedTo` only | `/back-office/alerts/{alertId}` |
+| `reconciliation.failed` | `RECONCILIATION_FAILED` | every `ADMIN` | `/back-office/reconciliation/{runId}` |
+
+  Why EMPLOYEE and not ADMIN for KYC and cash: an admin *may* do that work (§6.3), but it is the employees' daily job; a few admins would otherwise get every signup. Why ADMIN only for reconciliation: only an admin can act on it.
+  Staff types are **staff only**: a customer's `GET /preferences` does not list them, and a `PUT` with one is `400 VALIDATION_FAILED`.
+- Broadcast (`POST /api/notifications/broadcast`, ADMIN): `{ role?, title, message, link? }`. No `role` = every user. Type `BROADCAST`; the title and message are the admin's own words, the same in every language (no template text). Title 1–200, message 1–1000, `link` optional and must start with `/`. Users and preferences as above (`DISABLED` skipped, both channels off → nothing). Everything is written in **one transaction** and the answer is `{ "recipients": n }`, the number of notifications written. Fine for our size (thousands of users); a real bank would write them in batches, in the background. Not idempotent: sending it twice sends it twice.
+- Notifications older than 90 days are deleted nightly: job **03:30 UTC**, ShedLock `notificationCleanup`. Deleted 1,000 rows per transaction, so no transaction holds locks on many rows for long; their `email_deliveries` go with them (`ON DELETE CASCADE`). Read or not, in-app or email-only: all go.
 
 ### Endpoints
 
@@ -897,12 +910,14 @@ Each consumer queue retries 3 times with backoff, then goes to its `.dlq`: one t
 | `account.frozen` / `account.unfrozen` | ledger | notification | accountId, userId, freezeType |
 | `account.closed` | ledger | notification | accountId, userId |
 | `cash.completed` | ledger | notification | operationRef, accountId, userId, type, amount, currency |
+| `cash.approval-requested` | ledger | notification | operationRef, accountId, userId, requestedBy, type, amount, currency |
 | `transfer.completed` | ledger | notification, fraud | transferRef, userId, fromAccountId, toAccountId, toUserId, amount, currency, fraudDecision |
 | `transfer.held` | ledger | notification | transferRef, userId, holdReason |
 | `transfer.rejected` | ledger | notification, fraud | transferRef, userId, fromAccountId, toAccountId, amount, currency |
 | `transfer.failed` | ledger | notification, fraud | transferRef, userId, fromAccountId, toAccountId, amount, currency, code |
 | `fraud.alert.raised` | fraud | ledger, notification | alertId, userId, accountId, transferRef, severity |
 | `fraud.alert.resolved` | fraud | ledger, notification | alertId, userId, accountId, transferRef, outcome |
+| `fraud.alert.assigned` | fraud | notification | alertId, assignedTo, severity, transferRef |
 | `reconciliation.failed` | ledger | notification | runId, mismatchCount |
 
 ---
@@ -983,6 +998,16 @@ Target: at least 80% line coverage on ledger domain and service classes (JaCoCo)
 - **Validation table** (`RequestValidationTest`): one bad input per controller input (body field, query parameter, path variable), each must give `400 VALIDATION_FAILED` with the full error body and the field named.
 - **Reconciliation after every test** (test 6): `ReconciliationAfterEachTestListener` (also in `spring.factories`) runs the three checks after each Spring test method, after any `@Transactional` rollback, and fails the test if the books don't balance. A test that corrupts data on purpose must undo it in `finally`.
 - JUnit runs classes and methods in a **random order** on every build (`junit-platform.properties`), so a hidden dependency between tests shows up early.
+
+### Continuous integration (task 4.15)
+`.github/workflows/ci.yml` runs the **full `mvn verify`** (every test, the coverage gate) on GitHub's machine for every push and every pull request. The same build as on the PC, so "green on GitHub" means the same thing as "green here".
+- **The same servers as on the PC**: JDK 17 (Temurin), MySQL 8.4 and RabbitMQ 4.4, as Docker containers on the machine's own network (`--network host`). The tests connect to `127.0.0.1` exactly like here, and need no CI-only settings.
+- **Schemas and users come from `docs/sql`**, the scripts a developer runs. The MySQL image turns off host-name lookup, and then a `'user'@'localhost'` account doesn't match a connection from `127.0.0.1`; the container is started with `--skip-name-resolve=OFF` so it behaves like a local install. A step logs in as each user before Maven starts: a setup mistake is one clear error, not hundreds of failed tests.
+- **Passwords are made up for each run** (`openssl rand`), hidden in the log (`::add-mask::`) and never committed. The random passwords the scripts create are replaced with `ALTER USER`, and the scripts' output (which shows them) is not printed.
+- RabbitMQ gets the `bank_test` virtual host, as in the README.
+- Maven's downloads are cached between runs (`setup-java` cache). A new push cancels the older run of the same branch.
+- **If it fails**, the test reports (`target/surefire-reports`) are kept as a downloadable artifact for 14 days.
+- The machine's clock is in **UTC**, not Casablanca: a test that only passes in our time zone will show up here (§17, time zone).
 
 ---
 

@@ -1,0 +1,2 @@
+Fraud alert assigned to you
+A [(${severity})] fraud alert[# th:if="${reference != null}"] (transfer [(${reference})])[/] is now yours to review.

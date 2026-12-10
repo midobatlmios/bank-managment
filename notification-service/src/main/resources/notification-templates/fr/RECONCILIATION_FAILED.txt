@@ -1,0 +1,2 @@
+Échec du rapprochement
+Les comptes ne sont pas équilibrés : [(${mismatchCount})] problème(s) trouvé(s). Consultez le rapprochement.

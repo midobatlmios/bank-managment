@@ -16,6 +16,10 @@ public final class MockMvcAuthSupport {
         return withToken(TestTokens.valid(userId, "EMPLOYEE"));
     }
 
+    public static RequestPostProcessor asAdmin(long userId) {
+        return withToken(TestTokens.valid(userId, "ADMIN"));
+    }
+
     public static RequestPostProcessor withToken(String token) {
         return request -> {
             request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token);

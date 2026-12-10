@@ -491,12 +491,12 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §10
 - **Done when:** `curl` on the stream shows an update when a transfer completes.
 
-### [ ] 4.13 Staff notifications, broadcast, cleanup
+### [x] 4.13 Staff notifications, broadcast, cleanup
 - Staff notifications from §10, `POST /api/notifications/broadcast` (ADMIN), 90-day cleanup job.
 - **Refs:** §10
 - **Done when:** tests for broadcast to a role and for cleanup.
 
-### [ ] 4.14 Resilience check
+### [x] 4.14 Resilience check
 - Stop RabbitMQ, make 20 transfers, start it again.
 - **Done when:** all 20 notifications arrive, none twice, and outbox rows are all SENT. Write what you saw in `docs/results/rabbitmq-outage.md`.
 
@@ -533,7 +533,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Done when:** NEW_DESTINATION and REPEATED_FAILURES rules use this data in a test.
 
 ### [ ] 5.5 Alerts API
-- List, get, my, assign, resolve (`fraud.alert.resolved`), customer response (DENIED → CRITICAL + `fraud.alert.raised`).
+- List, get, my, assign (`fraud.alert.assigned`, §11: notification-service already tells the assignee, task 4.13), resolve (`fraud.alert.resolved`), customer response (DENIED → CRITICAL + `fraud.alert.raised`).
 - **Refs:** §9 (Endpoints, Rules of the workflow)
 - **Done when:** tests for each endpoint and for "answer only once".
 

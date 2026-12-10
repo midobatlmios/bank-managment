@@ -16,6 +16,9 @@ spring:
     host: localhost
 
 banking:
+  mail:
+    # TestSleeper records the pauses instead of waiting, so tests can check they are asked for.
+    min-interval: 2s
   jobs:
     # No timer in tests: a job firing in the middle of a test would change its data.
     # Tests call the jobs directly, with a pinned TestClock.

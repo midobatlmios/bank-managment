@@ -165,6 +165,7 @@ public class CashOperationService {
                 return transactionService.createPendingApproval(
                         request,
                         type,
+                        customer.getOwnerUserId(),
                         customer.getCurrency(),
                         currentUser.userId(),
                         reference,

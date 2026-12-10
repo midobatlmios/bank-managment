@@ -73,15 +73,15 @@ class UserDirectoryEventsTest {
                 new DirectoryUser(userId, "amina@example.com", "Amina", "FR", "CUSTOMER", "LOCKED"));
     }
 
-    /** No handler wants it yet (staff notifications come in task 4.13), so the queue isn't bound to it. */
+    /** No handler wants this type (it isn't in the catalogue), so the queue isn't bound to it. */
     @Test
     void anEventNobodyHandlesDoesNotReachTheQueue() {
-        UUID reconciliationFailed = publish("reconciliation.failed", 5, Map.of("runId", 1, "mismatchCount", 2));
+        UUID unknownEvent = publish("ledger.not-in-catalogue", 5, Map.of("runId", 1, "mismatchCount", 2));
         UUID registered = publish("user.registered", 0, profile("amina@example.com", "FR", "CUSTOMER"));
 
         // Same channel, same order: once the second is handled, the first was routed (or dropped).
         awaitHandled(registered);
-        assertThat(processedRows(reconciliationFailed)).isZero();
+        assertThat(processedRows(unknownEvent)).isZero();
     }
 
     private Map<String, Object> profile(String email, String language, String role) {

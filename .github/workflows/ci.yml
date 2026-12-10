@@ -1,0 +1,126 @@
+# The full build on GitHub's machine, for every push and pull request (DESIGN §13, task 4.15).
+# Same servers as on a developer's PC: JDK 17, MySQL 8.4, RabbitMQ 4.4. Nothing secret is stored
+# here: every password is made up for this run only.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Only read the code: this workflow publishes nothing.
+permissions:
+  contents: read
+
+# A new push to the same branch cancels the run that is still going: only the latest counts.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    # A full build takes over 10 minutes on a PC; stop a stuck one long before GitHub's 6 hours.
+    timeout-minutes: 45
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: JDK 17 and the Maven cache
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Make up this run's passwords
+        run: |
+          # Random, hidden in the log, and gone when the run ends.
+          for name in MYSQL_ROOT_PASSWORD AUTH_DB_PASSWORD LEDGER_DB_PASSWORD NOTIFICATION_DB_PASSWORD; do
+            value="$(openssl rand -hex 24)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Start MySQL 8.4
+        run: |
+          # --network host: the tests reach it on 127.0.0.1:3306, like on a PC.
+          # --skip-name-resolve=OFF: the image turns host-name lookup off, and then the scripts'
+          # 'user'@'localhost' accounts would not match a connection from 127.0.0.1.
+          docker run -d --name mysql --network host \
+            -e MYSQL_ROOT_PASSWORD \
+            mysql:8.4 --skip-name-resolve=OFF --bind-address=127.0.0.1
+          # Wait for the real server on TCP: while the image sets itself up, it runs a first server
+          # without networking, which would already answer on the socket.
+          for i in $(seq 1 60); do
+            if docker exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql \
+                 mysqladmin ping -uroot -h127.0.0.1 --protocol=tcp --silent; then
+              echo "MySQL is up"; exit 0
+            fi
+            sleep 2
+          done
+          docker logs mysql; exit 1
+
+      - name: Create the schemas and users (docs/sql)
+        run: |
+          # The developer's own scripts. Their output shows the random passwords MySQL made up:
+          # not printed, and replaced just below.
+          for script in docs/sql/*.sql; do
+            echo "Running $script"
+            docker exec -i -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql mysql -uroot > /dev/null < "$script"
+          done
+          docker exec -i -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql mysql -uroot <<SQL
+          ALTER USER 'auth_user'@'localhost' IDENTIFIED BY '$AUTH_DB_PASSWORD';
+          ALTER USER 'ledger_user'@'localhost' IDENTIFIED BY '$LEDGER_DB_PASSWORD';
+          ALTER USER 'notification_user'@'localhost' IDENTIFIED BY '$NOTIFICATION_DB_PASSWORD';
+          SQL
+
+      - name: Check that each service's user can log in
+        run: |
+          # The way the tests connect: TCP to 127.0.0.1. One clear error here beats hundreds of
+          # failed tests later.
+          check() {
+            docker exec -e MYSQL_PWD="$2" mysql \
+              mysql -u"$1" -h127.0.0.1 --protocol=tcp -e "SELECT CURRENT_USER(), DATABASE()" "$3"
+          }
+          check auth_user "$AUTH_DB_PASSWORD" auth_test
+          check ledger_user "$LEDGER_DB_PASSWORD" ledger_test
+          check notification_user "$NOTIFICATION_DB_PASSWORD" notification_test
+
+      - name: Start RabbitMQ 4.4 with the bank_test virtual host
+        run: |
+          # Same network trick: the tests connect to 127.0.0.1:5672 as guest, which RabbitMQ only
+          # allows from the same machine.
+          docker run -d --name rabbitmq --network host rabbitmq:4.4
+          # Retried: in the first seconds the node isn't even there to be asked.
+          for i in $(seq 1 30); do
+            if docker exec rabbitmq rabbitmqctl await_startup --timeout 10 > /dev/null 2>&1; then
+              echo "RabbitMQ is up"; break
+            fi
+            if [ "$i" = 30 ]; then docker logs rabbitmq; exit 1; fi
+            sleep 2
+          done
+          docker exec rabbitmq rabbitmqctl add_vhost bank_test
+          docker exec rabbitmq rabbitmqctl set_permissions -p bank_test guest ".*" ".*" ".*"
+
+      - name: mvn verify (every test, coverage gate)
+        # -B: no colours or progress bars in the log. -ntp: don't list every download.
+        run: mvn -B -ntp verify
+
+      - name: Keep the test reports
+        # Only when something failed: download them from the run's page to see why.
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-reports
+          path: |
+            **/target/surefire-reports/
+            **/target/failsafe-reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Server logs
+        if: failure()
+        run: |
+          docker logs mysql 2>&1 | tail -50 || true
+          docker logs rabbitmq 2>&1 | tail -50 || true

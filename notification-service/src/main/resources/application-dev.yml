@@ -2,3 +2,9 @@ spring:
   datasource:
     # connectionTimeZone=UTC: every timestamp is written as UTC, whoever writes it. See DESIGN §17.
     url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/notification_db?connectionTimeZone=UTC
+
+banking:
+  mail:
+    # Mailtrap's sandbox limits how many emails it takes per 10 s, and refuses the rest (task 4.14).
+    # 2 s apart = 5 emails per 10 s. If it still says "too many", the job pauses 1 min (DESIGN §10).
+    min-interval: ${MAIL_MIN_INTERVAL:2s}

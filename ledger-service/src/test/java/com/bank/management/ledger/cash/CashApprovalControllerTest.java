@@ -141,10 +141,11 @@ class CashApprovalControllerTest {
                 WHERE j.source = 'CASH_DESK' AND j.source_ref = ?
                 """,
                 operation.getReference()));
+        // Rejected: no money moved, so no cash.completed (only the earlier cash.approval-requested).
         assertEquals(0, count(
                 """
                 SELECT COUNT(*) FROM outbox_events
-                WHERE aggregate_type = 'cash_operation' AND aggregate_id = ?
+                WHERE aggregate_type = 'cash_operation' AND aggregate_id = ? AND event_type = 'cash.completed'
                 """,
                 operation.getReference()));
     }

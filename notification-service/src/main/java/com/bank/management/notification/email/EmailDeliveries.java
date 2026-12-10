@@ -58,6 +58,12 @@ public class EmailDeliveries {
         deliveries.findById(deliveryId).ifPresent(EmailDelivery::markSent);
     }
 
+    /** The server couldn't take it: no try counted (see {@link EmailDelivery#noteServerProblem}). */
+    @Transactional
+    public void noteServerProblem(long deliveryId, String error) {
+        deliveries.findById(deliveryId).ifPresent(delivery -> delivery.noteServerProblem(error));
+    }
+
     /** @return the delivery's status after this failure: PENDING (will retry) or FAILED */
     @Transactional
     public EmailDeliveryStatus markFailed(long deliveryId, String error) {
