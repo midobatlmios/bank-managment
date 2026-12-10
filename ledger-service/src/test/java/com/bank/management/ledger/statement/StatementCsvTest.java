@@ -21,8 +21,8 @@ class StatementCsvTest {
 
         assertEquals(
                 StatementCsv.HEADER + "\r\n"
-                        + "2026-11-29T15:03:12+01:00,DEPOSIT,CREDIT,1000.00,1000.00,MAD,,ref-1\r\n"
-                        + "2026-11-29T15:03:12+01:00,TRANSFER,DEBIT,200.50,799.50,MAD,Rent,ref-2\r\n",
+                        + "2026-06-15T15:03:12+01:00,DEPOSIT,CREDIT,1000.00,1000.00,MAD,,ref-1\r\n"
+                        + "2026-06-15T15:03:12+01:00,TRANSFER,DEBIT,200.50,799.50,MAD,Rent,ref-2\r\n",
                 csv);
     }
 
@@ -71,7 +71,8 @@ class StatementCsvTest {
             String reference) {
         return new StatementLine(
                 1L,
-                Instant.parse("2026-11-29T14:03:12.123456Z"),
+                // June: UTC+1 in every version of the time-zone data (UTC+0 from 2026-09-20).
+                Instant.parse("2026-06-15T14:03:12.123456Z"),
                 type,
                 direction,
                 new BigDecimal(amount),

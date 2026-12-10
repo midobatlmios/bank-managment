@@ -1097,7 +1097,7 @@ CREATE DATABASE notification_db;
 
 **Secrets** (environment variables, never committed): DB passwords, JWT private key path, AES and HMAC keys, service keys, SMTP credentials, initial admin password.
 
-**Time zone**: every `DATETIME` column holds **UTC**, whoever writes it. Hibernate gets `hibernate.jdbc.time_zone: UTC`, and every datasource URL ends with `?connectionTimeZone=UTC`, so plain JDBC (`JdbcTemplate`) writes UTC too. Without the URL setting the driver used the JVM's zone, and the same moment was stored one hour apart depending on the writer. The bank's business day (Casablanca) is applied in Java, never stored.
+**Time zone**: every `DATETIME` column holds **UTC**, whoever writes it. Hibernate gets `hibernate.jdbc.time_zone: UTC`, and every datasource URL ends with `?connectionTimeZone=UTC`, so plain JDBC (`JdbcTemplate`) writes UTC too. Without the URL setting the driver used the JVM's zone, and the same moment was stored one hour apart depending on the writer. The bank's business day (Casablanca) is applied in Java, never stored. Its offset comes from the JDK's time-zone data, so **keep the JDK up to date**: since 2026-09-20 Morocco is on UTC+0 for good (tzdata 2026c), and an older JDK still says UTC+1, which puts "today", the night rule and the snapshots one hour off. Tests never hard-code an offset for a date after a known change: they use a date that every version agrees on (June 2026, UTC+1), or compute the offset from `ZoneId`.
 
 **Seed data**:
 - Flyway SQL seeds products CURRENT and SAVINGS, the system accounts plus the opening equity entry, and the 5 fraud rules.
