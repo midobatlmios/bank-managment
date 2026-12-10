@@ -159,7 +159,25 @@ jobs:
 
       - name: mvn verify (every test, coverage gate)
         # -B: no colours or progress bars in the log. -ntp: don't list every download.
-        run: mvn -B -ntp verify
+        # The output is also kept in mvn.log, for the step below.
+        run: |
+          set -o pipefail
+          mvn -B -ntp verify 2>&1 | tee mvn.log
+
+      - name: Why it failed, on the run's summary
+        # "::error::" lines show on the summary page without a GitHub login: the failed tests
+        # (from the test reports) and Maven's own error lines (compile errors, coverage gate...).
+        if: failure()
+        run: |
+          shopt -s globstar nullglob
+          for report in **/target/surefire-reports/*.txt **/target/failsafe-reports/*.txt; do
+            if grep -qE 'FAILURE!|ERROR!' "$report"; then
+              echo "::error title=Failed: $(basename "$report" .txt)::$(grep -E -A3 '<<< (FAILURE|ERROR)!' "$report" | head -20 | tr '\n' ' ' | cut -c1-1500)"
+            fi
+          done
+          if [ -f mvn.log ]; then
+            echo "::error title=Maven errors::$(grep -E '^\[ERROR\]' mvn.log | grep -vE '^\[ERROR\] *$|Re-run Maven|-> \[Help|^\[ERROR\] To see|^\[ERROR\] For more|full stack trace|enable verbose' | head -25 | tr '\n' ' ' | cut -c1-3000)"
+          fi
 
       - name: Keep the test reports
         # Only when something failed: download them from the run's page to see why.
