@@ -20,7 +20,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 | 1. Ledger core | 1.1 – 1.28 | ☑ |
 | 2. Prove it | 2.1 – 2.12 | ☑ |
 | 3. Security | 3.1 – 3.14 | ☑ |
-| 4. Events | 4.1 – 4.15 | ☐ |
+| 4. Events | 4.1 – 4.15 | ☑ |
 | 5. Fraud | 5.1 – 5.11 | ☐ |
 | 6. Measure | 6.1 – 6.9 | ☐ |
 | 7. Frontend (optional) | 7.1 – 7.8 | ☐ |
@@ -500,7 +500,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - Stop RabbitMQ, make 20 transfers, start it again.
 - **Done when:** all 20 notifications arrive, none twice, and outbox rows are all SENT. Write what you saw in `docs/results/rabbitmq-outage.md`.
 
-### [ ] 4.15 Tests on every push (GitHub Actions)
+### [x] 4.15 Tests on every push (GitHub Actions)
 - A workflow in `.github/workflows` that runs the full `mvn verify` on GitHub's machine for every push and pull request: JDK 17, MySQL 8.4, RabbitMQ with the `bank_test` virtual host, Maven cache.
 - Create the schemas and users with the scripts in `docs/sql`. Passwords are made up for each run, never committed.
 - If it fails, keep the test reports so they can be downloaded. Status badge in the README.
