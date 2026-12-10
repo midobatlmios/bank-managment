@@ -79,13 +79,32 @@ jobs:
         run: |
           # The way the tests connect: TCP to 127.0.0.1. One clear error here beats hundreds of
           # failed tests later.
+          # Problems are written as "::error::" lines: GitHub shows them on the run's summary page,
+          # to anyone, even without signing in (a step's full log needs a GitHub login).
+          failed=0
           check() {
-            docker exec -e MYSQL_PWD="$2" mysql \
-              mysql -u"$1" -h127.0.0.1 --protocol=tcp -e "SELECT CURRENT_USER(), DATABASE()" "$3"
+            if out=$(docker exec -e MYSQL_PWD="$2" mysql \
+                mysql -u"$1" -h127.0.0.1 --protocol=tcp -N -e "SELECT CURRENT_USER(), DATABASE()" "$3" 2>&1); then
+              echo "$1 logs in as: $out"
+            else
+              echo "::error title=$1 can't log in::$(echo "$out" | tr '\n' ' ')"
+              failed=1
+            fi
           }
           check auth_user "$AUTH_DB_PASSWORD" auth_test
           check ledger_user "$LEDGER_DB_PASSWORD" ledger_test
           check notification_user "$NOTIFICATION_DB_PASSWORD" notification_test
+          if [ "$failed" = 1 ]; then
+            # What's needed to find out why. Never a password: users and hosts only.
+            root() { docker exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql mysql -uroot -N -e "$1" 2>&1 | tr '\n' ' '; }
+            echo "::error title=MySQL settings::$(root "SELECT @@version, @@skip_name_resolve, @@bind_address")"
+            echo "::error title=MySQL accounts::$(root "SELECT CONCAT(user, '@', host) FROM mysql.user ORDER BY user")"
+            # USER() = the host MySQL thinks a TCP connection from 127.0.0.1 comes from.
+            echo "::error title=Root over TCP::$(docker exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql \
+              mysql -uroot -h127.0.0.1 --protocol=tcp -N -e "SELECT 'user()=', USER(), 'matched account=', CURRENT_USER()" 2>&1 | tr '\n' ' ')"
+            echo "::error title=Container hosts file::$(docker exec mysql cat /etc/hosts | tr '\n' ' ')"
+            exit 1
+          fi
 
       - name: Start RabbitMQ 4.4 with the bank_test virtual host
         run: |
@@ -110,7 +129,7 @@ jobs:
       - name: Keep the test reports
         # Only when something failed: download them from the run's page to see why.
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: test-reports
           path: |
