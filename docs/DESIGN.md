@@ -264,6 +264,8 @@ Consumers:
 2. Apply the effect and insert into `processed_events` **in the same transaction**.
 3. For state copies (like the user directory), ignore events whose `aggregateVersion` is older than the stored one. When different events carry different fields, keep one version per group of fields (see §10, user directory).
 
+Listeners start with the service; a test profile can set `banking.messaging.listeners.auto-startup: false` so only the test that needs a listener turns it on, in a context of its own that is closed afterwards (fraud-service does, because some of its tests read the raw queue). The switch only covers the context's first start: Spring Framework 7 pauses cached test contexts and restarts them with `start()`, which starts every listener, so a test that reads a raw queue stops its context's listeners itself.
+
 Shared code: `IdempotentConsumer` (common-web, turned on by importing `EventConsumerConfiguration`) does steps 1 and 2 in one transaction around a handler. If two copies run at the same moment, both pass step 1; the primary key lets only one insert its `processed_events` row, and the other one rolls back, effect included, and counts as "already handled". The handler does database work only (an email can't be rolled back, so it goes through `email_deliveries`).
 
 ### 5.6 Scheduled jobs
@@ -740,9 +742,9 @@ How it runs (`ReconciliationService`):
 ### Data model
 
 - **fraud_rules**: id, code (unique), name, type, parameters JSON, weight (1–100), enabled, version, timestamps. `type` picks the Java class that evaluates the rule (one per row of the table below), so two rules can share a type with different parameters. Amounts in `parameters` are JSON **strings** (`"20000.00"`): the JSON type stores numbers as floating point, and a threshold must stay exact.
-- **check_requests**: every pre-check received: transfer_reference, user_id, from_account_id, to_account_id, amount, decision, score, created_at. Indexed on `(from_account_id, created_at)`
-- **transfer_outcomes**: from ledger events: transfer_reference (unique: a transfer ends once), from/to account, amount, status (COMPLETED | FAILED | REJECTED), occurred_at
-- **fraud_alerts**: id, reference (UUID), user_id, account_id, transfer_reference, triggered_rules (JSON array of codes), risk_score, severity, decision (REVIEW | BLOCK), status (`OPEN`|`INVESTIGATING`|`CONFIRMED_FRAUD`|`FALSE_POSITIVE`), customer_response, assigned_to, resolution_notes, resolved_at, version (an employee resolving and the customer answering at the same moment), timestamps
+- **check_requests**: every pre-check received: transfer_reference (unique), user_id, from_account_id, to_account_id, amount, decision, score, triggered_rules (JSON array), created_at. Indexed on `(from_account_id, created_at)`
+- **transfer_outcomes**: from ledger events: transfer_reference (unique: a transfer ends once), from/to account, amount, status (COMPLETED | FAILED | REJECTED), failure_code (transfer.failed's `code`), occurred_at (the ledger's time, from the envelope). Filled by `FraudEventListener` through `IdempotentConsumer` (task 5.4); a broken event goes to `fraud.events.dlq` after 3 retries.
+- **fraud_alerts**: id, reference (UUID), user_id, account_id, transfer_reference, triggered_rules (JSON array of codes), risk_score, severity, decision (REVIEW | BLOCK), status (`OPEN`|`INVESTIGATING`|`CONFIRMED_FRAUD`|`FALSE_POSITIVE`), customer_response, assigned_to, resolution_notes, resolved_at, resolved_by (who decided; task 5.5), version (+1 on every change, sent as the events' `aggregateVersion`), timestamps
 - Plus: outbox_events, processed_events. No `shedlock` yet: the outbox publisher doesn't need it (§5.4), and fraud has no other job.
 - Queue `fraud.events` (+ `.dlq`), bound to `transfer.completed`, `transfer.failed`, `transfer.rejected`.
 
@@ -754,7 +756,7 @@ How it runs (`ReconciliationService`):
 | VELOCITY | more than 5 pre-checks from the same account in 10 min | 50 | `check_requests` (written synchronously, so it's never stale) |
 | NEW_DESTINATION | no COMPLETED transfer from→to before, and amount ≥ 3,000 | 30 | `transfer_outcomes` |
 | NIGHT_ACTIVITY | 00:00–05:00 Casablanca time and amount ≥ 2,000 | 20 | Request |
-| REPEATED_FAILURES | 3 or more FAILED/REJECTED in the last hour | 30 | `transfer_outcomes` |
+| REPEATED_FAILURES | 3 or more FAILED/REJECTED in the last hour, from the same account. A customer cancelling their own held transfer (FAILED, code `CANCELLED`) doesn't count: their choice, not a refusal. `EXPIRED` holds do count | 30 | `transfer_outcomes` |
 
 Parameters as seeded (`fraud_rules.parameters`): HIGH_AMOUNT `minAmount`; VELOCITY `maxChecks`, `windowMinutes`; NEW_DESTINATION `minAmount`; NIGHT_ACTIVITY `startHour`, `endHour`, `timeZone`, `minAmount`; REPEATED_FAILURES `minFailures`, `windowMinutes`. How they are read (task 5.2):
 - VELOCITY: the current check isn't saved yet when the rules run, so it fires when `maxChecks` earlier checks are found (this one is then the 6th: "more than 5").
@@ -789,14 +791,22 @@ Rules are cached for 60 seconds and the cache is cleared on any rule change.
 
 ### Rules of the workflow
 - The pre-check must answer in under 300 ms (the caller times out at 800 ms).
+- `POST /internal/fraud/check` takes `transferReference, userId, fromAccountId, toAccountId, amount` and answers `decision, score, triggeredRules`. The rules run first, then the `check_requests` row, the alert and its event are saved in **one** transaction, stamped with the same instant the rules judged.
+- **One check per transfer.** `check_requests.transfer_reference` is unique and keeps the rules that fired. Asked again (the ledger's recheck job, §8.5, when the first answer came too late), fraud returns the first answer and creates nothing new: no second alert, no second freeze, no extra VELOCITY count. Two copies at the same moment: the unique key lets one insert, the other returns its answer. The same reference with other details is `409 CONFLICT`.
 - Alerts are created for REVIEW and BLOCK.
 - CRITICAL alerts publish `fraud.alert.raised` → ledger adds a FRAUD freeze.
 - `DENIED_BY_CUSTOMER` raises the alert to CRITICAL (and freezes the account).
 - Resolving publishes `fraud.alert.resolved` with the outcome and transfer reference.
+- Alert API details (task 5.5):
+  - Status moves OPEN → INVESTIGATING (assign) → CONFIRMED_FRAUD | FALSE_POSITIVE (resolve; straight from OPEN is allowed). A resolved alert is final: assign, resolve and customer response on it are `409 CONFLICT`. Resolving needs notes and records who (`resolved_by`) and when.
+  - Assigning publishes `fraud.alert.assigned` (notification tells the assignee).
+  - The customer answers once: a second answer is `409`, even the same one. CONFIRMED_BY_CUSTOMER changes nothing else; staff still resolve. DENIED_BY_CUSTOMER sets CRITICAL and publishes `fraud.alert.raised` only if the alert wasn't CRITICAL already (that one sent it at the pre-check).
+  - Someone else's alert answers `404`, like one that doesn't exist, so alert ids can't be probed. The customer view leaves out the score, the rules that fired and staff notes: a fraudster using the account would learn what to avoid.
+  - Every change first locks the row (`SELECT … FOR UPDATE`), so an employee resolving and the customer answering at the same moment run one after the other, and the second sees the first's result. The change and its event are saved in one transaction.
 - On `transfer.completed` with `fraudDecision = UNCHECKED`, the rules run again after the fact and may raise an alert (asynchronous review).
 
 ### Events
-Produced: `fraud.alert.raised`, `fraud.alert.resolved`
+Produced: `fraud.alert.raised`, `fraud.alert.resolved`, `fraud.alert.assigned`
 Consumed: `transfer.completed`, `transfer.failed`, `transfer.rejected` (→ `transfer_outcomes`)
 
 ---

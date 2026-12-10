@@ -60,12 +60,12 @@ class FraudServiceApplicationTests {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
-    /** The pre-check is for the ledger only (task 5.3): even a valid staff token never reaches it. */
+    /** The pre-check is for the ledger's service key only: even an admin's token never reaches it. */
     @Test
     void internalPathsAreClosedToUserTokens() throws Exception {
         mockMvc.perform(post("/internal/fraud/check")
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     /** fraud produces events, so its outbox rows must be published (DESIGN §5.4). */

@@ -167,13 +167,18 @@ Without them auth-service refuses to start. Tests don't need them (random keys i
 
 Services call each other's `/internal/**` endpoints with a shared key, sent as `X-Service-Name` +
 `X-Service-Key` (DESIGN §6.2). There is one key per caller and callee, and both sides read the same
-environment variable. auth-service and ledger-service both need `SERVICE_KEY_LEDGER_TO_AUTH` (at
-least 32 characters) and refuse to start without it. Never commit it.
+environment variable. auth-service and ledger-service both need `SERVICE_KEY_LEDGER_TO_AUTH`, and
+fraud-service (and ledger-service from task 5.7) need `SERVICE_KEY_LEDGER_TO_FRAUD`. Each must have at
+least 32 characters, and a service refuses to start without its key. Never commit them.
 
-Create it once (PowerShell; open a new terminal afterwards):
+Create each once (PowerShell; open a new terminal afterwards):
 
 ```powershell
 $b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Environment]::SetEnvironmentVariable('SERVICE_KEY_LEDGER_TO_AUTH', [Convert]::ToBase64String($b), 'User')
+```
+
+```powershell
+$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Environment]::SetEnvironmentVariable('SERVICE_KEY_LEDGER_TO_FRAUD', [Convert]::ToBase64String($b), 'User')
 ```
 
 The ledger uses it to check the user when an account is opened (`AUTH_BASE_URL`, default

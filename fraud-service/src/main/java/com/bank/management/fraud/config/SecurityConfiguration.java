@@ -2,12 +2,17 @@ package com.bank.management.fraud.config;
 
 import com.bank.management.common.web.security.JwtCurrentUserConverter;
 import com.bank.management.common.web.security.SecurityErrorResponses;
+import com.bank.management.common.web.security.ServiceKeyFilter;
+import com.bank.management.common.web.security.ServiceKeyProperties;
 import java.time.Duration;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.JwkSetUriJwtDecoderBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.config.ObjectPostProcessor;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -15,6 +20,7 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -23,15 +29,35 @@ import tools.jackson.databind.ObjectMapper;
  * an access token, checked here with auth-service's public key. Deny by default.
  *
  * <p>{@code /api/**} needs at least one role. A {@code pwdChange} token (temporary password) has none,
- * so it gets 403. Each endpoint narrows it further (tasks 5.5, 5.6). {@code /internal/**} (the ledger's
- * pre-check) is shut to everyone until task 5.3 opens it to the ledger's service key: a customer's
- * token must never reach it.
+ * so it gets 403. Each endpoint narrows it further (tasks 5.5, 5.6).
+ *
+ * <p>{@code /internal/**} (the ledger's pre-check) has its own chain with a service key (DESIGN §6.2):
+ * an access token, even an admin's, opens nothing there, and the service key opens nothing else.
  *
  * <p>Stateless and no CSRF: the token is sent on purpose with each request; there is no session
  * cookie a foreign site could abuse.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(ServiceKeyProperties.class)
 public class SecurityConfiguration {
+
+    /** {@code @Order(1)}: tried before the main chain, which would accept any path. */
+    @Bean
+    @Order(1)
+    SecurityFilterChain internalSecurityFilterChain(
+            HttpSecurity http, ObjectMapper objectMapper, ServiceKeyProperties serviceKeys) throws Exception {
+        AuthenticationEntryPoint unauthorized = SecurityErrorResponses.authenticationEntryPoint(objectMapper);
+        return http
+                .securityMatcher("/internal/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .addFilterBefore(new ServiceKeyFilter(serviceKeys, unauthorized), AuthorizationFilter.class)
+                .authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated())
+                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(unauthorized))
+                .build();
+    }
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper objectMapper) throws Exception {
@@ -45,9 +71,17 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/swagger-ui/**", "/v3/api-docs/**")
                         .permitAll()
-                        // Service-to-service only (§6.2). Task 5.3 lets the ledger's service key in.
-                        .requestMatchers("/internal/**")
-                        .denyAll()
+                        // Alerts (DESIGN §9, §6.3). The more precise rules come first: Spring uses the
+                        // first one that matches. A customer answers and lists only their own (the
+                        // service checks "own"); staff see and work on all of them.
+                        .requestMatchers(HttpMethod.GET, "/api/fraud/alerts/my")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.PUT, "/api/fraud/alerts/*/customer-response")
+                        .hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.PUT, "/api/fraud/alerts/*/assign")
+                        .hasRole("ADMIN")
+                        .requestMatchers("/api/fraud/alerts", "/api/fraud/alerts/**")
+                        .hasAnyRole("EMPLOYEE", "ADMIN")
                         .requestMatchers("/api/**")
                         .hasAnyRole("CUSTOMER", "EMPLOYEE", "ADMIN")
                         .anyRequest().authenticated())

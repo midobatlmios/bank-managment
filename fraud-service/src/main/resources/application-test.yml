@@ -12,6 +12,25 @@ spring:
     clean-disabled: false
 
 banking:
+  service-keys:
+    callers:
+      ledger-service:
+        # A random key for each test run; tests read it from ServiceKeyProperties.
+        key: ${random.uuid}
+        endpoints:
+          - POST /internal/fraud/check
   jobs:
     # No timer in tests: a job firing in the middle of a test would change its data.
     scheduling-enabled: false
+  messaging:
+    listeners:
+      # Off: Spring keeps one context per test setup, and each would start its own listener on
+      # fraud.events. Only TransferOutcomeEventsTest turns it on, in a context closed after it.
+      # Careful: Spring 7 restarts a paused cached context with start(), which starts listeners
+      # anyway. RabbitTopologyTest, which reads the raw queue, stops them itself.
+      auto-startup: false
+    retry:
+      # A failing event is retried 3 times (EventConsumerConfiguration). 10 ms instead of 1 s keeps
+      # the test that sends one to the .dlq fast.
+      initial-interval: 10ms
+      max-interval: 50ms

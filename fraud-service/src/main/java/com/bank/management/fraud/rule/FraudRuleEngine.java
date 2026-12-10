@@ -23,7 +23,14 @@ public class FraudRuleEngine {
     }
 
     public RiskAssessment assess(TransferCheck check) {
-        Instant now = clock.instant();
+        return assess(check, clock.instant());
+    }
+
+    /**
+     * Same, at a moment the caller already read: the pre-check stamps its row and its alert with the
+     * same instant the rules judged.
+     */
+    public RiskAssessment assess(TransferCheck check, Instant now) {
         List<FraudRule> triggered = cache.rules().stream()
                 .filter(rule -> rule.triggers(check, history, now))
                 .toList();

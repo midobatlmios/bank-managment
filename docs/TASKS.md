@@ -522,17 +522,17 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §9 (Rules)
 - **Done when:** unit tests per rule with fixed `Clock` (night rule in Casablanca time).
 
-### [ ] 5.3 Pre-check endpoint
+### [x] 5.3 Pre-check endpoint
 - `POST /internal/fraud/check` (service key): save `check_request`, score, decision, create alert for REVIEW/BLOCK, outbox `fraud.alert.raised` for CRITICAL.
 - **Refs:** §9
 - **Done when:** tests for ALLOW, REVIEW (score 70 example), BLOCK; response time well under 300 ms locally.
 
-### [ ] 5.4 Transfer outcomes consumer
+### [x] 5.4 Transfer outcomes consumer
 - Consume `transfer.completed/failed/rejected` into `transfer_outcomes` (idempotent).
 - **Refs:** §9, §11
 - **Done when:** NEW_DESTINATION and REPEATED_FAILURES rules use this data in a test.
 
-### [ ] 5.5 Alerts API
+### [x] 5.5 Alerts API
 - List, get, my, assign (`fraud.alert.assigned`, §11: notification-service already tells the assignee, task 4.13), resolve (`fraud.alert.resolved`), customer response (DENIED → CRITICAL + `fraud.alert.raised`).
 - **Refs:** §9 (Endpoints, Rules of the workflow)
 - **Done when:** tests for each endpoint and for "answer only once".

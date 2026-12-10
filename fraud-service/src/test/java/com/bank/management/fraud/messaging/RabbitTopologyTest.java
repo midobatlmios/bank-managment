@@ -11,13 +11,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
- * Task 5.1: fraud-service creates its own queue at startup, bound to the three transfer outcomes, so
- * none is lost before its listener exists (task 5.4).
+ * Task 5.1: fraud-service creates its own queue at startup, bound to the three transfer outcomes.
+ *
+ * <p>These tests read the raw queue, so fraud's listener (task 5.4) must not take the messages first.
+ * {@code banking.messaging.listeners.auto-startup} keeps it off when the context starts, but that is not
+ * enough: Spring Framework 7 <i>pauses</i> a cached test context when another test class needs a
+ * different one, and restarts it with {@code start()} when it is reused, which starts every listener.
+ * So each test stops this context's listeners first.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -33,15 +39,19 @@ class RabbitTopologyTest {
     @Autowired
     private TopologyInitializer topologyInitializer;
 
+    @Autowired
+    private RabbitListenerEndpointRegistry listeners;
+
     /** Start from nothing, as on a fresh RabbitMQ, and prove the service declares it all itself. */
     @BeforeEach
     void declareFromScratch() {
+        listeners.getListenerContainers().forEach(container -> container.stop());
         amqpAdmin.deleteQueue(QUEUE);
         amqpAdmin.deleteQueue(QUEUE + BankingTopology.DEAD_LETTER_SUFFIX);
         topologyInitializer.run(null);
     }
 
-    /** No listener reads this queue yet: leave it empty for the next test class. */
+    /** Leave the queue empty for the next test class. */
     @AfterEach
     void emptyQueue() {
         amqpAdmin.purgeQueue(QUEUE, false);

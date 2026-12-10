@@ -16,6 +16,9 @@ public interface FraudHistory {
     /** True if a transfer from → to has ever COMPLETED (NEW_DESTINATION). */
     boolean hasCompletedTransfer(long fromAccountId, long toAccountId);
 
-    /** FAILED or REJECTED transfers from this account at or after {@code since} (REPEATED_FAILURES). */
+    /**
+     * FAILED or REJECTED transfers from this account at or after {@code since}, not counting the
+     * customer's own cancellations (REPEATED_FAILURES).
+     */
     int countFailuresSince(long fromAccountId, Instant since);
 }

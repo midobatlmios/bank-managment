@@ -165,7 +165,7 @@ class FraudSchemaTest {
 
     /** Resolved and resolved_at go together: no resolved alert without a date, no date on an open one. */
     @Test
-    void resolvedAlertHasAResolvedDate() {
+    void resolvedAlertHasAResolvedDateAndAResolver() {
         long id = insertAlert("HIGH", "REVIEW");
 
         assertCheckViolated("chk_fraud_alerts_resolved", () -> jdbcTemplate.update(
@@ -173,8 +173,12 @@ class FraudSchemaTest {
         assertCheckViolated("chk_fraud_alerts_resolved", () -> jdbcTemplate.update(
                 "UPDATE fraud_alerts SET resolved_at = ? WHERE id = ?", NOW, id));
 
-        jdbcTemplate.update(
-                "UPDATE fraud_alerts SET status = 'FALSE_POSITIVE', resolved_at = ? WHERE id = ?", NOW, id);
+        // Task 5.5: and by whom.
+        assertCheckViolated("chk_fraud_alerts_resolved_by", () -> jdbcTemplate.update(
+                "UPDATE fraud_alerts SET status = 'FALSE_POSITIVE', resolved_at = ? WHERE id = ?", NOW, id));
+
+        jdbcTemplate.update("UPDATE fraud_alerts SET status = 'FALSE_POSITIVE', resolved_at = ?, resolved_by = 2"
+                + " WHERE id = ?", NOW, id);
         assertThat(jdbcTemplate.queryForObject("SELECT status FROM fraud_alerts WHERE id = ?", String.class, id))
                 .isEqualTo("FALSE_POSITIVE");
     }

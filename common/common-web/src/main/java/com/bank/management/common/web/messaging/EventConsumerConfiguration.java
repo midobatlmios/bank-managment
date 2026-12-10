@@ -53,18 +53,22 @@ public class EventConsumerConfiguration {
      * replaces Boot's instead of sitting next to it.
      *
      * @param initialInterval the first pause; tests shorten it so a failing event doesn't take 7 s
+     * @param autoStartup     whether listeners start with the service (yes, except in tests that start
+     *                        them on purpose, so a test reading a raw queue doesn't race a listener)
      */
     @Bean
     SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
             ConnectionFactory connectionFactory,
             @Value("${banking.messaging.retry.initial-interval:1s}") Duration initialInterval,
-            @Value("${banking.messaging.retry.max-interval:10s}") Duration maxInterval) {
+            @Value("${banking.messaging.retry.max-interval:10s}") Duration maxInterval,
+            @Value("${banking.messaging.listeners.auto-startup:true}") boolean autoStartup) {
         SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
         factory.setConnectionFactory(connectionFactory);
         factory.setAdviceChain(retryInterceptor(initialInterval, maxInterval));
         // Also for an exception thrown outside the retry (none expected): never put it back at the
         // head of the queue, send it to the .dlq.
         factory.setDefaultRequeueRejected(false);
+        factory.setAutoStartup(autoStartup);
         return factory;
     }
 

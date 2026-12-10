@@ -1,4 +1,6 @@
 # Run for every Spring test class without any annotation:
-# CleanDatabaseListener wipes fraud_test and re-runs the migrations before each class.
+# - CleanDatabaseListener wipes fraud_test and re-runs the migrations before each class;
+# - TestClockResetListener puts the TestClock back to the real time after each test.
 org.springframework.test.context.TestExecutionListener=\
-com.bank.management.fraud.test.CleanDatabaseListener
+com.bank.management.fraud.test.CleanDatabaseListener,\
+com.bank.management.fraud.test.TestClockResetListener

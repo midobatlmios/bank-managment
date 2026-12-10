@@ -38,13 +38,17 @@ public class JdbcFraudHistory implements FraudHistory {
         return Boolean.TRUE.equals(found);
     }
 
-    /** Index {@code idx_transfer_outcomes_account_time}. */
+    /**
+     * Index {@code idx_transfer_outcomes_account_time}. A customer cancelling their own held transfer
+     * is published as FAILED with code CANCELLED: their choice, not a refusal, so it doesn't count.
+     */
     @Override
     public int countFailuresSince(long fromAccountId, Instant since) {
         return count(
                 """
                 SELECT COUNT(*) FROM transfer_outcomes
                 WHERE from_account_id = ? AND status IN ('FAILED', 'REJECTED') AND occurred_at >= ?
+                  AND (failure_code IS NULL OR failure_code <> 'CANCELLED')
                 """,
                 fromAccountId, Timestamp.from(since));
     }
