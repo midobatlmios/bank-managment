@@ -517,7 +517,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §9
 - **Done when:** app starts on 8083, rules are in the DB.
 
-### [ ] 5.2 Rule engine
+### [x] 5.2 Rule engine
 - A sealed interface `FraudRule` with one implementation per rule type; parameters parsed from JSON; rules cached 60 s and evicted on change.
 - **Refs:** §9 (Rules)
 - **Done when:** unit tests per rule with fixed `Clock` (night rule in Casablanca time).

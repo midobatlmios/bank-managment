@@ -756,6 +756,12 @@ How it runs (`ReconciliationService`):
 | NIGHT_ACTIVITY | 00:00–05:00 Casablanca time and amount ≥ 2,000 | 20 | Request |
 | REPEATED_FAILURES | 3 or more FAILED/REJECTED in the last hour | 30 | `transfer_outcomes` |
 
+Parameters as seeded (`fraud_rules.parameters`): HIGH_AMOUNT `minAmount`; VELOCITY `maxChecks`, `windowMinutes`; NEW_DESTINATION `minAmount`; NIGHT_ACTIVITY `startHour`, `endHour`, `timeZone`, `minAmount`; REPEATED_FAILURES `minFailures`, `windowMinutes`. How they are read (task 5.2):
+- VELOCITY: the current check isn't saved yet when the rules run, so it fires when `maxChecks` earlier checks are found (this one is then the 6th: "more than 5").
+- Time windows include their start: a check exactly 10 minutes old still counts. The night window includes `startHour` and excludes `endHour` (00:00–04:59:59) and may cross midnight (22 → 5).
+- Each rule is a record implementing the sealed interface `FraudRule`; rules read the past through a `FraudHistory` interface, so unit tests need no database.
+- A row whose parameters can't be read is skipped (and logged as an error); the other rules keep working.
+
 **Score** = sum of weights, capped at 100.
 
 | Score | Decision | Severity |
