@@ -33,6 +33,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- Tracing (DESIGN §2, task 6.2): Micrometer Tracing with Brave, spans sent to Zipkin. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-zipkin</artifactId>
+        </dependency>
         <!-- Rate limiting (DESIGN §6.4): Bucket4j counts, Caffeine forgets callers that left. -->
         <dependency>
             <groupId>com.bucket4j</groupId>

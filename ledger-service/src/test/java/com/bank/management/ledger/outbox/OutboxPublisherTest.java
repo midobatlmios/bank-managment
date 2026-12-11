@@ -11,6 +11,9 @@ import com.bank.management.common.web.outbox.OutboxService;
 import com.bank.management.ledger.test.TestClock;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -77,6 +80,12 @@ class OutboxPublisherTest {
     private MeterRegistry meterRegistry;
 
     @Autowired
+    private Tracer tracer;
+
+    @Autowired
+    private Propagator propagator;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     @Autowired
@@ -139,6 +148,42 @@ class OutboxPublisherTest {
         // One sample per confirmed event, each 3 seconds: written at NOW, confirmed at NOW + 3 s.
         assertThat(lag.count()).isEqualTo(before + 2);
         assertThat(lag.totalTime(TimeUnit.SECONDS) - totalBefore).isEqualTo(6.0);
+    }
+
+    @Test
+    void anEventWrittenInsideATraceIsPublishedInTheSameTrace() {
+        Span request = tracer.nextSpan().name("POST /api/transfers").start();
+        try (Tracer.SpanInScope scope = tracer.withSpan(request)) {
+            addEvents(1);
+        } finally {
+            request.end();
+        }
+        assertThat(jdbcTemplate.queryForObject("SELECT trace_context FROM outbox_events", String.class))
+                .startsWith("traceparent=00-" + request.context().traceId() + "-" + request.context().spanId());
+
+        // Published later, from no trace at all: like the real timer thread.
+        assertThat(publisher.publishPending()).isEqualTo(1);
+
+        Message message = rabbitTemplate.receive(queue.getName(), 5_000);
+        assertThat(message).isNotNull();
+        String traceparent = message.getMessageProperties().getHeader("traceparent");
+        // 00-<trace id>-<span id>-<flags>: same trace, but the span is the new "publish" span, so a
+        // consumer's span hangs under it, under the request.
+        String[] parts = traceparent.split("-");
+        assertThat(parts[1]).isEqualTo(request.context().traceId());
+        assertThat(parts[2]).isNotEqualTo(request.context().spanId());
+    }
+
+    @Test
+    void anEventWrittenOutsideAnyTraceIsPublishedWithoutATraceHeader() {
+        assertThat(tracer.currentSpan()).isNull();
+        addEvents(1);
+
+        assertThat(publisher.publishPending()).isEqualTo(1);
+
+        Message message = rabbitTemplate.receive(queue.getName(), 5_000);
+        assertThat(message).isNotNull();
+        assertThat(message.getMessageProperties().getHeaders()).doesNotContainKey("traceparent");
     }
 
     @Test
@@ -282,7 +327,7 @@ class OutboxPublisherTest {
 
     private OutboxPublisher publisherWith(RabbitTemplate template) {
         return new OutboxPublisher(jdbcTemplate, transactionManager, template, clock,
-                new SimpleMeterRegistry(), Duration.ofSeconds(2));
+                new SimpleMeterRegistry(), propagator, Duration.ofSeconds(2));
     }
 
     private void bindQueue() {

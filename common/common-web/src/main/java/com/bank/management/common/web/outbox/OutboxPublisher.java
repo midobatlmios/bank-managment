@@ -5,6 +5,8 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.propagation.Propagator;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -12,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -45,6 +48,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p><b>No ShedLock.</b> {@code SKIP LOCKED} is enough: a second instance skips the rows this one is
  * sending and takes the next ones.
+ *
+ * <p><b>Tracing (task 6.2).</b> Each event carries the trace of the request that wrote it
+ * ({@link TraceContext}). Sending it opens a short "publish" span inside that trace and puts the span's
+ * {@code traceparent} on the message, so the consumers continue the same trace. Spring's own
+ * RabbitTemplate observation stays off: it would take the timer's context, not the event's.
  */
 public class OutboxPublisher {
     static final int BATCH_SIZE = 100;
@@ -60,6 +68,7 @@ public class OutboxPublisher {
     private final Duration confirmTimeout;
     private final Counter failedCounter;
     private final Timer publishLag;
+    private final Propagator propagator;
 
     /** True while RabbitMQ is unreachable, to log it once and not every second. */
     private volatile boolean brokerDown;
@@ -70,6 +79,7 @@ public class OutboxPublisher {
             RabbitTemplate rabbitTemplate,
             Clock clock,
             MeterRegistry meterRegistry,
+            Propagator propagator,
             Duration confirmTimeout) {
         if (!rabbitTemplate.getConnectionFactory().isPublisherConfirms()) {
             // Without confirms no answer would ever come, and no row would ever become SENT.
@@ -82,6 +92,7 @@ public class OutboxPublisher {
         this.rabbitTemplate = rabbitTemplate;
         this.clock = clock;
         this.confirmTimeout = confirmTimeout;
+        this.propagator = propagator;
         // Micrometer names use dots; Prometheus shows them as outbox_pending and outbox_failed_total.
         Gauge.builder("outbox.pending", this, OutboxPublisher::countPending)
                 .description("Events waiting to be published")
@@ -143,6 +154,7 @@ public class OutboxPublisher {
                 case REFUSED -> refusals.add(new Refusal(message.row(), answer.reason()));
                 case NONE -> unanswered++;
             }
+            endPublishSpan(message.span(), answer);
         }
 
         Instant now = Instant.now(clock);
@@ -165,7 +177,7 @@ public class OutboxPublisher {
     private List<OutboxRow> lockBatch() {
         return jdbcTemplate.query(
                 """
-                SELECT id, event_id, event_type, routing_key, payload, attempts, created_at
+                SELECT id, event_id, event_type, routing_key, payload, attempts, created_at, trace_context
                 FROM outbox_events
                 WHERE status = 'PENDING' AND next_attempt_at <= ?
                 ORDER BY id
@@ -179,7 +191,8 @@ public class OutboxPublisher {
                         resultSet.getString("routing_key"),
                         resultSet.getString("payload"),
                         resultSet.getInt("attempts"),
-                        resultSet.getTimestamp("created_at").toInstant()),
+                        resultSet.getTimestamp("created_at").toInstant(),
+                        resultSet.getString("trace_context")),
                 Timestamp.from(Instant.now(clock)));
     }
 
@@ -196,12 +209,13 @@ public class OutboxPublisher {
             rabbitTemplate.invoke(operations -> {
                 for (OutboxRow row : rows) {
                     CorrelationData correlation = new CorrelationData(row.eventId());
+                    Span span = startPublishSpan(row);
                     try {
                         rabbitTemplate.send(
-                                BankingTopology.EVENTS_EXCHANGE, row.routingKey(), toMessage(row), correlation);
-                        outgoing.add(new Outgoing(row, correlation, null));
+                                BankingTopology.EVENTS_EXCHANGE, row.routingKey(), toMessage(row, span), correlation);
+                        outgoing.add(new Outgoing(row, correlation, null, span));
                     } catch (AmqpException exception) {
-                        outgoing.add(new Outgoing(row, correlation, exception.getMessage()));
+                        outgoing.add(new Outgoing(row, correlation, exception.getMessage(), span));
                         break;
                     }
                 }
@@ -214,8 +228,39 @@ public class OutboxPublisher {
         return outgoing;
     }
 
-    private static Message toMessage(OutboxRow row) {
-        return MessageBuilder.withBody(row.payload().getBytes(StandardCharsets.UTF_8))
+    /** Null for an event written outside any trace (e.g. by a job with tracing off): it goes without one. */
+    private Span startPublishSpan(OutboxRow row) {
+        if (row.traceContext() == null) {
+            return null;
+        }
+        return propagator.extract(TraceContext.decode(row.traceContext()), Map::get)
+                .name("publish " + row.eventType())
+                .kind(Span.Kind.PRODUCER)
+                .remoteServiceName("rabbitmq")
+                .tag("messaging.destination", BankingTopology.EVENTS_EXCHANGE)
+                .tag("messaging.routing_key", row.routingKey())
+                .tag("event.id", row.eventId())
+                .start();
+    }
+
+    private static void endPublishSpan(Span span, Answer answer) {
+        if (span == null) {
+            return;
+        }
+        span.tag("outbox.answer", answer.kind().name());
+        if (answer.kind() == AnswerKind.REFUSED) {
+            span.error(new IllegalStateException(String.valueOf(answer.reason())));
+        }
+        span.end();
+    }
+
+    private Message toMessage(OutboxRow row, Span span) {
+        MessageBuilder builder = MessageBuilder.withBody(row.payload().getBytes(StandardCharsets.UTF_8));
+        if (span != null) {
+            // traceparent (W3C): the consumer's span becomes a child of this publish span.
+            propagator.inject(span.context(), builder, MessageBuilder::setHeader);
+        }
+        return builder
                 .setContentType(MessageProperties.CONTENT_TYPE_JSON)
                 .setContentEncoding(StandardCharsets.UTF_8.name())
                 .setMessageId(row.eventId())
@@ -295,11 +340,11 @@ public class OutboxPublisher {
 
     private record OutboxRow(
             long id, String eventId, String eventType, String routingKey, String payload, int attempts,
-            Instant createdAt) {
+            Instant createdAt, String traceContext) {
     }
 
-    /** {@code sendError}: why the send itself threw, or null when the message left. */
-    private record Outgoing(OutboxRow row, CorrelationData correlation, String sendError) {
+    /** {@code sendError}: why the send itself threw, or null when the message left. {@code span} may be null. */
+    private record Outgoing(OutboxRow row, CorrelationData correlation, String sendError, Span span) {
     }
 
     private record Refusal(OutboxRow row, String reason) {

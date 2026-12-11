@@ -231,7 +231,7 @@ account_freezes: type (MANUAL | FRAUD | NEGATIVE_BALANCE), reason, external_ref,
 ```
 outbox_events: event_id (UUID, unique), aggregate_type, aggregate_id, aggregate_version,
                event_type, routing_key, payload MEDIUMTEXT, status (PENDING|SENT|FAILED),
-               attempts, next_attempt_at, created_at, sent_at
+               attempts, next_attempt_at, created_at, sent_at, trace_context
 ```
 
 - The event row is inserted in the same transaction as the business change.
@@ -244,6 +244,7 @@ outbox_events: event_id (UUID, unique), aggregate_type, aggregate_id, aggregate_
 - A batch is sent on one channel, in `id` order. Order is still not guaranteed after a retry, so consumers use `aggregateVersion` (§5.5).
 - Turned on per service by importing `OutboxPublisherConfiguration` (common-web).
 - Delivery is **at least once**, so consumers must deduplicate.
+- **Tracing** (task 6.2): `trace_context` keeps the trace headers of the request that wrote the event (`traceparent=…`, NULL outside a trace). The publisher sends later, from its timer, where that trace is gone: it opens a short `publish <event type>` span inside the saved trace and puts that span's `traceparent` on the message. Listeners have observation on (`EventConsumerConfiguration`), so each delivery continues the same trace. Spring's own RabbitTemplate observation stays off: it would use the timer's context. A trace header that doesn't fit means "no trace", never a failed business transaction.
 
 ### 5.5 Event envelope
 

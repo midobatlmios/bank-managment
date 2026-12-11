@@ -34,3 +34,11 @@ banking:
     # No timer in tests: a job firing in the middle of a test would change its data.
     # Tests call the jobs directly, with a pinned TestClock.
     scheduling-enabled: false
+
+management:
+  tracing:
+    export:
+      zipkin:
+        # Tests trace for real (the outbox tests check the traceparent), but never send to Zipkin.
+        # Not management.tracing.export.enabled: in Boot 4 that one also turns propagation off.
+        enabled: false

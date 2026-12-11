@@ -29,3 +29,11 @@ banking:
       # the test that sends one to the .dlq fast.
       initial-interval: 10ms
       max-interval: 50ms
+
+management:
+  tracing:
+    export:
+      zipkin:
+        # Tests trace for real (the outbox tests check the traceparent), but never send to Zipkin.
+        # Not management.tracing.export.enabled: in Boot 4 that one also turns propagation off.
+        enabled: false

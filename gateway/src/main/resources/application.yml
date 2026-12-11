@@ -47,6 +47,22 @@ server:
   address: ${SERVER_ADDRESS:127.0.0.1}
 
 management:
+  tracing:
+    sampling:
+      # Every request is traced: Boot keeps only 10% by default. Lower it for the load tests (Phase 6).
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      zipkin:
+        # Zipkin on this machine (DESIGN §17). Spans leave in the background, in batches: with Zipkin
+        # down only the spans are lost, requests don't wait or fail.
+        endpoint: ${ZIPKIN_ENDPOINT:http://127.0.0.1:9411/api/v2/spans}
+  observations:
+    enable:
+      # Not traced: scheduled timers (the outbox publisher alone fires every second, an empty trace
+      # each time) and Spring Security's ~10 spans per request. A transfer's trace then shows the
+      # services, the fraud call and the events, not the plumbing.
+      tasks.scheduled: false
+      spring.security: false
   endpoints:
     web:
       exposure:

@@ -31,3 +31,11 @@ banking:
     generate-ephemeral-key: true
   jobs:
     scheduling-enabled: false
+
+management:
+  tracing:
+    export:
+      zipkin:
+        # Tests trace for real (the outbox tests check the traceparent), but never send to Zipkin.
+        # Not management.tracing.export.enabled: in Boot 4 that one also turns propagation off.
+        enabled: false

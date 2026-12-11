@@ -1,0 +1,9 @@
+# Read in addition to src/main/resources/application.yml (Spring loads classpath:/config/ after
+# classpath:/), and only in tests. A test application.yml would hide the real one instead.
+management:
+  tracing:
+    export:
+      zipkin:
+        # Tests trace for real (the outbox tests check the traceparent), but never send to Zipkin.
+        # Not management.tracing.export.enabled: in Boot 4 that one also turns propagation off.
+        enabled: false

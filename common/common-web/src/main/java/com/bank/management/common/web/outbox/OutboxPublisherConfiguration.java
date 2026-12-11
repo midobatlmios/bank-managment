@@ -1,6 +1,7 @@
 package com.bank.management.common.web.outbox;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.propagation.Propagator;
 import java.time.Clock;
 import java.time.Duration;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -24,13 +25,15 @@ public class OutboxPublisherConfiguration {
             PlatformTransactionManager transactionManager,
             RabbitTemplate rabbitTemplate,
             ObjectProvider<Clock> clock,
-            MeterRegistry meterRegistry) {
+            MeterRegistry meterRegistry,
+            ObjectProvider<Propagator> propagator) {
         return new OutboxPublisher(
                 jdbcTemplate,
                 transactionManager,
                 rabbitTemplate,
                 clock.getIfAvailable(Clock::systemUTC),
                 meterRegistry,
+                propagator.getIfAvailable(() -> Propagator.NOOP),
                 CONFIRM_TIMEOUT);
     }
 }

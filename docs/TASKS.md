@@ -577,7 +577,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §14
 - **Done when:** every metric shows a value after a few transfers.
 
-### [ ] 6.2 Tracing
+### [x] 6.2 Tracing
 - Micrometer Tracing → Zipkin; traces cross gateway → ledger → fraud and through RabbitMQ.
 - **Refs:** §2
 - **Done when:** one transfer shows a single trace across services in the Zipkin UI.

@@ -69,6 +69,10 @@ public class EventConsumerConfiguration {
         // head of the queue, send it to the .dlq.
         factory.setDefaultRequeueRejected(false);
         factory.setAutoStartup(autoStartup);
+        // Tracing (task 6.2): each delivery gets a span, a child of the traceparent the outbox publisher
+        // put on the message. Boot's spring.rabbitmq.listener.simple.observation-enabled doesn't reach
+        // this factory: it replaces Boot's, so it says it here.
+        factory.setObservationEnabled(true);
         return factory;
     }
 
