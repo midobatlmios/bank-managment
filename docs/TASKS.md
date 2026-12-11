@@ -572,7 +572,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 
 # Phase 6 — Measure
 
-### [ ] 6.1 Metrics
+### [x] 6.1 Metrics
 - Custom Micrometer metrics from §14; expose `/actuator/prometheus` or read them via `/actuator/metrics`.
 - **Refs:** §14
 - **Done when:** every metric shows a value after a few transfers.
@@ -614,41 +614,155 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 
 ---
 
-# Phase 7 — Frontend (optional)
+# Phase 7 — Frontend
 
-### [ ] 7.1 Setup
-- Vite + React, MUI, React Router, Redux Toolkit + RTK Query, React Hook Form + zod.
-- Base query with the access token in memory, `credentials: include`, single shared refresh on 401.
+React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task is **one screen or one piece of plumbing**, with its own tests (Vitest + React Testing Library, the API mocked with MSW). A task is done when its "Done when" line is true and `npm run check` passes in `frontend/` (lint, typecheck, tests, build); `mvn verify` too if a backend file changed.
+
+## Foundation
+
+### [ ] 7.1 Project skeleton
+- Vite + React + TypeScript in `frontend/`, ESLint, Vitest + React Testing Library + MSW.
+- `npm run check` = lint + typecheck + tests + build.
 - **Refs:** §15
-- **Done when:** a page calls `/api/products` through the gateway.
+- **Done when:** a test renders the app and `npm run check` passes.
 
-### [ ] 7.2 Auth pages
-- Login, Signup, Forgot/Reset password, logout, protected routes by role.
-- **Done when:** login survives a page reload through the refresh cookie.
+### [ ] 7.2 Theme and app shell
+- MUI theme, top bar, side menu, React Router, a 404 page.
+- **Done when:** a test shows each route rendered inside the shell.
 
-### [ ] 7.3 Customer: dashboard and statements
-- Accounts and balances, statement with paging and CSV download, money formatting.
-- **Done when:** a customer can see all their data.
+### [ ] 7.3 API base and first call
+- Redux Toolkit store, RTK Query base query, Vite dev proxy to the gateway (8080), a public Products page.
+- **Refs:** §15
+- **Done when:** the page lists `/api/products` through the gateway.
 
-### [ ] 7.4 Customer: transfers
-- Transfer form with account lookup, idempotency key rules from §15, result page for each status, transfer list, alerts "Was this you?".
+### [ ] 7.4 Error handling
+- Read the error body (§12): field errors go onto the form's fields; other errors show in a snackbar; one place handles 403, 404 and 5xx.
+- **Refs:** §12
+- **Done when:** tests for a 400 with field errors, a 409 and a 503.
+
+### [ ] 7.5 Money and dates
+- Money with `Intl.NumberFormat` and the account currency; dates in Casablanca time.
+- **Refs:** §3 Core rules (rule 7, time), §15
+- **Done when:** unit tests: negative amounts, 0.10, thousands separators, a date around midnight.
+
+## Auth
+
+### [ ] 7.6 Login page
+- Login form; the access token lives in memory only, the user in a Redux slice; a clear message for a wrong password; `mustChangePassword` sends to the change-password page.
+- **Refs:** §6.1, §15
+- **Done when:** after login the user's name shows, and a test proves the token is never in `localStorage`.
+
+### [ ] 7.7 Refresh and logout
+- On a 401, one shared `/auth/refresh` (requests that fail at the same time wait for it), then retry once; if the refresh fails, log out. Refresh once at startup. Logout button.
+- **Refs:** §15
+- **Done when:** a page reload keeps you logged in (through the refresh cookie), and an MSW test shows two parallel 401s make one refresh call.
+
+### [ ] 7.8 Roles and change password
+- Protected routes by role (CUSTOMER, EMPLOYEE, ADMIN); change-password page.
+- **Refs:** §6.3
+- **Done when:** a customer opening a back-office URL gets the 403 page, and an employee on first login must change the password before anything else.
+
+### [ ] 7.9 Signup
+- Signup form; the zod rules mirror the backend's; a "KYC pending" page after signing up.
+- **Done when:** a field error from the server shows on the right field.
+
+### [ ] 7.10 Forgot and reset password
+- Forgot-password form and the reset page from the email link.
+- **Done when:** a reset works with the link from the email (Mailtrap).
+
+## Customer
+
+### [ ] 7.11 Dashboard
+- My accounts and balances; open a new account.
+- **Done when:** a new verified customer opens an account and sees 0.00.
+
+### [ ] 7.12 Statement
+- Statement per account, with paging and a date filter.
+- **Done when:** the paging matches the API's `totalPages`.
+
+### [ ] 7.13 Statement CSV
+- Download the statement from `/statement/export`.
+- **Done when:** the file opens and its amounts are exact.
+
+### [ ] 7.14 Transfer form
+- Destination lookup (masked name), zod validation, the account's limits shown.
+- **Done when:** an unknown account number shows the lookup's "not found" message.
+
+### [ ] 7.15 Send and result
+- Idempotency key rules from §15: a new key when the user presses Send; the same key only for an automatic retry after a network error or 5xx; a new key after any final answer.
+- A result page for each answer: 201 COMPLETED, 202 ON_HOLD, 422 (rejected, limits, funds).
+- **Refs:** §15, §8.5
 - **Done when:** double-clicking Send creates one transfer.
 
-### [ ] 7.5 Notifications
-- List, read, preferences, live badge via stream ticket + SSE.
+### [ ] 7.16 Transfer list and details
+- `/transfers/my`, a transfer's details, cancel a held transfer.
+- **Done when:** cancelling a hold shows it FAILED with code CANCELLED.
+
+### [ ] 7.17 Alerts "Was this you?"
+- `/fraud/alerts/my`; the customer answers once.
+- **Refs:** §9
+- **Done when:** a second answer is refused with the 409 message.
+
+### [ ] 7.18 Profile
+- `/users/me`: personal data and KYC status.
+- **Done when:** the profile shows the customer's data and KYC status.
+
+## Notifications
+
+### [ ] 7.19 Notifications page
+- List, mark one read, mark all read, preferences.
+- **Refs:** §10
+- **Done when:** marking one read lowers the unread count.
+
+### [ ] 7.20 Live badge
+- Stream ticket + SSE, reconnect after a drop.
+- **Refs:** §10
 - **Done when:** the badge updates without reload after a transfer.
 
-### [ ] 7.6 Back office: KYC and customers
-- KYC queue, customer search and details.
-- **Done when:** an employee can verify a new customer.
+## Back office
 
-### [ ] 7.7 Back office: cash desk
-- Deposit / withdrawal form, approvals list.
+### [ ] 7.21 Staff shell
+- Back-office menu by role (EMPLOYEE, ADMIN).
+- **Done when:** an employee doesn't see the admin entries.
+
+### [ ] 7.22 KYC queue
+- Users with KYC PENDING; verify or reject.
+- **Done when:** an employee verifies a new customer.
+
+### [ ] 7.23 Customer search and details
+- Search users, a user's details and accounts, open an account for them.
+- **Done when:** an employee finds a customer by email and opens an account for them.
+
+### [ ] 7.24 Cash desk
+- Deposit and withdrawal form, with an idempotency key.
+- **Refs:** §8.4 (Cash desk)
+- **Done when:** a 1,000 deposit shows on the customer's statement.
+
+### [ ] 7.25 Approvals
+- Pending cash operations; approve or reject (four-eyes).
 - **Done when:** a 60,000 deposit needs a second employee.
 
-### [ ] 7.8 Back office: risk and admin
-- Held transfers and fraud alerts, freezes, reconciliation runs, products, staff creation.
-- **Done when:** the full demo from §18 Phase 7 works in the browser.
+### [ ] 7.26 Fraud alerts and held transfers
+- Alerts list with filters, details (score, rules), assign (admin), resolve; held transfers.
+- **Refs:** §9
+- **Done when:** resolving FALSE_POSITIVE completes the held transfer (scenario 1 of `fraud.http`, in the browser).
+
+### [ ] 7.27 Freezes
+- Active freezes on an account; add and release.
+- **Refs:** §5.3
+- **Done when:** a FRAUD freeze shows, and is gone after its alert is resolved (scenario 2 of `fraud.http`).
+
+### [ ] 7.28 Admin: accounts and staff
+- Account limits, close an account, create staff, lock and unlock users.
+- **Done when:** an admin creates an employee and sees the temporary password once.
+
+### [ ] 7.29 Admin: products, rules and reconciliation
+- Products, fraud rules and stats, reconciliation runs.
+- **Done when:** a reconciliation run started in the browser shows OK.
+
+### [ ] 7.30 Full demo in the browser
+- The §18 Phase 7 demo written as a checklist in `docs/`.
+- **Done when:** signup → KYC → deposit → transfer → fraud hold → resolve works in the browser.
 
 ---
 

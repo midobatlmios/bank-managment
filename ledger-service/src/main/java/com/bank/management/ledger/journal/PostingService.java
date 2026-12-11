@@ -10,6 +10,7 @@ import com.bank.management.ledger.account.AccountFreezeService;
 import com.bank.management.ledger.account.LedgerAccount;
 import com.bank.management.ledger.account.LedgerAccountRepository;
 import com.bank.management.ledger.account.SystemAccountIds;
+import com.bank.management.ledger.metrics.LedgerMetrics;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Clock;
@@ -38,6 +39,7 @@ public class PostingService {
     private final EntityManager entityManager;
     private final SystemAccountIds systemAccountIds;
     private final Clock clock;
+    private final LedgerMetrics metrics;
 
     public PostingService(
             LedgerAccountRepository accountRepository,
@@ -47,8 +49,10 @@ public class PostingService {
             AccountFreezeService freezeService,
             EntityManager entityManager,
             SystemAccountIds systemAccountIds,
-            Clock clock) {
+            Clock clock,
+            LedgerMetrics metrics) {
         this.clock = clock;
+        this.metrics = metrics;
         this.accountRepository = accountRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.postingRepository = postingRepository;
@@ -94,7 +98,10 @@ public class PostingService {
                 .toList();
         List<LedgerAccount> lockedCustomers = customerIds.isEmpty()
                 ? List.of()
-                : accountRepository.findCustomerAccountsByIdInForUpdate(customerIds);
+                // Timed (lock.wait, DESIGN §14). Inside a transfer the accounts are already locked, so
+                // this one is near zero; deposits, cash and jobs really wait here.
+                : metrics.timeLockWait("posting",
+                        () -> accountRepository.findCustomerAccountsByIdInForUpdate(customerIds));
         for (LedgerAccount account : lockedCustomers) {
             entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE);
         }

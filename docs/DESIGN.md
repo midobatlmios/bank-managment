@@ -1,6 +1,6 @@
 # Bank Management — Ledger & Payments Engine
 
-Java 17 · Spring Boot 4 · MySQL 8 · RabbitMQ · React (optional)
+Java 17 · Spring Boot 4 · MySQL 8 · RabbitMQ · React + TypeScript
 A personal learning project: a small banking backend built to be **correct under concurrency**, with real double-entry accounting, idempotent payments, reliable events and measured performance.
 
 ---
@@ -42,7 +42,7 @@ A personal learning project: a small banking backend built to be **correct under
 | API docs | springdoc-openapi 3.x (the line for Boot 4), Swagger UI per service |
 | Tests | JUnit 5, AssertJ, Mockito, MockMvc, WireMock, Awaitility, real MySQL test schemas |
 | Load tests | k6 |
-| Frontend (optional) | React + Vite, MUI, RTK Query, React Hook Form + zod |
+| Frontend | React + TypeScript + Vite, MUI, RTK Query, React Hook Form + zod |
 | Build | Maven multi-module |
 
 Not used on purpose in v1: Eureka and Config Server (fixed URLs and environment variables are enough for 4 services), Tailwind (conflicts with MUI), H2 (does not run MySQL migrations faithfully).
@@ -1073,6 +1073,8 @@ After each run: run the reconciliation and record the results.
 ### Metrics to add (Micrometer)
 `transfers_total{status}`, `transfer_duration_seconds` (histogram), `fraud_check_duration_seconds`, `fraud_fallback_total`, `outbox_pending` (gauge), `outbox_failed_total`, `outbox_publish_lag_seconds`, `lock_wait_seconds`, HikariCP pool metrics.
 
+Read them on the ledger at `/actuator/metrics/<name>` (ADMIN token), with Micrometer's dotted names: `transfers`, `transfer.duration`, `fraud.check.duration`, `fraud.fallback{action=sent|held}`, `outbox.pending`, `outbox.failed`, `outbox.publish.lag`, `lock.wait{where=transfer|posting}`, `hikaricp.*`. Timers also give p50/p95/p99 as `<name>.percentile?tag=phi:0.95`. Only new transfer requests are counted (not idempotent replays); the fraud timer covers the pre-check of a new transfer, open circuit breaker included. The class is `LedgerMetrics`; the outbox ones are in `OutboxPublisher`.
+
 ### Experiments (keep the results in `docs/results/`)
 
 | # | Change | Question |
@@ -1092,9 +1094,11 @@ After each run: run the reconciliation and record the results.
 
 ---
 
-## 15. Frontend (optional, Phase 7)
+## 15. Frontend (Phase 7)
 
-React + Vite, MUI, RTK Query, React Hook Form + zod. Talks only to the gateway.
+React + TypeScript + Vite, MUI, Redux Toolkit + RTK Query, React Hook Form + zod, in `frontend/`. Talks only to the gateway.
+
+- Tests: Vitest + React Testing Library, the API mocked with MSW. The check is `npm run check` in `frontend/` (lint, typecheck, tests, build).
 
 - **Customer**: Login, Signup, Dashboard (accounts and balances), Statement, New transfer, Transfer details, Alerts ("Was this you?"), Notifications, Profile.
 - **Back office**: KYC queue, Customer search, Cash desk + approvals, Held transfers / fraud alerts, Freezes, Reconciliation runs, Products.
@@ -1168,7 +1172,7 @@ Go at your own pace. The week counts are only a guide.
 | **4. Events** | 1.5 | RabbitMQ topology, outbox publisher (ledger rows exist since Phase 1), outbox in auth, notification-service with user directory, emails, SSE | Kill RabbitMQ, make transfers, restart it: every event still arrives, exactly once in effect |
 | **5. Fraud** | 1 | fraud-service replaces the fraud stub: pre-check with fail policy, holds, alerts, freeze and release through events | Test: fraud down → small transfers pass, big ones are held, then released by the recheck job |
 | **6. Measure** | 1 | Metrics, Zipkin, k6 scenarios, the 6 experiments, results written down | Results table filled in, reconciliation OK after every run |
-| **7. Frontend** | 1.5 | Optional React app | Full demo: signup → KYC → deposit → transfer → fraud hold → resolve |
+| **7. Frontend** | 3 | React app (TypeScript), 30 small tasks | Full demo: signup → KYC → deposit → transfer → fraud hold → resolve |
 | **8. Polish** | 0.5 | README with diagram, ADRs, Swagger descriptions, demo video | Someone else can run it from the README |
 
 ---

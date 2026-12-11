@@ -9,6 +9,7 @@ import com.bank.management.ledger.idempotency.IdempotencyKeys;
 import com.bank.management.ledger.idempotency.IdempotencyRecord;
 import com.bank.management.ledger.idempotency.IdempotencyReplayException;
 import com.bank.management.ledger.idempotency.IdempotencyService;
+import com.bank.management.ledger.metrics.LedgerMetrics;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.Set;
@@ -44,21 +45,25 @@ public class TransferService {
     private final TransferTransactionService transactionService;
     private final FraudClient fraudClient;
     private final ObjectMapper objectMapper;
+    private final LedgerMetrics metrics;
 
     public TransferService(
             IdempotencyService idempotencyService,
             TransferPreCheckService preCheckService,
             TransferTransactionService transactionService,
             FraudClient fraudClient,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            LedgerMetrics metrics) {
         this.idempotencyService = idempotencyService;
         this.preCheckService = preCheckService;
         this.transactionService = transactionService;
         this.fraudClient = fraudClient;
         this.objectMapper = objectMapper;
+        this.metrics = metrics;
     }
 
     public TransferResult create(long userId, String idempotencyKey, TransferRequest request) {
+        long startNanos = System.nanoTime();
         // Step 1 (the body was already checked by @Valid in the controller).
         IdempotencyKeys.requireValid(idempotencyKey);
 
@@ -74,6 +79,25 @@ public class TransferService {
         // Step 3: read-only checks (their 400/404/422 are not stored, see §5.1 point 4).
         CheckedTransfer checked = preCheckService.check(userId, request);
 
+        // From here on a transfer row is saved (or a parallel twin's answer is returned), so this is
+        // the point where we measure. A 503 or a bug escapes uncounted: no transfer exists for it.
+        try {
+            TransferResult result = createChecked(checked, scope, idempotencyKey, requestHash);
+            metrics.transferFinished(result.body().status().name(), startNanos);
+            return result;
+        } catch (BusinessException failure) {
+            if (failure.getErrorCode() == ErrorCode.TRANSFER_REJECTED) {
+                metrics.transferFinished(TransferStatus.REJECTED.name(), startNanos);
+            } else if (BUSINESS_FAILURES.contains(failure.getErrorCode())) {
+                metrics.transferFinished(TransferStatus.FAILED.name(), startNanos);
+            }
+            throw failure;
+        }
+    }
+
+    /** Steps 4 to 7, for a request that passed the read-only checks. */
+    private TransferResult createChecked(
+            CheckedTransfer checked, String scope, String idempotencyKey, String requestHash) {
         // Step 4.
         String reference = UUID.randomUUID().toString();
         Saved saved = new Saved(checked, reference, scope, idempotencyKey, requestHash);
@@ -86,8 +110,10 @@ public class TransferService {
                 // The fraud service is down. Big amounts wait; small ones go ahead, because
                 // for them the cost of blocking every customer is worse than the risk.
                 if (checked.amount().compareTo(UNCHECKED_LIMIT) >= 0) {
+                    metrics.fraudFallback(LedgerMetrics.FALLBACK_HELD);
                     return saved.held(fraud, HoldReason.FRAUD_UNAVAILABLE);
                 }
+                metrics.fraudFallback(LedgerMetrics.FALLBACK_SENT);
             }
             case REVIEW -> {
                 return saved.held(fraud, HoldReason.FRAUD_REVIEW);
@@ -135,16 +161,22 @@ public class TransferService {
 
     /** UNCHECKED means "the fraud service could not answer"; it never comes from the service itself. */
     private FraudOutcome checkFraud(String reference, CheckedTransfer checked) {
+        long startNanos = System.nanoTime();
+        FraudOutcome outcome;
         try {
-            return FraudOutcome.of(fraudClient.check(new FraudCheckRequest(
+            outcome = FraudOutcome.of(fraudClient.check(new FraudCheckRequest(
                     reference,
                     checked.userId(),
                     checked.sourceAccountId(),
                     checked.destinationAccountId(),
                     checked.amount())));
         } catch (FraudUnavailableException unavailable) {
-            return FraudOutcome.unchecked();
+            outcome = FraudOutcome.unchecked();
         }
+        // Timed here, not in the HTTP client: the time the customer waits is what matters, and an
+        // open circuit breaker (an instant "unavailable") belongs in it too.
+        metrics.fraudCheckFinished(outcome.decision().name(), startNanos);
+        return outcome;
     }
 
     /** Give back exactly what the first request got: the same 2xx body, or the same error. */

@@ -52,6 +52,9 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/swagger-ui/**", "/v3/api-docs/**")
                         .permitAll()
+                        // Metrics show load and timings of the whole bank: for the admin only.
+                        .requestMatchers("/actuator/metrics", "/actuator/metrics/**")
+                        .hasRole("ADMIN")
                         // Only the product list is public. Without the GET, POST /api/products
                         // was "permitted" here too, so an anonymous caller reached @PreAuthorize
                         // and got 403 instead of 401 (found by EndpointRoleMatrixTest).

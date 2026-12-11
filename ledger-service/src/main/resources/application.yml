@@ -52,7 +52,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # metrics: the DESIGN §14 measurements (task 6.1), admin only (SecurityConfiguration).
+        include: health,info,metrics
   endpoint:
     health:
       show-details: never

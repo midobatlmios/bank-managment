@@ -4,6 +4,7 @@ import com.bank.management.common.web.messaging.BankingTopology;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -58,6 +59,7 @@ public class OutboxPublisher {
     private final Clock clock;
     private final Duration confirmTimeout;
     private final Counter failedCounter;
+    private final Timer publishLag;
 
     /** True while RabbitMQ is unreachable, to log it once and not every second. */
     private volatile boolean brokerDown;
@@ -86,6 +88,13 @@ public class OutboxPublisher {
                 .register(meterRegistry);
         this.failedCounter = Counter.builder("outbox.failed")
                 .description("Events given up after " + MAX_ATTEMPTS + " attempts")
+                .register(meterRegistry);
+        // outbox_publish_lag_seconds: from the moment the event was written (inside the business
+        // transaction) to RabbitMQ's confirm. It shows how late consumers hear about things (§14).
+        this.publishLag = Timer.builder("outbox.publish.lag")
+                .description("Time from writing an event to RabbitMQ confirming it")
+                .publishPercentiles(0.5, 0.95, 0.99)
+                .publishPercentileHistogram()
                 .register(meterRegistry);
     }
 
@@ -121,18 +130,24 @@ public class OutboxPublisher {
 
         long deadline = System.nanoTime() + confirmTimeout.toNanos();
         List<Long> sentIds = new ArrayList<>();
+        List<Instant> sentCreatedAt = new ArrayList<>();
         List<Refusal> refusals = new ArrayList<>();
         int unanswered = 0;
         for (Outgoing message : outgoing) {
             Answer answer = waitForAnswer(message, deadline);
             switch (answer.kind()) {
-                case CONFIRMED -> sentIds.add(message.row().id());
+                case CONFIRMED -> {
+                    sentIds.add(message.row().id());
+                    sentCreatedAt.add(message.row().createdAt());
+                }
                 case REFUSED -> refusals.add(new Refusal(message.row(), answer.reason()));
                 case NONE -> unanswered++;
             }
         }
 
-        markSent(sentIds);
+        Instant now = Instant.now(clock);
+        markSent(sentIds, now);
+        sentCreatedAt.forEach(createdAt -> publishLag.record(Duration.between(createdAt, now)));
         // A lost connection also makes Spring report "refused" for everything still on its way.
         // That is an outage, not a verdict on these events: leave the rows as they are.
         if (!connection.isOpen()) {
@@ -150,7 +165,7 @@ public class OutboxPublisher {
     private List<OutboxRow> lockBatch() {
         return jdbcTemplate.query(
                 """
-                SELECT id, event_id, event_type, routing_key, payload, attempts
+                SELECT id, event_id, event_type, routing_key, payload, attempts, created_at
                 FROM outbox_events
                 WHERE status = 'PENDING' AND next_attempt_at <= ?
                 ORDER BY id
@@ -163,7 +178,8 @@ public class OutboxPublisher {
                         resultSet.getString("event_type"),
                         resultSet.getString("routing_key"),
                         resultSet.getString("payload"),
-                        resultSet.getInt("attempts")),
+                        resultSet.getInt("attempts"),
+                        resultSet.getTimestamp("created_at").toInstant()),
                 Timestamp.from(Instant.now(clock)));
     }
 
@@ -232,8 +248,8 @@ public class OutboxPublisher {
         }
     }
 
-    private void markSent(List<Long> ids) {
-        Timestamp now = Timestamp.from(Instant.now(clock));
+    private void markSent(List<Long> ids, Instant sentAt) {
+        Timestamp now = Timestamp.from(sentAt);
         jdbcTemplate.batchUpdate(
                 "UPDATE outbox_events SET status = 'SENT', sent_at = ? WHERE id = ?",
                 ids.stream().map(id -> new Object[] {now, id}).toList());
@@ -278,7 +294,8 @@ public class OutboxPublisher {
     }
 
     private record OutboxRow(
-            long id, String eventId, String eventType, String routingKey, String payload, int attempts) {
+            long id, String eventId, String eventType, String routingKey, String payload, int attempts,
+            Instant createdAt) {
     }
 
     /** {@code sendError}: why the send itself threw, or null when the message left. */

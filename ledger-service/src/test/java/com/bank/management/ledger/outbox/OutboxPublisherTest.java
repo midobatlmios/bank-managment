@@ -10,6 +10,7 @@ import com.bank.management.common.web.outbox.OutboxPublisher;
 import com.bank.management.common.web.outbox.OutboxService;
 import com.bank.management.ledger.test.TestClock;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -123,6 +124,21 @@ class OutboxPublisherTest {
 
         assertThat(publisher.publishPending()).as("a SENT row is not sent again").isZero();
         assertThat(rabbitTemplate.receive(queue.getName())).isNull();
+    }
+
+    @Test
+    void publishLagIsTheTimeFromWritingToConfirm() {
+        Timer lag = meterRegistry.get("outbox.publish.lag").timer();
+        long before = lag.count();
+        double totalBefore = lag.totalTime(TimeUnit.SECONDS);
+        addEvents(2);
+        clock.advance(Duration.ofSeconds(3));
+
+        assertThat(publisher.publishPending()).isEqualTo(2);
+
+        // One sample per confirmed event, each 3 seconds: written at NOW, confirmed at NOW + 3 s.
+        assertThat(lag.count()).isEqualTo(before + 2);
+        assertThat(lag.totalTime(TimeUnit.SECONDS) - totalBefore).isEqualTo(6.0);
     }
 
     @Test

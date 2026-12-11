@@ -14,6 +14,7 @@ import com.bank.management.ledger.journal.JournalEntryDraft;
 import com.bank.management.ledger.journal.PostingDirection;
 import com.bank.management.ledger.journal.PostingLine;
 import com.bank.management.ledger.journal.PostingService;
+import com.bank.management.ledger.metrics.LedgerMetrics;
 import com.bank.management.common.web.outbox.OutboxService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -63,6 +64,7 @@ public class TransferTransactionService {
     private final EntityManager entityManager;
     private final ZoneId businessZone;
     private final Clock clock;
+    private final LedgerMetrics metrics;
 
     public TransferTransactionService(
             LedgerAccountRepository accountRepository,
@@ -74,8 +76,10 @@ public class TransferTransactionService {
             IdempotencyService idempotencyService,
             EntityManager entityManager,
             @Value("${banking.business-time-zone}") String businessZone,
-            Clock clock) {
+            Clock clock,
+            LedgerMetrics metrics) {
         this.clock = clock;
+        this.metrics = metrics;
         this.accountRepository = accountRepository;
         this.freezeRepository = freezeRepository;
         this.freezeService = freezeService;
@@ -534,8 +538,9 @@ public class TransferTransactionService {
      * always lock in the same order and can't deadlock.
      */
     private LockedAccounts lockBoth(long sourceId, long destinationId) {
-        Map<Long, LedgerAccount> locked = accountRepository
-                .findCustomerAccountsByIdInForUpdate(List.of(sourceId, destinationId))
+        // Timed (lock.wait, DESIGN §14): on a hot account this is where transfers queue up.
+        Map<Long, LedgerAccount> locked = metrics.timeLockWait("transfer", () -> accountRepository
+                        .findCustomerAccountsByIdInForUpdate(List.of(sourceId, destinationId)))
                 .stream()
                 .collect(Collectors.toMap(LedgerAccount::getId, Function.identity()));
         return new LockedAccounts(refreshed(locked.get(sourceId)), refreshed(locked.get(destinationId)));
