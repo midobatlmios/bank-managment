@@ -10,6 +10,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +53,29 @@ class FraudRuleCacheTest {
 
         assertThat(cache.rules()).extracting(FraudRule::code).containsExactly("LOAD_2");
         assertThat(loads).hasValue(2);
+    }
+
+    /**
+     * Task 5.6: a check is reading the rules when an admin's change commits and empties the cache. That
+     * check uses what it read, but must not keep it: the very next check reads the new rules.
+     */
+    @Test
+    void aLoadThatOverlapsAChangeIsNotKept() {
+        AtomicReference<FraudRuleCache> overlapping = new AtomicReference<>();
+        AtomicInteger reads = new AtomicInteger();
+        overlapping.set(new FraudRuleCache(() -> {
+            int read = reads.incrementAndGet();
+            if (read == 1) {
+                overlapping.get().evict(); // the admin's change lands while this read is running
+            }
+            return List.of(new HighAmountRule("READ_" + read, 10, BigDecimal.TEN));
+        }, clock));
+
+        assertThat(overlapping.get().rules()).extracting(FraudRule::code).containsExactly("READ_1");
+        assertThat(overlapping.get().rules()).extracting(FraudRule::code).containsExactly("READ_2");
+        // That copy started after the change, so it is kept as usual.
+        assertThat(overlapping.get().rules()).extracting(FraudRule::code).containsExactly("READ_2");
+        assertThat(reads).hasValue(2);
     }
 
     /** A clock a test can move forward, instead of sleeping. */

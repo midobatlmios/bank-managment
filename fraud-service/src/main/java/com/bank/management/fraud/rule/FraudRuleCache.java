@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
@@ -22,12 +23,19 @@ import java.util.function.Supplier;
  *
  * <p>Thread safety: the cached copy is one immutable object behind a {@code volatile} field. Two
  * requests that find it expired at the same moment may both reload; that costs a query, nothing worse.
+ *
+ * <p><b>A load that overlaps a change is not kept</b> (task 5.6). A check may start reading the rules,
+ * an admin's change commits and empties the cache, and only then the check stores what it read: the
+ * <i>old</i> rules, for 60 s. So every copy remembers how many evictions had happened when its load
+ * began; if {@link #evict()} ran since, the copy is out of date and the next check reads again. A
+ * counter instead of a lock: checks never wait for each other.
  */
 public class FraudRuleCache {
     public static final Duration TIME_TO_LIVE = Duration.ofSeconds(60);
 
     private final Supplier<List<FraudRule>> loader;
     private final Clock clock;
+    private final AtomicLong evictions = new AtomicLong();
 
     private volatile Snapshot snapshot;
 
@@ -40,18 +48,26 @@ public class FraudRuleCache {
     public List<FraudRule> rules() {
         Instant now = clock.instant();
         Snapshot current = snapshot;
-        if (current == null || !now.isBefore(current.loadedAt().plus(TIME_TO_LIVE))) {
-            current = new Snapshot(List.copyOf(loader.get()), now);
+        if (current == null
+                || current.evictions() != evictions.get()
+                || !now.isBefore(current.loadedAt().plus(TIME_TO_LIVE))) {
+            // Read the counter BEFORE loading: an eviction during the load then marks this copy old.
+            long evictionsBeforeLoad = evictions.get();
+            current = new Snapshot(List.copyOf(loader.get()), now, evictionsBeforeLoad);
             snapshot = current;
         }
         return current.rules();
     }
 
-    /** Forget the copy: the next check reads the rules again. Call it after any rule change. */
+    /**
+     * Forget the copy: the next check reads the rules again. Call it after any rule change, once the
+     * change is committed (before, the next check could read the old row again).
+     */
     public void evict() {
+        evictions.incrementAndGet();
         snapshot = null;
     }
 
-    private record Snapshot(List<FraudRule> rules, Instant loadedAt) {
+    private record Snapshot(List<FraudRule> rules, Instant loadedAt, long evictions) {
     }
 }

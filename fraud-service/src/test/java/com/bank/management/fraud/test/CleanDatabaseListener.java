@@ -1,5 +1,6 @@
 package com.bank.management.fraud.test;
 
+import com.bank.management.fraud.rule.FraudRuleCache;
 import java.sql.Connection;
 import java.sql.SQLException;
 import javax.sql.DataSource;
@@ -29,6 +30,10 @@ public class CleanDatabaseListener implements TestExecutionListener, Ordered {
             return; // A test without a database: nothing to clean.
         }
         reset(context.getBean(Flyway.class));
+        // The rules are also kept in memory for 60 s, and the Spring context (with that cache) is
+        // shared by test classes. A class that changed a rule (task 5.6) would otherwise leave its
+        // version in the cache for the next class, even though the table is back to the seed.
+        context.getBeanProvider(FraudRuleCache.class).ifAvailable(FraudRuleCache::evict);
     }
 
     /** Wipes the test schema and rebuilds it: tables, then seed data, from the real migrations. */

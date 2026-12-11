@@ -30,6 +30,7 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>{@code /api/**} needs at least one role. A {@code pwdChange} token (temporary password) has none,
  * so it gets 403. Each endpoint narrows it further (tasks 5.5, 5.6).
+ * Anything under {@code /api/} not listed here is open to every role: add new paths here.
  *
  * <p>{@code /internal/**} (the ledger's pre-check) has its own chain with a service key (DESIGN §6.2):
  * an access token, even an admin's, opens nothing there, and the service key opens nothing else.
@@ -82,6 +83,10 @@ public class SecurityConfiguration {
                         .hasRole("ADMIN")
                         .requestMatchers("/api/fraud/alerts", "/api/fraud/alerts/**")
                         .hasAnyRole("EMPLOYEE", "ADMIN")
+                        // Rules and stats (task 5.6): admins only, reading included. The rules show
+                        // exactly which transfers get a second look; staff don't need that to review.
+                        .requestMatchers("/api/fraud/rules", "/api/fraud/rules/**", "/api/fraud/stats")
+                        .hasRole("ADMIN")
                         .requestMatchers("/api/**")
                         .hasAnyRole("CUSTOMER", "EMPLOYEE", "ADMIN")
                         .anyRequest().authenticated())

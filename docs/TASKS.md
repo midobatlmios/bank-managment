@@ -537,7 +537,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §9 (Endpoints, Rules of the workflow)
 - **Done when:** tests for each endpoint and for "answer only once".
 
-### [ ] 5.6 Rules API and stats
+### [x] 5.6 Rules API and stats
 - Admin CRUD + enable/disable; evict the cache.
 - `GET /api/fraud/stats` (ADMIN): alerts by severity and status, false-positive rate, top triggered rules.
 - **Refs:** §9

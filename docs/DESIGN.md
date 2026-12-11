@@ -773,7 +773,7 @@ Parameters as seeded (`fraud_rules.parameters`): HIGH_AMOUNT `minAmount`; VELOCI
 | 65–79 | REVIEW | HIGH |
 | ≥ 80 | BLOCK | CRITICAL |
 
-Rules are cached for 60 seconds and the cache is cleared on any rule change.
+Rules are cached for 60 seconds and the cache is cleared on any rule change, **after** the change is committed (cleared before, a check could reload the old row and keep it for a minute). A load that overlaps a change is used for that one check but not kept (task 5.6).
 
 ### Endpoints
 
@@ -788,6 +788,14 @@ Rules are cached for 60 seconds and the cache is cleared on any rule change.
 | PUT | `/api/fraud/alerts/{id}/customer-response` | CUSTOMER, once: `{ response: CONFIRMED_BY_CUSTOMER \| DENIED_BY_CUSTOMER }` |
 | GET / POST / PUT | `/api/fraud/rules` … `/enable` `/disable` | ADMIN |
 | GET | `/api/fraud/stats` | ADMIN |
+
+Rules API and stats details (task 5.6):
+- `GET /api/fraud/rules` lists all rules, disabled ones too; `GET /{id}` one. `POST` creates `{ code, name, type, parameters, weight, enabled? }` → `201`. A taken code is `409 DUPLICATE`.
+- `PUT /{id}` changes `{ name, parameters, weight, version }`. `code` and `type` never change: alerts and checks store rule codes, and a code must keep meaning the same rule. `version` is the one the admin read: if someone changed the rule since, it's `409 CONFLICT` (reload and try again) instead of silently overwriting their change.
+- `PUT /{id}/enable`, `/disable`: idempotent. Enabling checks the stored parameters first (a row edited by hand may be broken).
+- No `DELETE`: old alerts and checks still name the rule. Disable it instead.
+- Parameters and weight are checked by the same code that loads rules (`FraudRules`): a bad one is `400` with the field, e.g. `parameters.minAmount`. Every change adds 1 to `version`.
+- `GET /api/fraud/stats`, over all time: alert counts by severity and by status (every value present, 0 if none), `falsePositiveRate` = FALSE_POSITIVE ÷ resolved alerts (4 decimals, `null` while none is resolved), and the 5 rules that fired most often across all pre-checks (`check_requests.triggered_rules`, ALLOW answers included).
 
 ### Rules of the workflow
 - The pre-check must answer in under 300 ms (the caller times out at 800 ms).
