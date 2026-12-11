@@ -1,0 +1,292 @@
+### Fraud end-to-end (task 5.11), everything through the gateway:
+### Scenario 1: a big transfer to someone new -> ON_HOLD -> an employee resolves FALSE_POSITIVE -> COMPLETED
+### Scenario 2: a blocked transfer -> account frozen -> resolved FALSE_POSITIVE -> unfrozen
+#
+# Before you run it:
+#   1. The setup of e2e.http (keys from the README, E2E_PASSWORD set, the admin's first password changed:
+#      e2e.http steps 1a/1b, once ever).
+#   2. Start MySQL, RabbitMQ, auth-service, ledger-service, fraud-service and gateway. RabbitMQ matters
+#      here: the alert reaches the ledger as an event (fraud.alert.raised / fraud.alert.resolved).
+#   3. Not between 00:00 and 05:00 Casablanca time: NIGHT_ACTIVITY would add 20 points to every score below.
+#   4. The rules as seeded (check with step 0): the scores below add up the seeded weights.
+#
+# How to run: VS Code + "REST Client", "Send Request" above each request, top to bottom. The expected
+# answer is in each title. Later requests use earlier answers through "# @name".
+#
+# To run it again: change @run to three other digits. A token lives 10 minutes: on 401 TOKEN_EXPIRED,
+# change @run and start again. Scenario 2's six transfers (steps 22 to 27) must go out within 10 minutes.
+#
+# The scores (DESIGN §9): HIGH_AMOUNT (>= 20,000) 40, NEW_DESTINATION (>= 3,000, never paid before) 30,
+# VELOCITY (5 earlier checks from the same account in 10 min) 50. Under 50 ALLOW, 50-79 REVIEW, 80+ BLOCK.
+
+@gateway = http://localhost:8080
+@run = 501
+@admin = admin@bank.local
+
+### 0. The admin logs in -> 200
+# @name adminLogin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{admin}}", "password": "{{$processEnv E2E_PASSWORD}}" }
+
+### 0b. The rules -> 200: five rules, enabled, weights 40 / 50 / 30 / 20 / 30
+GET {{gateway}}/api/fraud/rules
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+
+# ===================================================================== setup
+
+### 1. Alice signs up -> 201
+# @name alice
+POST {{gateway}}/auth/signup
+Content-Type: application/json
+
+{
+  "email": "fraud-alice{{run}}@example.com",
+  "password": "{{$processEnv E2E_PASSWORD}}",
+  "firstName": "Alice",
+  "lastName": "Alami",
+  "phone": "+212611001{{run}}",
+  "nationalId": "FAL{{run}}",
+  "dateOfBirth": "1995-04-12"
+}
+
+### 2. Bob signs up -> 201
+# @name bob
+POST {{gateway}}/auth/signup
+Content-Type: application/json
+
+{
+  "email": "fraud-bob{{run}}@example.com",
+  "password": "{{$processEnv E2E_PASSWORD}}",
+  "firstName": "Bob",
+  "lastName": "Benali",
+  "phone": "+212611002{{run}}",
+  "nationalId": "FBO{{run}}",
+  "dateOfBirth": "1990-09-30"
+}
+
+### 3. The admin verifies Alice (KYC) -> 200
+PUT {{gateway}}/api/users/{{alice.response.body.$.user.id}}/kyc
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "decision": "VERIFIED" }
+
+### 4. The admin verifies Bob -> 200
+PUT {{gateway}}/api/users/{{bob.response.body.$.user.id}}/kyc
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "decision": "VERIFIED" }
+
+### 5. Alice opens a CURRENT account -> 201
+# @name aliceAccount
+POST {{gateway}}/api/accounts
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "productCode": "CURRENT" }
+
+### 6. Alice opens a SAVINGS account too -> 201 (scenario 2 pays into it: a destination Bob never paid)
+# @name aliceSavings
+POST {{gateway}}/api/accounts
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "productCode": "SAVINGS" }
+
+### 7. Bob opens a CURRENT account -> 201
+# @name bobAccount
+POST {{gateway}}/api/accounts
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "productCode": "CURRENT" }
+
+### 8. The admin creates an employee -> 201, with a temporary password (shown once)
+# @name newEmployee
+POST {{gateway}}/api/staff
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "email": "fraud-officer{{run}}@bank.local", "firstName": "Salma", "lastName": "Tazi", "role": "EMPLOYEE" }
+
+### 9. The employee logs in with it -> 200, mustChangePassword true
+# @name employeeFirstLogin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "email": "fraud-officer{{run}}@bank.local", "password": "{{newEmployee.response.body.$.temporaryPassword}}" }
+
+### 10. The employee chooses a new password -> 200, a token with the EMPLOYEE role
+# @name employee
+POST {{gateway}}/auth/change-password
+Authorization: Bearer {{employeeFirstLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "{{newEmployee.response.body.$.temporaryPassword}}",
+  "newPassword": "{{$processEnv E2E_PASSWORD}}"
+}
+
+### 11. The admin raises Alice's limits -> 200
+# A CURRENT account allows 2,000 per transfer and 5,000 a day: a 20,000 transfer would stop there,
+# with 422 PER_TRANSFER_LIMIT_EXCEEDED, before fraud-service is even asked.
+PUT {{gateway}}/api/accounts/{{aliceAccount.response.body.$.id}}/limits
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "dailyTransferLimit": 100000.00, "perTransferLimit": 50000.00, "overdraftLimit": 1000.00 }
+
+### 12. The admin raises Bob's limits -> 200
+PUT {{gateway}}/api/accounts/{{bobAccount.response.body.$.id}}/limits
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "dailyTransferLimit": 100000.00, "perTransferLimit": 50000.00, "overdraftLimit": 1000.00 }
+
+### 13. Alice brings 25,000.00 in cash -> 201 (under 50,000: no second approval)
+POST {{gateway}}/api/cash/deposits
+Authorization: Bearer {{employee.response.body.$.accessToken}}
+Idempotency-Key: fraud-deposit-{{aliceAccount.response.body.$.id}}
+Content-Type: application/json
+
+{ "accountId": {{aliceAccount.response.body.$.id}}, "amount": 25000.00 }
+
+### 14. Bob brings 25,000.00 in cash -> 201
+POST {{gateway}}/api/cash/deposits
+Authorization: Bearer {{employee.response.body.$.accessToken}}
+Idempotency-Key: fraud-deposit-{{bobAccount.response.body.$.id}}
+Content-Type: application/json
+
+{ "accountId": {{bobAccount.response.body.$.id}}, "amount": 25000.00 }
+
+# ===================================================================== scenario 1: held, then released
+
+### 15. Alice sends Bob 20,000.00 -> 202, status ON_HOLD, holdReason FRAUD_REVIEW
+# HIGH_AMOUNT 40 + NEW_DESTINATION 30 = 70: REVIEW, a HIGH alert. No money moves yet.
+# @name held
+POST {{gateway}}/api/transfers
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+Idempotency-Key: fraud-held-{{aliceAccount.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "fromAccountId": {{aliceAccount.response.body.$.id}},
+  "toAccountNumber": "{{bobAccount.response.body.$.accountNumber}}",
+  "amount": 20000.00,
+  "description": "Car"
+}
+
+### 16. Alice sees her alert -> 200, one alert: severity HIGH, status OPEN (no score, no rules: a fraudster would learn from them)
+# @name aliceAlerts
+GET {{gateway}}/api/fraud/alerts/my
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+
+### 17. The employee opens it -> 200, riskScore 70, triggeredRules HIGH_AMOUNT + NEW_DESTINATION, decision REVIEW
+GET {{gateway}}/api/fraud/alerts/{{aliceAlerts.response.body.$.content[0].id}}
+Authorization: Bearer {{employee.response.body.$.accessToken}}
+
+### 18. The employee resolves it FALSE_POSITIVE -> 200, status FALSE_POSITIVE
+# fraud-service publishes fraud.alert.resolved; the ledger reads it and runs the held transfer.
+PUT {{gateway}}/api/fraud/alerts/{{aliceAlerts.response.body.$.content[0].id}}/resolve
+Authorization: Bearer {{employee.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "status": "FALSE_POSITIVE", "notes": "Called Alice: she is buying Bob's car." }
+
+### 19. A second or two later, the transfer -> 200, status COMPLETED, completedAt set
+GET {{gateway}}/api/transfers/{{held.response.body.$.id}}
+Authorization: Bearer {{alice.response.body.$.accessToken}}
+
+### 20. Bob's account -> 200, balance 45,000.00 (25,000 + 20,000)
+GET {{gateway}}/api/accounts/{{bobAccount.response.body.$.id}}
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+
+# ===================================================================== scenario 2: blocked, frozen, released
+# Bob sends five small transfers, then a big one, all within 10 minutes. Scenario 2 uses Bob's account
+# as the sender on purpose: VELOCITY counts per account, and Alice's big transfer of step 15 must not count.
+
+### 21. Bob sends Alice 100.00 (1 of 5) -> 201 COMPLETED
+POST {{gateway}}/api/transfers
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+Idempotency-Key: fraud-small-1-{{bobAccount.response.body.$.id}}
+Content-Type: application/json
+
+{ "fromAccountId": {{bobAccount.response.body.$.id}}, "toAccountNumber": "{{aliceAccount.response.body.$.accountNumber}}", "amount": 100.00 }
+
+### 22. Bob sends Alice 100.00 (2 of 5) -> 201 COMPLETED
+POST {{gateway}}/api/transfers
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+Idempotency-Key: fraud-small-2-{{bobAccount.response.body.$.id}}
+Content-Type: application/json
+
+{ "fromAccountId": {{bobAccount.response.body.$.id}}, "toAccountNumber": "{{aliceAccount.response.body.$.accountNumber}}", "amount": 100.00 }
+
+### 23. Bob sends Alice 100.00 (3 of 5) -> 201 COMPLETED
+POST {{gateway}}/api/transfers
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+Idempotency-Key: fraud-small-3-{{bobAccount.response.body.$.id}}
+Content-Type: application/json
+
+{ "fromAccountId": {{bobAccount.response.body.$.id}}, "toAccountNumber": "{{aliceAccount.response.body.$.accountNumber}}", "amount": 100.00 }
+
+### 24. Bob sends Alice 100.00 (4 of 5) -> 201 COMPLETED
+POST {{gateway}}/api/transfers
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+Idempotency-Key: fraud-small-4-{{bobAccount.response.body.$.id}}
+Content-Type: application/json
+
+{ "fromAccountId": {{bobAccount.response.body.$.id}}, "toAccountNumber": "{{aliceAccount.response.body.$.accountNumber}}", "amount": 100.00 }
+
+### 25. Bob sends Alice 100.00 (5 of 5) -> 201 COMPLETED
+POST {{gateway}}/api/transfers
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+Idempotency-Key: fraud-small-5-{{bobAccount.response.body.$.id}}
+Content-Type: application/json
+
+{ "fromAccountId": {{bobAccount.response.body.$.id}}, "toAccountNumber": "{{aliceAccount.response.body.$.accountNumber}}", "amount": 100.00 }
+
+### 26. Bob sends 20,000.00 to Alice's savings -> 422 TRANSFER_REJECTED
+# HIGH_AMOUNT 40 + NEW_DESTINATION 30 (Bob never paid this account) + VELOCITY 50 (5 checks before it)
+# = 100, capped at 100: BLOCK, a CRITICAL alert. fraud-service publishes fraud.alert.raised, and the
+# ledger adds a FRAUD freeze on Bob's account.
+POST {{gateway}}/api/transfers
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+Idempotency-Key: fraud-blocked-{{bobAccount.response.body.$.id}}
+Content-Type: application/json
+
+{ "fromAccountId": {{bobAccount.response.body.$.id}}, "toAccountNumber": "{{aliceSavings.response.body.$.accountNumber}}", "amount": 20000.00, "description": "Urgent" }
+
+### 27. Bob's alert -> 200, one alert: severity CRITICAL, status OPEN
+# @name bobAlerts
+GET {{gateway}}/api/fraud/alerts/my
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+
+### 28. A second or two later, the employee looks at Bob's account -> 200, frozen true, activeFreezes: one FRAUD freeze
+# Don't try a transfer to see the freeze: within 10 minutes it would be Bob's 7th check, VELOCITY alone
+# (50) makes it REVIEW, and it would be held before the ledger looks at freezes.
+GET {{gateway}}/api/accounts/{{bobAccount.response.body.$.id}}
+Authorization: Bearer {{employee.response.body.$.accessToken}}
+
+### 29. The employee resolves it FALSE_POSITIVE -> 200
+# The ledger releases exactly that freeze. The transfer stays REJECTED: a blocked transfer is never run.
+# (CONFIRMED_FRAUD would keep the freeze until an admin releases it, DESIGN §5.3.)
+PUT {{gateway}}/api/fraud/alerts/{{bobAlerts.response.body.$.content[0].id}}/resolve
+Authorization: Bearer {{employee.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "status": "FALSE_POSITIVE", "notes": "Bob confirmed by phone: moving savings for his sister." }
+
+### 30. A second or two later, Bob's account -> 200, frozen false, activeFreezes empty
+GET {{gateway}}/api/accounts/{{bobAccount.response.body.$.id}}
+Authorization: Bearer {{employee.response.body.$.accessToken}}
+
+### 31. Bob's transfers -> 200: the 20,000.00 one REJECTED, the five small ones COMPLETED
+GET {{gateway}}/api/transfers/my
+Authorization: Bearer {{bob.response.body.$.accessToken}}
+
+### 32. The proof: the admin runs the reconciliation -> 201, status OK
+POST {{gateway}}/api/admin/reconciliation/run
+Authorization: Bearer {{adminLogin.response.body.$.accessToken}}

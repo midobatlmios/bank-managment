@@ -204,6 +204,23 @@ public class Transfer {
         this.updatedAt = now;
     }
 
+    /**
+     * Task 5.9: fraud-service answered the recheck. Its real decision replaces UNCHECKED, so the
+     * history (and {@code transfer.completed}) shows what it said.
+     */
+    public void recordFraudRecheck(FraudOutcome fraud, Instant now) {
+        requireOnHold();
+        this.fraudDecision = fraud.decision();
+        this.fraudScore = fraud.score();
+        this.updatedAt = now;
+    }
+
+    /** Task 5.9: REVIEW at the recheck. Still held, now for staff; the 48 h still count from the start. */
+    public void reviewHold(FraudOutcome fraud, Instant now) {
+        recordFraudRecheck(fraud, now);
+        this.holdReason = HoldReason.FRAUD_REVIEW;
+    }
+
     /** Fraud confirmed: the held transfer never runs. */
     public void rejectHold(Instant now) {
         requireOnHold();

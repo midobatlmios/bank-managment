@@ -11,8 +11,8 @@ import org.springframework.stereotype.Component;
  * copy is skipped), and a failing one is retried 3 times, then parked in {@code fraud.events.dlq}
  * (DESIGN §5.5, §11).
  *
- * <p>Today every event on this queue is a transfer outcome. Task 5.10 adds a second job for
- * {@code transfer.completed} (the asynchronous review); it will join this same transaction.
+ * <p>Every event on this queue is a transfer outcome. An UNCHECKED {@code transfer.completed} is
+ * also reviewed by the rules (task 5.10), in this same transaction: see {@link TransferOutcomeHandler}.
  */
 @Component
 public class FraudEventListener {

@@ -1,9 +1,11 @@
 package com.bank.management.ledger.test;
 
+import com.bank.management.ledger.config.LedgerMessagingConfiguration;
 import java.sql.Connection;
 import java.sql.SQLException;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
+import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.Ordered;
 import org.springframework.test.context.TestContext;
@@ -25,6 +27,13 @@ import org.springframework.test.context.TestExecutionListener;
  * <p>Registered for every test class in {@code META-INF/spring.factories}, so nobody can forget
  * it. Flyway clean only works because the {@code test} profile sets
  * {@code spring.flyway.clean-disabled=false}; in every other profile Flyway refuses to clean.
+ *
+ * <p>Since task 5.8 it also empties {@code ledger.events} in the test broker ({@code bank_test}), first.
+ * fraud-service's tests publish real {@code fraud.alert.*} events there, and they stay in the queue
+ * until the next ledger test run. Listeners are off in tests, but Spring 7 turns them back on when it
+ * reuses a paused test context: such a listener would then apply a leftover CRITICAL alert, and freeze
+ * whatever ledger_test account has that id in the middle of another test. Emptied before the database
+ * is rebuilt, a leftover read in the moment before can only touch rows that are about to be wiped.
  */
 public class CleanDatabaseListener implements TestExecutionListener, Ordered {
 
@@ -34,7 +43,15 @@ public class CleanDatabaseListener implements TestExecutionListener, Ordered {
         if (context.getBeanNamesForType(Flyway.class).length == 0) {
             return; // A test without a database: nothing to clean.
         }
+        context.getBeanProvider(AmqpAdmin.class).ifAvailable(CleanDatabaseListener::emptyLedgerQueue);
         reset(context.getBean(Flyway.class));
+    }
+
+    private static void emptyLedgerQueue(AmqpAdmin admin) {
+        // RabbitTopologyTest deletes the queue on purpose; a missing queue is already empty.
+        if (admin.getQueueInfo(LedgerMessagingConfiguration.QUEUE) != null) {
+            admin.purgeQueue(LedgerMessagingConfiguration.QUEUE, false);
+        }
     }
 
     /** Wipes the test schema and rebuilds it: tables, then seed data, from the real migrations. */

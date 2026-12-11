@@ -41,6 +41,10 @@ wait `ON_HOLD`.
 To see everything work together, run [docs/http/e2e.http](docs/http/e2e.http) step by step: signup, KYC,
 account, deposit, transfer and statement, all through the gateway.
 
+To see the fraud workflow, run [docs/http/fraud.http](docs/http/fraud.http) the same way (fraud-service and
+RabbitMQ running too): a big transfer is held and then released by an employee, and a blocked one freezes
+the account until the alert is resolved.
+
 Prefer Postman? Import [docs/http/e2e.postman_collection.json](docs/http/e2e.postman_collection.json) and fill
 in its two password variables. Never commit an exported copy: it can contain your passwords and tokens.
 

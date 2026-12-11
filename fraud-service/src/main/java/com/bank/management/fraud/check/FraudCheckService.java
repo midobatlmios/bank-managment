@@ -15,6 +15,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -62,6 +64,41 @@ public class FraudCheckService {
             // Another copy of the same question was saved first: its answer is the answer.
             return earlierAnswer(request).orElseThrow(() -> exception);
         }
+    }
+
+    /**
+     * The asynchronous review (DESIGN §9, task 5.10): a transfer the ledger completed without an answer
+     * ({@code UNCHECKED}) is judged after the fact, as of the moment it happened.
+     *
+     * <p>{@code MANDATORY}: it runs inside the event consumer's transaction, with the
+     * {@code transfer_outcomes} insert, so the review, its alert and the "event processed" mark are
+     * saved together or not at all.
+     *
+     * <p>A transfer already in {@code check_requests} is left alone: the pre-check did answer, only too
+     * late for the ledger, and it already raised any alert. One check per transfer.
+     *
+     * @param transferTime when the ledger completed the transfer: the rules judge that moment
+     * @return the new alert's id, if the rules call for one
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Long> review(FraudCheckRequest request, Instant transferTime) {
+        if (earlierAnswer(request).isPresent()) {
+            log.info("Transfer {} was already checked; no review", request.transferReference());
+            return Optional.empty();
+        }
+        TransferCheck check = request.toTransferCheck();
+        RiskAssessment assessment = engine.assess(check, transferTime);
+        // Stamped with the transfer's time, so VELOCITY windows count it where it really happened.
+        checkRequests.insert(request, assessment, transferTime);
+        if (assessment.decision() == Decision.ALLOW) {
+            return Optional.empty();
+        }
+        // The alert itself is new now: staff see when it was raised.
+        long alertId = fraudAlerts.raise(check, assessment, clock.instant());
+        log.info("Fraud alert {} after the fact for UNCHECKED transfer {}: {} {} (score {}, rules {})", alertId,
+                request.transferReference(), assessment.decision(), assessment.severity(),
+                assessment.score(), assessment.triggeredRules());
+        return Optional.of(alertId);
     }
 
     private FraudCheckResponse checkNow(FraudCheckRequest request) {

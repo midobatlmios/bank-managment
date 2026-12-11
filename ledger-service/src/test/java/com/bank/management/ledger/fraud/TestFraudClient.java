@@ -2,14 +2,17 @@ package com.bank.management.ledger.fraud;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class TestFraudClient implements FraudClient {
     private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.allow());
     private final AtomicReference<FraudClient> forwardTo = new AtomicReference<>();
+    private final List<FraudCheckRequest> requests = new CopyOnWriteArrayList<>();
 
     @Override
     public FraudCheckResponse check(FraudCheckRequest request) {
+        requests.add(request);
         FraudClient real = forwardTo.get();
         if (real != null) {
             return real.check(request);
@@ -41,9 +44,19 @@ public final class TestFraudClient implements FraudClient {
         forwardTo.set(Objects.requireNonNull(real, "real"));
     }
 
+    /** Every check asked since the last {@link #reset()} or {@link #clearRequests()}, in order. */
+    public List<FraudCheckRequest> requests() {
+        return List.copyOf(requests);
+    }
+
+    public void clearRequests() {
+        requests.clear();
+    }
+
     public void reset() {
         forwardTo.set(null);
         outcome.set(Outcome.allow());
+        requests.clear();
     }
 
     private record Outcome(FraudCheckResponse response, boolean unavailable) {

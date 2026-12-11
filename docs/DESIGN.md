@@ -684,6 +684,14 @@ POST /api/transfers  { fromAccountId, toAccountNumber, amount, description }
   - Only an `ON_HOLD` transfer whose 48 h aren't over changes. Already cancelled, expired, rejected (a BLOCK) or unknown → only the freeze is handled, the transfer stays as it is. A hold whose 48 h are over is left to the expiry job.
   - Idempotent twice over: `processed_events` skips a redelivered event, and the row lock plus the `ON_HOLD` check make a second run find nothing to do. That matters because the `REQUIRES_NEW` transactions commit before the consumer's.
 - A job retries the fraud check every minute for `FRAUD_UNAVAILABLE` holds.
+- Task 5.9, the recheck details:
+  - It asks again with the **same** reference and details. fraud-service keeps one check per transfer, so if the first answer only came too late, the same answer comes back now, and no second alert is made (§9).
+  - The call is made outside any database transaction (like step 5). Then one transaction locks the transfer row and checks again that it is still `ON_HOLD (FRAUD_UNAVAILABLE)` and inside its 48 h: the customer may have cancelled it, or a fraud event changed it, during the call.
+  - `ALLOW` → step 6 for the held transfer (same lock order and daily-limit rule as a released hold, above). A business failure → step 7: a new transaction saves `FAILED` with the code. `fraud_decision` and `fraud_score` become the real answer, so `transfer.completed` says `ALLOW`, not `UNCHECKED`.
+  - `REVIEW` → stays `ON_HOLD`, reason becomes `FRAUD_REVIEW`; staff decide through the alert. Same 48 h, counted from the transfer. No event: the status didn't change and the customer was already told it is held.
+  - `BLOCK` → `REJECTED` + `transfer.rejected`.
+  - Still unavailable → nothing changes, and the run **stops** there: while fraud-service is down, every further call would only wait 800 ms. The next run tries again. A hold that is never checked expires after 48 h.
+  - At most 50 holds per run, oldest first.
 - Holds expire after 48 h → `EXPIRED`. The customer can cancel a hold.
 - Every status change publishes an event, so the customer gets notified.
 
@@ -696,7 +704,7 @@ POST /api/transfers  { fromAccountId, toAccountNumber, amount, description }
 | Monthly interest | 1st of month 02:30 | Interest = Σ(positive daily closing balance × rate / 100 / 365) over the month, rounded HALF_EVEN to 2 decimals. Posted only if > 0 |
 | Hold expiry | Every 5 min | ON_HOLD past `hold_expires_at` → EXPIRED, publishes `transfer.failed` with code `EXPIRED` |
 | Cash approval expiry | Every 5 min | PENDING_APPROVAL older than 24 h → EXPIRED (no money ever moved, so no event) |
-| Fraud recheck | Every minute | Holds with reason `FRAUD_UNAVAILABLE` |
+| Fraud recheck | Every minute | Holds with reason `FRAUD_UNAVAILABLE` whose 48 h aren't over: ask fraud-service again (§8.5 "Held transfers") |
 | Reconciliation | Every day 03:00 + on demand | See 8.7 |
 | Cleanup | Every day 04:00 | Expired idempotency records, sent outbox rows older than 7 days |
 
@@ -749,7 +757,7 @@ How it runs (`ReconciliationService`):
 ### Data model
 
 - **fraud_rules**: id, code (unique), name, type, parameters JSON, weight (1–100), enabled, version, timestamps. `type` picks the Java class that evaluates the rule (one per row of the table below), so two rules can share a type with different parameters. Amounts in `parameters` are JSON **strings** (`"20000.00"`): the JSON type stores numbers as floating point, and a threshold must stay exact.
-- **check_requests**: every pre-check received: transfer_reference (unique), user_id, from_account_id, to_account_id, amount, decision, score, triggered_rules (JSON array), created_at. Indexed on `(from_account_id, created_at)`
+- **check_requests**: every pre-check received, and every asynchronous review of an UNCHECKED transfer (task 5.10): transfer_reference (unique), user_id, from_account_id, to_account_id, amount, decision, score, triggered_rules (JSON array), created_at. Indexed on `(from_account_id, created_at)`
 - **transfer_outcomes**: from ledger events: transfer_reference (unique: a transfer ends once), from/to account, amount, status (COMPLETED | FAILED | REJECTED), failure_code (transfer.failed's `code`), occurred_at (the ledger's time, from the envelope). Filled by `FraudEventListener` through `IdempotentConsumer` (task 5.4); a broken event goes to `fraud.events.dlq` after 3 retries.
 - **fraud_alerts**: id, reference (UUID), user_id, account_id, transfer_reference, triggered_rules (JSON array of codes), risk_score, severity, decision (REVIEW | BLOCK), status (`OPEN`|`INVESTIGATING`|`CONFIRMED_FRAUD`|`FALSE_POSITIVE`), customer_response, assigned_to, resolution_notes, resolved_at, resolved_by (who decided; task 5.5), version (+1 on every change, sent as the events' `aggregateVersion`), timestamps
 - Plus: outbox_events, processed_events. No `shedlock` yet: the outbox publisher doesn't need it (§5.4), and fraud has no other job.
@@ -819,6 +827,12 @@ Rules API and stats details (task 5.6):
   - Someone else's alert answers `404`, like one that doesn't exist, so alert ids can't be probed. The customer view leaves out the score, the rules that fired and staff notes: a fraudster using the account would learn what to avoid.
   - Every change first locks the row (`SELECT … FOR UPDATE`), so an employee resolving and the customer answering at the same moment run one after the other, and the second sees the first's result. The change and its event are saved in one transaction.
 - On `transfer.completed` with `fraudDecision = UNCHECKED`, the rules run again after the fact and may raise an alert (asynchronous review).
+- Asynchronous review details (task 5.10):
+  - It runs in the same consumer transaction as the `transfer_outcomes` row, and **before** that insert: otherwise NEW_DESTINATION would see this very transfer and never fire.
+  - The rules judge the moment of the transfer (the envelope's `occurredAt`), not the moment the event is read: a transfer at 01:00 is a night transfer even if RabbitMQ was down until 08:00. History windows have no upper end, so a late event can also count activity that came after it; accepted.
+  - One check per transfer still holds. A reference already in `check_requests` (the pre-check answered, just too late for the ledger) is not judged again. Otherwise the review saves its own `check_requests` row, stamped with `occurredAt`. So a burst of small transfers while fraud was down counts for VELOCITY as each one is reviewed. A late pre-check and the review racing on the same reference: the unique key lets one win; the other's transaction fails, the event is retried, and the retry finds the row and stops.
+  - An alert is raised as at the pre-check (REVIEW and BLOCK, same severities). The money has already moved, so the alert can't stop this transfer; a CRITICAL one still publishes `fraud.alert.raised`, and the ledger freezes the account against the next one. Resolving it later finds the transfer COMPLETED, and the ledger runs or rejects nothing (§8.5).
+  - With today's numbers an UNCHECKED transfer is under 2,000 (bigger ones are held, §8.5), so only VELOCITY and REPEATED_FAILURES can fire; the review still runs every enabled rule, since admins can change the amounts.
 
 ### Events
 Produced: `fraud.alert.raised`, `fraud.alert.resolved`, `fraud.alert.assigned`

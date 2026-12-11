@@ -3,7 +3,6 @@ package com.bank.management.ledger.transfer;
 import com.bank.management.common.core.error.BusinessException;
 import com.bank.management.common.core.error.ErrorCode;
 import com.bank.management.ledger.fraud.FraudCheckRequest;
-import com.bank.management.ledger.fraud.FraudCheckResponse;
 import com.bank.management.ledger.fraud.FraudClient;
 import com.bank.management.ledger.fraud.FraudUnavailableException;
 import com.bank.management.ledger.idempotency.IdempotencyKeys;
@@ -31,7 +30,7 @@ public class TransferService {
      * Failures that still create a FAILED transfer row (§8.5 step 7). Anything else
      * (a bug, a 503) is not stored, so the client can simply retry it.
      */
-    private static final Set<ErrorCode> BUSINESS_FAILURES = Set.of(
+    static final Set<ErrorCode> BUSINESS_FAILURES = Set.of(
             ErrorCode.INSUFFICIENT_FUNDS,
             ErrorCode.DAILY_LIMIT_EXCEEDED,
             ErrorCode.ACCOUNT_FROZEN,
@@ -137,14 +136,12 @@ public class TransferService {
     /** UNCHECKED means "the fraud service could not answer"; it never comes from the service itself. */
     private FraudOutcome checkFraud(String reference, CheckedTransfer checked) {
         try {
-            FraudCheckResponse answer = fraudClient.check(new FraudCheckRequest(
+            return FraudOutcome.of(fraudClient.check(new FraudCheckRequest(
                     reference,
                     checked.userId(),
                     checked.sourceAccountId(),
                     checked.destinationAccountId(),
-                    checked.amount()));
-            return new FraudOutcome(
-                    TransferFraudDecision.valueOf(answer.decision().name()), answer.score());
+                    checked.amount())));
         } catch (FraudUnavailableException unavailable) {
             return FraudOutcome.unchecked();
         }

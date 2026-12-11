@@ -554,17 +554,17 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §8.5 (Held transfers), §8.9
 - **Done when:** tests for each path, including the held transfer failing for insufficient funds.
 
-### [ ] 5.9 Ledger: fraud recheck job
+### [x] 5.9 Ledger: fraud recheck job
 - Every minute, re-check `FRAUD_UNAVAILABLE` holds.
 - **Refs:** §8.6
 - **Done when:** a test: fraud down → hold; fraud back → transfer completed by the job.
 
-### [ ] 5.10 Asynchronous review
+### [x] 5.10 Asynchronous review
 - In fraud-service, on `transfer.completed` with `UNCHECKED`, run the rules and raise an alert if needed.
 - **Refs:** §9 (Rules of the workflow)
 - **Done when:** a test raises an alert for a risky UNCHECKED transfer.
 
-### [ ] 5.11 Fraud end-to-end
+### [x] 5.11 Fraud end-to-end
 - `docs/http/fraud.http`: a big transfer to a new destination → ON_HOLD → employee resolves FALSE_POSITIVE → COMPLETED; a blocked one → account frozen → resolved → unfrozen.
 - **Done when:** both scenarios run by hand through the gateway.
 

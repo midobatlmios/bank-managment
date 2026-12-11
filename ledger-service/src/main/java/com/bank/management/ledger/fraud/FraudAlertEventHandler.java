@@ -1,8 +1,8 @@
 package com.bank.management.ledger.fraud;
 
-import com.bank.management.common.core.error.BusinessException;
 import com.bank.management.common.core.event.EventEnvelope;
 import com.bank.management.ledger.account.AccountFreezeService;
+import com.bank.management.ledger.transfer.HeldTransfers;
 import com.bank.management.ledger.transfer.TransferTransactionService;
 import java.time.Clock;
 import java.time.Instant;
@@ -32,14 +32,17 @@ public class FraudAlertEventHandler {
     private static final Logger log = LoggerFactory.getLogger(FraudAlertEventHandler.class);
 
     private final AccountFreezeService freezeService;
+    private final HeldTransfers heldTransfers;
     private final TransferTransactionService transfers;
     private final Clock clock;
 
     public FraudAlertEventHandler(
             AccountFreezeService freezeService,
+            HeldTransfers heldTransfers,
             TransferTransactionService transfers,
             Clock clock) {
         this.freezeService = freezeService;
+        this.heldTransfers = heldTransfers;
         this.transfers = transfers;
         this.clock = clock;
     }
@@ -77,15 +80,8 @@ public class FraudAlertEventHandler {
         String transferRef = text(payload, "transferRef");
         String outcome = text(payload, "outcome");
         switch (outcome) {
-            case "FALSE_POSITIVE" -> {
-                try {
-                    // Its own transaction: on a business failure only this attempt rolls back...
-                    transfers.runReleasedHold(transferRef, alertId, accountId);
-                } catch (BusinessException failure) {
-                    // ...and a new one saves FAILED (§8.5 steps 6 and 7).
-                    transfers.failReleasedHold(transferRef, alertId, accountId, failure);
-                }
-            }
+            // Steps 6 and 7 in transactions of their own: a failed posting can't undo the FAILED row.
+            case "FALSE_POSITIVE" -> heldTransfers.runAfterFalsePositive(transferRef, alertId, accountId);
             case "CONFIRMED_FRAUD" -> transfers.rejectHeldTransfer(transferRef, alertId, accountId);
             // A broken event: fail, so it is retried and then parked in ledger.events.dlq for a person.
             default -> throw new IllegalArgumentException("Fraud alert " + alertId + " has unknown outcome " + outcome);

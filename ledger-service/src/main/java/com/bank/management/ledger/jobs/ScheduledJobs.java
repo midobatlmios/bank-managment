@@ -28,6 +28,7 @@ public class ScheduledJobs {
     private static final Logger log = LoggerFactory.getLogger(ScheduledJobs.class);
 
     private final HoldExpiryJob holdExpiryJob;
+    private final FraudRecheckJob fraudRecheckJob;
     private final CashApprovalExpiryJob cashApprovalExpiryJob;
     private final CleanupJob cleanupJob;
     private final DailyBalanceSnapshotJob dailyBalanceSnapshotJob;
@@ -37,6 +38,7 @@ public class ScheduledJobs {
 
     public ScheduledJobs(
             HoldExpiryJob holdExpiryJob,
+            FraudRecheckJob fraudRecheckJob,
             CashApprovalExpiryJob cashApprovalExpiryJob,
             CleanupJob cleanupJob,
             DailyBalanceSnapshotJob dailyBalanceSnapshotJob,
@@ -44,6 +46,7 @@ public class ScheduledJobs {
             MonthlyInterestJob monthlyInterestJob,
             ReconciliationService reconciliationService) {
         this.holdExpiryJob = holdExpiryJob;
+        this.fraudRecheckJob = fraudRecheckJob;
         this.cashApprovalExpiryJob = cashApprovalExpiryJob;
         this.cleanupJob = cleanupJob;
         this.dailyBalanceSnapshotJob = dailyBalanceSnapshotJob;
@@ -58,6 +61,24 @@ public class ScheduledJobs {
         int expired = holdExpiryJob.run();
         if (expired > 0) {
             log.info("Hold expiry: {} transfer(s) expired", expired);
+        }
+    }
+
+    /**
+     * Every minute at second 15, away from the hold expiry (:00) and the cash approval expiry (:30).
+     * {@code lockAtMostFor} 50 s: a run is at most 50 answers under 1 s each, and stops at the first
+     * "unavailable". If a run ever overran it, a second one would still change nothing twice: each
+     * hold is locked and checked again before it changes.
+     */
+    @Scheduled(cron = "15 * * * * *", zone = "${banking.business-time-zone}")
+    @SchedulerLock(name = "fraudRecheck", lockAtMostFor = "PT50S", lockAtLeastFor = "PT10S")
+    public void recheckFraud() {
+        FraudRecheckJob.Result result = fraudRecheckJob.run();
+        if (result.total() > 0) {
+            log.info("Fraud recheck: {}", result.outcomes());
+        }
+        if (result.fraudStillDown()) {
+            log.warn("Fraud recheck: fraud-service still unavailable; holds wait for the next run");
         }
     }
 

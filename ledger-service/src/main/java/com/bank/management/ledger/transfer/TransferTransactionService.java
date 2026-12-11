@@ -333,33 +333,7 @@ public class TransferTransactionService {
         LockedAccounts accounts = lockBoth(transfer.getFromAccountId(), transfer.getToAccountId());
         // Before the checks: this alert's own freeze must not block its own transfer.
         freezeService.releaseFraudFreeze(alertAccountId, alertId, now);
-        requireCanSend(accounts);
-        requireWithinDailyLimit(accounts.source(), transfer.getAmount(), transfer.getCreatedAt(), transfer.getId());
-
-        JournalEntry entry = postingService.post(new JournalEntryDraft(
-                JOURNAL_TYPE,
-                JOURNAL_SOURCE,
-                reference,
-                transfer.getCurrency(),
-                transfer.getDescription(),
-                List.of(
-                        new PostingLine(transfer.getFromAccountId(), PostingDirection.DEBIT, transfer.getAmount()),
-                        new PostingLine(transfer.getToAccountId(), PostingDirection.CREDIT, transfer.getAmount()))));
-        transfer.completeHold(entry.getId(), now);
-        transferRepository.saveAndFlush(transfer);
-        outboxService.add(envelope(
-                "transfer.completed",
-                transfer,
-                now,
-                new TransferCompletedEvent(
-                        reference,
-                        transfer.getUserId(),
-                        transfer.getFromAccountId(),
-                        transfer.getToAccountId(),
-                        accounts.destination().getOwnerUserId(),
-                        transfer.getAmount(),
-                        transfer.getCurrency(),
-                        transfer.getFraudDecision().name())));
+        runHeld(transfer, accounts, now);
         log.info("Held transfer {} completed: fraud alert {} was a false positive", reference, alertId);
     }
 
@@ -375,22 +349,9 @@ public class TransferTransactionService {
         if (transfer == null) {
             return;
         }
-        String code = failure.getErrorCode().name();
-        transfer.failHold(code, now);
-        transferRepository.saveAndFlush(transfer);
-        outboxService.add(envelope(
-                "transfer.failed",
-                transfer,
-                now,
-                new TransferFailedEvent(
-                        reference,
-                        transfer.getUserId(),
-                        transfer.getFromAccountId(),
-                        transfer.getToAccountId(),
-                        transfer.getAmount(),
-                        transfer.getCurrency(),
-                        code)));
-        log.info("Held transfer {} failed after fraud alert {} was cleared: {}", reference, alertId, code);
+        failHeld(transfer, failure, now);
+        log.info("Held transfer {} failed after fraud alert {} was cleared: {}",
+                reference, alertId, failure.getErrorCode());
     }
 
     /**
@@ -404,6 +365,118 @@ public class TransferTransactionService {
         if (transfer == null) {
             return;
         }
+        rejectHeld(transfer, now);
+        log.info("Held transfer {} rejected: fraud alert {} was confirmed", reference, alertId);
+    }
+
+    /**
+     * Task 5.9: fraud-service answered the recheck of a hold made while it was down. The call itself
+     * happened before, outside any transaction (like step 5). Here the row is locked and checked again:
+     * the customer may have cancelled it, or a fraud event changed it, during the call.
+     * <ul>
+     *   <li>ALLOW: step 6 for the held transfer (lock order and daily limit as for a released hold).
+     *   <li>REVIEW: still ON_HOLD, now FRAUD_REVIEW: staff decide through the alert. No event.
+     *   <li>BLOCK: REJECTED.
+     * </ul>
+     * Not {@code REQUIRES_NEW}: the job has no transaction open, so this one starts its own.
+     *
+     * @throws BusinessException when ALLOW can't move the money; then call {@link #failRecheckedHold}
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public RecheckOutcome applyRecheck(long transferId, FraudOutcome fraud) {
+        Instant now = Instant.now(clock);
+        Transfer transfer = lockedUnavailableHold(transferId, now);
+        if (transfer == null) {
+            return RecheckOutcome.NOTHING_TO_DO;
+        }
+        switch (fraud.decision()) {
+            case ALLOW -> {
+                LockedAccounts accounts = lockBoth(transfer.getFromAccountId(), transfer.getToAccountId());
+                transfer.recordFraudRecheck(fraud, now);
+                runHeld(transfer, accounts, now);
+                return RecheckOutcome.COMPLETED;
+            }
+            case REVIEW -> {
+                transfer.reviewHold(fraud, now);
+                transferRepository.saveAndFlush(transfer);
+                return RecheckOutcome.IN_REVIEW;
+            }
+            case BLOCK -> {
+                transfer.recordFraudRecheck(fraud, now);
+                rejectHeld(transfer, now);
+                return RecheckOutcome.REJECTED;
+            }
+            default -> throw new IllegalArgumentException("A recheck needs a real answer, not " + fraud.decision());
+        }
+    }
+
+    /** Step 7 for a rechecked hold, after {@link #applyRecheck} rolled back: save FAILED with the reason. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public RecheckOutcome failRecheckedHold(long transferId, FraudOutcome fraud, BusinessException failure) {
+        Instant now = Instant.now(clock);
+        Transfer transfer = lockedUnavailableHold(transferId, now);
+        if (transfer == null) {
+            return RecheckOutcome.NOTHING_TO_DO;
+        }
+        transfer.recordFraudRecheck(fraud, now);
+        failHeld(transfer, failure, now);
+        return RecheckOutcome.FAILED;
+    }
+
+    /**
+     * Step 6 for a held transfer whose accounts are locked: check, post, mark COMPLETED, write the event.
+     * The held transfer is already in the day's sum, so the daily limit leaves it out and uses the day
+     * it was created (§8.5 "Held transfers").
+     */
+    private void runHeld(Transfer transfer, LockedAccounts accounts, Instant now) {
+        requireCanSend(accounts);
+        requireWithinDailyLimit(accounts.source(), transfer.getAmount(), transfer.getCreatedAt(), transfer.getId());
+
+        JournalEntry entry = postingService.post(new JournalEntryDraft(
+                JOURNAL_TYPE,
+                JOURNAL_SOURCE,
+                transfer.getReference(),
+                transfer.getCurrency(),
+                transfer.getDescription(),
+                List.of(
+                        new PostingLine(transfer.getFromAccountId(), PostingDirection.DEBIT, transfer.getAmount()),
+                        new PostingLine(transfer.getToAccountId(), PostingDirection.CREDIT, transfer.getAmount()))));
+        transfer.completeHold(entry.getId(), now);
+        transferRepository.saveAndFlush(transfer);
+        outboxService.add(envelope(
+                "transfer.completed",
+                transfer,
+                now,
+                new TransferCompletedEvent(
+                        transfer.getReference(),
+                        transfer.getUserId(),
+                        transfer.getFromAccountId(),
+                        transfer.getToAccountId(),
+                        accounts.destination().getOwnerUserId(),
+                        transfer.getAmount(),
+                        transfer.getCurrency(),
+                        transfer.getFraudDecision().name())));
+    }
+
+    private void failHeld(Transfer transfer, BusinessException failure, Instant now) {
+        String code = failure.getErrorCode().name();
+        transfer.failHold(code, now);
+        transferRepository.saveAndFlush(transfer);
+        outboxService.add(envelope(
+                "transfer.failed",
+                transfer,
+                now,
+                new TransferFailedEvent(
+                        transfer.getReference(),
+                        transfer.getUserId(),
+                        transfer.getFromAccountId(),
+                        transfer.getToAccountId(),
+                        transfer.getAmount(),
+                        transfer.getCurrency(),
+                        code)));
+    }
+
+    private void rejectHeld(Transfer transfer, Instant now) {
         transfer.rejectHold(now);
         transferRepository.saveAndFlush(transfer);
         outboxService.add(envelope(
@@ -411,13 +484,27 @@ public class TransferTransactionService {
                 transfer,
                 now,
                 new TransferRejectedEvent(
-                        reference,
+                        transfer.getReference(),
                         transfer.getUserId(),
                         transfer.getFromAccountId(),
                         transfer.getToAccountId(),
                         transfer.getAmount(),
                         transfer.getCurrency())));
-        log.info("Held transfer {} rejected: fraud alert {} was confirmed", reference, alertId);
+    }
+
+    /**
+     * The hold a recheck is about, locked, if it still waits for fraud-service: ON_HOLD for
+     * FRAUD_UNAVAILABLE and inside its 48 h (an expired hold is the expiry job's). Otherwise null.
+     */
+    private Transfer lockedUnavailableHold(long transferId, Instant now) {
+        Transfer transfer = transferRepository.findByIdForUpdate(transferId).orElse(null);
+        if (transfer == null
+                || transfer.getStatus() != TransferStatus.ON_HOLD
+                || transfer.getHoldReason() != HoldReason.FRAUD_UNAVAILABLE
+                || transfer.holdHasExpired(now)) {
+            return null;
+        }
+        return transfer;
     }
 
     /**

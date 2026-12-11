@@ -58,6 +58,22 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
             @Param("now") Instant now,
             Pageable page);
 
+    /**
+     * Fraud recheck job (task 5.9): holds made while fraud-service was down, still inside their 48 h,
+     * oldest first. Uses idx_status_hold. Read without a lock: the job locks each one before changing it.
+     */
+    @Query("""
+            select transfer
+            from Transfer transfer
+            where transfer.status = com.bank.management.ledger.transfer.TransferStatus.ON_HOLD
+              and transfer.holdReason = com.bank.management.ledger.transfer.HoldReason.FRAUD_UNAVAILABLE
+              and transfer.holdExpiresAt > :now
+            order by transfer.createdAt, transfer.id
+            """)
+    List<Transfer> findUnavailableHolds(
+            @Param("now") Instant now,
+            Pageable page);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select transfer from Transfer transfer where transfer.id = :id")
     Optional<Transfer> findByIdForUpdate(@Param("id") long id);
