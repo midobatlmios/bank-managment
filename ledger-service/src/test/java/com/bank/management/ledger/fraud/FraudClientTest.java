@@ -1,5 +1,6 @@
 package com.bank.management.ledger.fraud;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -7,12 +8,16 @@ import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.web.client.RestClient;
 
+/** Which fraud client each profile gets (task 5.7: the real one everywhere except in tests). */
 class FraudClientTest {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(
-                    DevFraudClientConfiguration.class,
-                    TestFraudClientConfiguration.class);
+            .withBean(RestClient.Builder.class, RestClient::builder)
+            .withUserConfiguration(FraudClientConfiguration.class, TestFraudClientConfiguration.class)
+            .withPropertyValues(
+                    "banking.fraud-client.base-url=http://127.0.0.1:8083",
+                    "banking.fraud-client.service-key=" + "k".repeat(32));
 
     private final FraudCheckRequest request = new FraudCheckRequest(
             "transfer-reference",
@@ -21,21 +26,21 @@ class FraudClientTest {
             202,
             new BigDecimal("125.50"));
 
+    /** No more always-ALLOW stub in dev: a running ledger always asks fraud-service. */
     @Test
-    void devProfileSelectsAlwaysAllowClient() {
-        contextRunner.withPropertyValues("spring.profiles.active=dev")
-                .run(context -> {
-                    FraudClient client = context.getBean(FraudClient.class);
-                    assertEquals(
-                            new FraudCheckResponse(FraudDecision.ALLOW, 0, List.of()),
-                            client.check(request));
-                });
+    void devAndProdUseTheHttpClient() {
+        for (String profile : List.of("dev", "prod")) {
+            contextRunner.withPropertyValues("spring.profiles.active=" + profile)
+                    .run(context -> assertThat(context.getBean(FraudClient.class)).isInstanceOf(HttpFraudClient.class));
+        }
     }
 
     @Test
     void testProfileSelectsConfigurableClient() {
         contextRunner.withPropertyValues("spring.profiles.active=test")
                 .run(context -> {
+                    // @Primary: the stub wins over the HTTP client built next to it.
+                    assertThat(context.getBean(FraudClient.class)).isInstanceOf(TestFraudClient.class);
                     TestFraudClient client = context.getBean(TestFraudClient.class);
                     assertEquals(FraudDecision.ALLOW, client.check(request).decision());
 
@@ -56,12 +61,10 @@ class FraudClientTest {
                 });
     }
 
+    /** Better a ledger that refuses to start than one whose every check gets 401. */
     @Test
-    void noFraudStubIsProvidedOutsideDevAndTestProfiles() {
-        contextRunner.withPropertyValues("spring.profiles.active=prod")
-                .run(context -> {
-                    org.assertj.core.api.Assertions.assertThat(context)
-                            .doesNotHaveBean(FraudClient.class);
-                });
+    void missingServiceKeyStopsTheStartup() {
+        contextRunner.withPropertyValues("spring.profiles.active=dev", "banking.fraud-client.service-key=")
+                .run(context -> assertThat(context).hasFailed());
     }
 }

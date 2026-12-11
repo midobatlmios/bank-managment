@@ -4,6 +4,7 @@ import com.bank.management.common.core.error.BusinessException;
 import com.bank.management.common.core.error.ErrorCode;
 import com.bank.management.common.core.event.EventEnvelope;
 import com.bank.management.ledger.account.AccountFreezeRepository;
+import com.bank.management.ledger.account.AccountFreezeService;
 import com.bank.management.ledger.account.AccountStatus;
 import com.bank.management.ledger.account.LedgerAccount;
 import com.bank.management.ledger.account.LedgerAccountRepository;
@@ -29,7 +30,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -43,6 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class TransferTransactionService {
+    private static final Logger log = LoggerFactory.getLogger(TransferTransactionService.class);
     static final String JOURNAL_TYPE = "TRANSFER";
     static final String JOURNAL_SOURCE = "TRANSFER";
     /** DESIGN §8.5 "Held transfers": holds expire after 48 h. */
@@ -50,6 +55,7 @@ public class TransferTransactionService {
 
     private final LedgerAccountRepository accountRepository;
     private final AccountFreezeRepository freezeRepository;
+    private final AccountFreezeService freezeService;
     private final TransferRepository transferRepository;
     private final PostingService postingService;
     private final OutboxService outboxService;
@@ -61,6 +67,7 @@ public class TransferTransactionService {
     public TransferTransactionService(
             LedgerAccountRepository accountRepository,
             AccountFreezeRepository freezeRepository,
+            AccountFreezeService freezeService,
             TransferRepository transferRepository,
             PostingService postingService,
             OutboxService outboxService,
@@ -71,6 +78,7 @@ public class TransferTransactionService {
         this.clock = clock;
         this.accountRepository = accountRepository;
         this.freezeRepository = freezeRepository;
+        this.freezeService = freezeService;
         this.transferRepository = transferRepository;
         this.postingService = postingService;
         this.outboxService = outboxService;
@@ -92,31 +100,18 @@ public class TransferTransactionService {
             String scope,
             String idempotencyKey,
             String requestHash) {
-        // 6.1 First statement: lock both accounts, ascending id (the query sorts), so two
-        // opposite transfers A→B and B→A always lock in the same order and can't deadlock.
-        Map<Long, LedgerAccount> locked = accountRepository
-                .findCustomerAccountsByIdInForUpdate(
-                        List.of(checked.sourceAccountId(), checked.destinationAccountId()))
-                .stream()
-                .collect(Collectors.toMap(LedgerAccount::getId, Function.identity()));
-        LedgerAccount source = refreshed(locked.get(checked.sourceAccountId()));
-        LedgerAccount destination = refreshed(locked.get(checked.destinationAccountId()));
+        // 6.1 First statement: lock both accounts, ascending id.
+        LockedAccounts accounts = lockBoth(checked.sourceAccountId(), checked.destinationAccountId());
+        LedgerAccount source = accounts.source();
+        LedgerAccount destination = accounts.destination();
 
         // 6.2 Re-check under the lock: the read-only checks ran before we held it.
-        if (source.getStatus() != AccountStatus.ACTIVE) {
-            throw new BusinessException(ErrorCode.ACCOUNT_CLOSED, "Source account is closed");
-        }
-        if (destination.getStatus() != AccountStatus.ACTIVE) {
-            throw new BusinessException(ErrorCode.ACCOUNT_CLOSED, "Destination account is closed");
-        }
-        if (freezeRepository.existsByAccountIdAndReleasedAtIsNull(source.getId())) {
-            throw new BusinessException(ErrorCode.ACCOUNT_FROZEN, "Source account is frozen");
-        }
+        requireCanSend(accounts);
 
         // 6.3 Daily limit, only now that we hold the lock: two parallel transfers from the
         // same account wait for each other here, so both can't slip under the limit.
         Instant now = Instant.now(clock);
-        requireWithinDailyLimit(source, checked.amount(), now);
+        requireWithinDailyLimit(source, checked.amount(), now, null);
 
         // 6.4 Post. Overdraft is checked inside PostingService (the only class that moves money).
         JournalEntry entry = postingService.post(new JournalEntryDraft(
@@ -310,14 +305,185 @@ public class TransferTransactionService {
         return true;
     }
 
-    private void requireWithinDailyLimit(LedgerAccount source, BigDecimal amount, Instant now) {
+    /**
+     * Task 5.8: fraud-service resolved the alert of a held transfer as FALSE_POSITIVE. This is step 6
+     * for that transfer: release the alert's freeze, lock, check, post, and mark it COMPLETED.
+     *
+     * <p>{@code REQUIRES_NEW}: the event consumer's transaction is already open. If the posting fails
+     * (insufficient funds…), Spring marks the transaction it ran in "rollback only". In the consumer's
+     * transaction that would undo everything, the FAILED status included. In a transaction of its own,
+     * only this attempt rolls back, and {@link #failReleasedHold} then saves FAILED in another new one:
+     * steps 6 and 7 of a normal transfer. The consumer's transaction holds no lock meanwhile (it has
+     * only read {@code processed_events}), so these can't wait for it.
+     *
+     * <p>Lock order: the transfer row, then both accounts (ascending id). Nothing locks an account and
+     * then a transfer row, so this can't deadlock with a normal transfer (§5.2).
+     *
+     * @throws BusinessException when the money can't move; nothing of this attempt is kept
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
+    public void runReleasedHold(String reference, long alertId, long alertAccountId) {
+        Instant now = Instant.now(clock);
+        Transfer transfer = lockedHold(reference, alertAccountId, now);
+        if (transfer == null) {
+            // Nothing to run (a BLOCK was rejected at once, or the hold ended): just lift the freeze.
+            freezeService.releaseFraudFreeze(alertAccountId, alertId, now);
+            return;
+        }
+        LockedAccounts accounts = lockBoth(transfer.getFromAccountId(), transfer.getToAccountId());
+        // Before the checks: this alert's own freeze must not block its own transfer.
+        freezeService.releaseFraudFreeze(alertAccountId, alertId, now);
+        requireCanSend(accounts);
+        requireWithinDailyLimit(accounts.source(), transfer.getAmount(), transfer.getCreatedAt(), transfer.getId());
+
+        JournalEntry entry = postingService.post(new JournalEntryDraft(
+                JOURNAL_TYPE,
+                JOURNAL_SOURCE,
+                reference,
+                transfer.getCurrency(),
+                transfer.getDescription(),
+                List.of(
+                        new PostingLine(transfer.getFromAccountId(), PostingDirection.DEBIT, transfer.getAmount()),
+                        new PostingLine(transfer.getToAccountId(), PostingDirection.CREDIT, transfer.getAmount()))));
+        transfer.completeHold(entry.getId(), now);
+        transferRepository.saveAndFlush(transfer);
+        outboxService.add(envelope(
+                "transfer.completed",
+                transfer,
+                now,
+                new TransferCompletedEvent(
+                        reference,
+                        transfer.getUserId(),
+                        transfer.getFromAccountId(),
+                        transfer.getToAccountId(),
+                        accounts.destination().getOwnerUserId(),
+                        transfer.getAmount(),
+                        transfer.getCurrency(),
+                        transfer.getFraudDecision().name())));
+        log.info("Held transfer {} completed: fraud alert {} was a false positive", reference, alertId);
+    }
+
+    /**
+     * Step 7 for a released hold, after {@link #runReleasedHold} rolled back: release the freeze
+     * (that rollback undid it) and save FAILED with the reason. No money moved.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
+    public void failReleasedHold(String reference, long alertId, long alertAccountId, BusinessException failure) {
+        Instant now = Instant.now(clock);
+        Transfer transfer = lockedHold(reference, alertAccountId, now);
+        freezeService.releaseFraudFreeze(alertAccountId, alertId, now);
+        if (transfer == null) {
+            return;
+        }
+        String code = failure.getErrorCode().name();
+        transfer.failHold(code, now);
+        transferRepository.saveAndFlush(transfer);
+        outboxService.add(envelope(
+                "transfer.failed",
+                transfer,
+                now,
+                new TransferFailedEvent(
+                        reference,
+                        transfer.getUserId(),
+                        transfer.getFromAccountId(),
+                        transfer.getToAccountId(),
+                        transfer.getAmount(),
+                        transfer.getCurrency(),
+                        code)));
+        log.info("Held transfer {} failed after fraud alert {} was cleared: {}", reference, alertId, code);
+    }
+
+    /**
+     * Task 5.8: the alert was CONFIRMED_FRAUD, so the held transfer never runs. The FRAUD freeze stays
+     * (§5.3). Joins the consumer's transaction: nothing here can fail for a business reason.
+     */
+    @Transactional
+    public void rejectHeldTransfer(String reference, long alertId, long alertAccountId) {
+        Instant now = Instant.now(clock);
+        Transfer transfer = lockedHold(reference, alertAccountId, now);
+        if (transfer == null) {
+            return;
+        }
+        transfer.rejectHold(now);
+        transferRepository.saveAndFlush(transfer);
+        outboxService.add(envelope(
+                "transfer.rejected",
+                transfer,
+                now,
+                new TransferRejectedEvent(
+                        reference,
+                        transfer.getUserId(),
+                        transfer.getFromAccountId(),
+                        transfer.getToAccountId(),
+                        transfer.getAmount(),
+                        transfer.getCurrency())));
+        log.info("Held transfer {} rejected: fraud alert {} was confirmed", reference, alertId);
+    }
+
+    /**
+     * The transfer a fraud resolution is about, locked, if there is still something to decide: it is
+     * ON_HOLD and its 48 h aren't over (an expired hold is the expiry job's). Otherwise null.
+     */
+    private Transfer lockedHold(String reference, long alertAccountId, Instant now) {
+        Transfer transfer = transferRepository.findByReferenceForUpdate(reference).orElse(null);
+        if (transfer == null) {
+            log.warn("Fraud resolution for unknown transfer {}; nothing to run", reference);
+            return null;
+        }
+        if (transfer.getFromAccountId() != alertAccountId) {
+            // fraud-service copies the account from our own check request, so this is a bug: retry, then .dlq.
+            throw new IllegalStateException("Fraud alert account " + alertAccountId
+                    + " is not the source of transfer " + reference);
+        }
+        if (transfer.getStatus() != TransferStatus.ON_HOLD || transfer.holdHasExpired(now)) {
+            log.info("Fraud resolution for transfer {}, which is {}; nothing to run", reference, transfer.getStatus());
+            return null;
+        }
+        return transfer;
+    }
+
+    /**
+     * Lock both accounts, ascending id (the query sorts), so two opposite transfers A→B and B→A
+     * always lock in the same order and can't deadlock.
+     */
+    private LockedAccounts lockBoth(long sourceId, long destinationId) {
+        Map<Long, LedgerAccount> locked = accountRepository
+                .findCustomerAccountsByIdInForUpdate(List.of(sourceId, destinationId))
+                .stream()
+                .collect(Collectors.toMap(LedgerAccount::getId, Function.identity()));
+        return new LockedAccounts(refreshed(locked.get(sourceId)), refreshed(locked.get(destinationId)));
+    }
+
+    /** Step 6.2: both accounts open and the source free of every freeze, checked under the lock. */
+    private void requireCanSend(LockedAccounts accounts) {
+        if (accounts.source().getStatus() != AccountStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.ACCOUNT_CLOSED, "Source account is closed");
+        }
+        if (accounts.destination().getStatus() != AccountStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.ACCOUNT_CLOSED, "Destination account is closed");
+        }
+        if (freezeRepository.existsByAccountIdAndReleasedAtIsNull(accounts.source().getId())) {
+            throw new BusinessException(ErrorCode.ACCOUNT_FROZEN, "Source account is frozen");
+        }
+    }
+
+    /**
+     * Step 6.3. {@code dayOf} picks the business day: now for a new transfer, the day it was created
+     * for a released hold (that is the day its amount has counted toward since it was held).
+     * {@code excludedTransferId} leaves that held transfer out of the sum; null for a new one.
+     */
+    private void requireWithinDailyLimit(
+            LedgerAccount source,
+            BigDecimal amount,
+            Instant dayOf,
+            Long excludedTransferId) {
         BigDecimal dailyLimit = source.getDailyTransferLimit();
         if (dailyLimit == null) {
             return;
         }
-        BusinessDay today = BusinessDay.containing(now, businessZone);
-        // This transfer isn't saved yet, so "excluding this one" (§8.5) happens naturally.
-        BigDecimal usedToday = transferRepository.sumUsedToday(source.getId(), today.start(), today.end());
+        BusinessDay today = BusinessDay.containing(dayOf, businessZone);
+        BigDecimal usedToday = transferRepository.sumUsedToday(
+                source.getId(), today.start(), today.end(), excludedTransferId);
         if (usedToday.add(amount).compareTo(dailyLimit) > 0) {
             throw new BusinessException(
                     ErrorCode.DAILY_LIMIT_EXCEEDED,
@@ -345,6 +511,9 @@ public class TransferTransactionService {
         }
         entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE);
         return account;
+    }
+
+    private record LockedAccounts(LedgerAccount source, LedgerAccount destination) {
     }
 
     private static <T> EventEnvelope<T> envelope(

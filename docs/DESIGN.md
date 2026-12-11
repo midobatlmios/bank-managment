@@ -223,7 +223,7 @@ account_freezes: type (MANUAL | FRAUD | NEGATIVE_BALANCE), reason, external_ref,
 - An account is frozen while it has **at least one** unreleased freeze.
 - Releasing one freeze does not release the others.
 - Events: `account.frozen` is written for **every** new freeze. `account.unfrozen` is written only when the **last** active freeze is released, so it is never sent while the account still can't send money. Both use the freeze as the aggregate (`account_freeze:{id}`, version 1 = created, 2 = released).
-- `FRAUD` freezes are linked to the alert id (`external_ref`). Resolving the alert as FALSE_POSITIVE releases exactly that freeze.
+- `FRAUD` freezes are linked to the alert id (`external_ref`). Resolving the alert as FALSE_POSITIVE releases exactly that freeze. CONFIRMED_FRAUD keeps it: the account was really misused, so it stays frozen until an ADMIN releases it by hand (task 5.8).
 - `NEGATIVE_BALANCE` is added automatically when a bank-initiated correction (a reversal) pushes the balance below `−overdraftLimit`. It is released automatically when the balance recovers (any posting that brings it back to `≥ −overdraftLimit`). Both happen inside `PostingService`, in the posting's own transaction, and write the usual `account.frozen` / `account.unfrozen` events. There is at most one active `NEGATIVE_BALANCE` freeze per account.
 
 ### 5.4 Transactional outbox (every producer)
@@ -659,6 +659,7 @@ POST /api/transfers  { fromAccountId, toAccountNumber, amount, description }
    - Failures: source missing or not the user's → `404`; source CLOSED → `422 ACCOUNT_CLOSED`; destination missing **or CLOSED** → `404` (same answer as the lookup, so closed numbers can't be probed); `400 SAME_ACCOUNT`; `400 CURRENCY_MISMATCH`; `422 PER_TRANSFER_LIMIT_EXCEEDED`.
 4. Generate the transfer `reference` (UUID).
 5. **Fraud pre-check** (HTTP interface client, 800 ms timeout, circuit breaker, **no retry**). This happens **outside** the database transaction, so no locks are held during a network call.
+   - Task 5.7: 800 ms to answer, plus at most 200 ms to connect. No retry: the customer is waiting, a retry would double the wait, and a hold is checked again later by the recheck job. Anything but a clear answer (timeout, error status, unreadable body, score outside 0–100) counts as "unavailable". The breaker opens after half of the last 10 calls failed (at least 5 calls); while open, the answer is "unavailable" at once instead of 800 ms later.
    - `ALLOW` → continue.
    - `REVIEW` → save the transfer as `ON_HOLD (FRAUD_REVIEW)`, return **202**.
    - `BLOCK` → save it as `REJECTED`, return **422 TRANSFER_REJECTED**.
@@ -676,6 +677,12 @@ POST /api/transfers  { fromAccountId, toAccountNumber, amount, description }
 **Held transfers**
 - `fraud.alert.resolved` with `FALSE_POSITIVE` → run step 6 for the held transfer (it may still FAIL).
 - `CONFIRMED_FRAUD` → `REJECTED`.
+- Task 5.8 details:
+  - FALSE_POSITIVE is steps 6 and 7 again: one transaction releases the alert's freeze and runs step 6. On a business failure (insufficient funds, another freeze, closed account, limit) it rolls back, and a **new** transaction releases the freeze and saves `FAILED` with the code (`transfer.failed`). Both start with `REQUIRES_NEW`, because the consumer's own transaction is already open: a failed posting marks its transaction "rollback only", and the consumer's must still commit.
+  - Lock order: the transfer row (`FOR UPDATE`), then both accounts, ascending id. Nothing locks an account and then a transfer row, so this can't deadlock with step 6.
+  - Daily limit for a released hold: the business day the transfer was **created**, excluding the transfer itself. That is the day its amount has counted toward since it was held; counting it again would refuse it for its own amount.
+  - Only an `ON_HOLD` transfer whose 48 h aren't over changes. Already cancelled, expired, rejected (a BLOCK) or unknown → only the freeze is handled, the transfer stays as it is. A hold whose 48 h are over is left to the expiry job.
+  - Idempotent twice over: `processed_events` skips a redelivered event, and the row lock plus the `ON_HOLD` check make a second run find nothing to do. That matters because the `REQUIRES_NEW` transactions commit before the consumer's.
 - A job retries the fraud check every minute for `FRAUD_UNAVAILABLE` holds.
 - Holds expire after 48 h → `EXPIRED`. The customer can cancel a hold.
 - Every status change publishes an event, so the customer gets notified.
@@ -733,7 +740,7 @@ How it runs (`ReconciliationService`):
 `account.opened`, `account.frozen`, `account.unfrozen`, `account.closed`, `cash.completed`, `cash.approval-requested` (an operation is waiting for a second person, §8 Cash desk), `transfer.completed`, `transfer.held`, `transfer.rejected`, `transfer.failed` (also used for EXPIRED and CANCELLED, with a `code`), `reconciliation.failed`
 
 ### 8.9 Events consumed
-`fraud.alert.raised` (CRITICAL → add a FRAUD freeze, idempotent by alert id), `fraud.alert.resolved` (release the freeze, then execute or reject the held transfer)
+`fraud.alert.raised` (CRITICAL → add a FRAUD freeze, idempotent by alert id), `fraud.alert.resolved` (FALSE_POSITIVE: release that alert's freeze, then execute the held transfer; CONFIRMED_FRAUD: reject the held transfer and keep the freeze). Read from `ledger.events` by consumer `ledger-service` (task 5.8). Other severities of `fraud.alert.raised` change nothing.
 
 ---
 

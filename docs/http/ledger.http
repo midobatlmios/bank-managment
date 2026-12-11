@@ -91,7 +91,7 @@ Content-Type: application/json
 GET {{host}}/api/accounts/lookup?number={{bobAccount.response.body.$.accountNumber}}
 Authorization: Bearer {{aliceLogin.response.body.$.accessToken}}
 
-### 5. Alice sends 300.00 to Bob -> 201 COMPLETED (the dev fraud stub always says ALLOW)
+### 5. Alice sends 300.00 to Bob -> 201 COMPLETED (fraud-service says ALLOW; if it isn't running, still 201, marked UNCHECKED)
 # @name transfer
 POST {{host}}/api/transfers
 Authorization: Bearer {{aliceLogin.response.body.$.accessToken}}

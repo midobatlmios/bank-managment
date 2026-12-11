@@ -165,6 +165,65 @@ public class AccountFreezeService {
         }
     }
 
+    /**
+     * §5.3 and task 5.8: fraud-service raised a CRITICAL alert, so the account may no longer send money.
+     * Idempotent by alert id: if this alert already has a freeze, even one released since, nothing
+     * happens. A released one stays released: staff already decided about this alert.
+     *
+     * <p>Runs in the event consumer's transaction. No audit row: no person acted here, and
+     * fraud-service keeps the alert itself.
+     *
+     * @return true if this call added the freeze
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean addFraudFreezeIfMissing(long accountId, long alertId, Instant now) {
+        // Lock first: freezes of one account change one at a time, so two copies of the event can't
+        // both see "no freeze yet". (uk_freeze_ext would still stop the second insert.)
+        LedgerAccount account = lockCustomerAccount(accountId);
+        String externalRef = Long.toString(alertId);
+        if (freezeRepository.findByTypeAndExternalRef(FreezeType.FRAUD, externalRef).isPresent()) {
+            return false;
+        }
+        AccountFreeze freeze = freezeRepository.saveAndFlush(new AccountFreeze(
+                account.getId(),
+                FreezeType.FRAUD,
+                "Critical fraud alert " + alertId,
+                externalRef,
+                null,
+                now));
+        addFreezeEvent("account.frozen", 1, account, freeze, now);
+        return true;
+    }
+
+    /**
+     * §5.3 and task 5.8: the alert was a FALSE_POSITIVE, so its freeze goes, and only that one.
+     * Nothing to do if the alert never froze the account (it wasn't CRITICAL) or it is already
+     * released. {@code account.unfrozen} only if no other freeze is left.
+     *
+     * <p>Runs inside the caller's transaction, which runs the held transfer next: the account is
+     * locked here and stays locked until that transaction ends.
+     *
+     * @return true if this call released the freeze
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean releaseFraudFreeze(long accountId, long alertId, Instant now) {
+        LedgerAccount account = lockCustomerAccount(accountId);
+        AccountFreeze freeze = freezeRepository
+                .findByTypeAndExternalRef(FreezeType.FRAUD, Long.toString(alertId))
+                .filter(found -> found.getAccountId() == accountId)
+                .filter(found -> found.getReleasedAt() == null)
+                .orElse(null);
+        if (freeze == null) {
+            return false;
+        }
+        freeze.release(null, "Fraud alert " + alertId + " resolved as FALSE_POSITIVE", now);
+        freezeRepository.flush();
+        if (!freezeRepository.existsByAccountIdAndReleasedAtIsNull(accountId)) {
+            addFreezeEvent("account.unfrozen", 2, account, freeze, now);
+        }
+        return true;
+    }
+
     @Transactional(readOnly = true)
     public boolean isFrozen(long accountId) {
         return freezeRepository.existsByAccountIdAndReleasedAtIsNull(accountId);

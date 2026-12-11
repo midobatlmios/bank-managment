@@ -16,6 +16,8 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
     /**
      * Money already "used" today by this account (DESIGN §8.5 step 6.3).
      * ON_HOLD counts too: a held transfer may still complete, so it reserves its share.
+     * {@code excludedTransferId} leaves one transfer out: a held transfer being run now (task 5.8)
+     * is in this sum itself. {@code null} for a new transfer, which isn't saved yet.
      * Uses the index {@code idx_from_time (from_account_id, created_at)}.
      */
     @Query("""
@@ -27,11 +29,13 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
                   com.bank.management.ledger.transfer.TransferStatus.ON_HOLD)
               and transfer.createdAt >= :dayStart
               and transfer.createdAt < :dayEnd
+              and (:excludedTransferId is null or transfer.id <> :excludedTransferId)
             """)
     BigDecimal sumUsedToday(
             @Param("accountId") long accountId,
             @Param("dayStart") Instant dayStart,
-            @Param("dayEnd") Instant dayEnd);
+            @Param("dayEnd") Instant dayEnd,
+            @Param("excludedTransferId") Long excludedTransferId);
 
     /** Closing (§8.4): a held transfer in either direction would fail on release, so it blocks a close. */
     @Query("""
@@ -57,6 +61,14 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select transfer from Transfer transfer where transfer.id = :id")
     Optional<Transfer> findByIdForUpdate(@Param("id") long id);
+
+    /**
+     * Fraud events name a transfer by its reference (task 5.8). Locked: the customer may cancel it, or
+     * the expiry job expire it, at the same moment, and only one of them may change it.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select transfer from Transfer transfer where transfer.reference = :reference")
+    Optional<Transfer> findByReferenceForUpdate(@Param("reference") String reference);
 
     /**
      * One query for both "my transfers" and staff search. Every filter is optional:

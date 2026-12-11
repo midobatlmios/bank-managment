@@ -17,6 +17,9 @@ public interface AccountFreezeRepository extends JpaRepository<AccountFreeze, Lo
 
     List<AccountFreeze> findAllByAccountIdAndTypeAndReleasedAtIsNull(long accountId, FreezeType type);
 
+    /** A FRAUD freeze by its alert id (task 5.8). {@code uk_freeze_ext (type, external_ref)}: at most one. */
+    Optional<AccountFreeze> findByTypeAndExternalRef(FreezeType type, String externalRef);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select freeze from AccountFreeze freeze where freeze.id = :id and freeze.accountId = :accountId")
     Optional<AccountFreeze> findByIdAndAccountIdForUpdate(

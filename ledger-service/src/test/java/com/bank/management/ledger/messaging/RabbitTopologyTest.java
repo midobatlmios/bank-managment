@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -22,6 +23,11 @@ import org.springframework.test.context.ActiveProfiles;
  * Task 4.1: the topology from DESIGN §11, on a real RabbitMQ (virtual host {@code bank_test}).
  * We send real messages instead of only reading the configuration: a wrong binding or
  * dead-letter key looks fine in code and simply loses messages.
+ *
+ * <p>These tests read the raw queue, so the ledger's listener (task 5.8) must not take the messages
+ * first. {@code banking.messaging.listeners.auto-startup} keeps it off when the context starts, but
+ * Spring Framework 7 restarts a paused cached test context with {@code start()}, which starts every
+ * listener. So each test stops this context's listeners first.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -39,9 +45,13 @@ class RabbitTopologyTest {
     @Autowired
     private TopologyInitializer topologyInitializer;
 
+    @Autowired
+    private RabbitListenerEndpointRegistry listeners;
+
     /** Start from nothing, so what an earlier run left in RabbitMQ can't make a test pass. */
     @BeforeEach
     void recreateTopology() {
+        listeners.getListenerContainers().forEach(container -> container.stop());
         amqpAdmin.deleteQueue(QUEUE);
         amqpAdmin.deleteQueue(DEAD_LETTER_QUEUE);
         amqpAdmin.deleteExchange(BankingTopology.EVENTS_EXCHANGE);

@@ -15,6 +15,21 @@ banking:
   auth-client:
     # Random: Spring tests use TestUserDirectory and never call auth-service.
     service-key: ${random.uuid}
+  fraud-client:
+    # Random: Spring tests use TestFraudClient. The HTTP client is still built, and refuses an empty key.
+    service-key: ${random.uuid}
+  messaging:
+    listeners:
+      # Off: Spring keeps one context per test setup, and each would start its own listener on
+      # ledger.events. Only FraudAlertQueueTest turns it on, in a context closed after it.
+      # Careful: Spring 7 restarts a paused cached context with start(), which starts listeners
+      # anyway. RabbitTopologyTest, which reads the raw queue, stops them itself.
+      auto-startup: false
+    retry:
+      # A failing event is retried 3 times (EventConsumerConfiguration). 10 ms instead of 1 s keeps
+      # the test that sends one to the .dlq fast.
+      initial-interval: 10ms
+      max-interval: 50ms
   jobs:
     # No timer in tests: a job firing in the middle of a test would change its data.
     # Tests call the jobs directly, with a pinned TestClock.

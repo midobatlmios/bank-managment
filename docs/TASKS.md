@@ -543,14 +543,14 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §9
 - **Done when:** a test changes a weight and the next check uses it.
 
-### [ ] 5.7 Ledger: real fraud client
+### [x] 5.7 Ledger: real fraud client
 - `@HttpExchange` client, 800 ms timeout, circuit breaker, **no retry**, service key; fail policy from §8.5.
 - **Refs:** §8.5 (step 5)
 - **Done when:** WireMock tests: ALLOW, REVIEW, BLOCK, slow (> 800 ms) small amount → UNCHECKED, slow big amount → ON_HOLD.
 
-### [ ] 5.8 Ledger: fraud event consumers
+### [x] 5.8 Ledger: fraud event consumers
 - `fraud.alert.raised` CRITICAL → FRAUD freeze (idempotent by alert id).
-- `fraud.alert.resolved` → release that freeze; FALSE_POSITIVE → execute the held transfer; CONFIRMED_FRAUD → REJECTED.
+- `fraud.alert.resolved` → FALSE_POSITIVE → release that freeze and execute the held transfer; CONFIRMED_FRAUD → REJECTED, the freeze stays (§5.3).
 - **Refs:** §8.5 (Held transfers), §8.9
 - **Done when:** tests for each path, including the held transfer failing for insufficient funds.
 

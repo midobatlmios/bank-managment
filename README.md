@@ -34,6 +34,10 @@ Clients only talk to the gateway, `http://localhost:8080`. It passes requests on
 `FRONTEND_URL` (default `http://localhost:5173`). Swagger UI is on each service, for example
 `http://localhost:8082/swagger-ui/index.html`, not on the gateway.
 
+ledger-service asks fraud-service about every transfer (DESIGN §8.5). If fraud-service isn't running,
+or takes more than 800 ms, transfers under 2,000 still go through (marked `UNCHECKED`) and bigger ones
+wait `ON_HOLD`.
+
 To see everything work together, run [docs/http/e2e.http](docs/http/e2e.http) step by step: signup, KYC,
 account, deposit, transfer and statement, all through the gateway.
 
@@ -168,7 +172,7 @@ Without them auth-service refuses to start. Tests don't need them (random keys i
 Services call each other's `/internal/**` endpoints with a shared key, sent as `X-Service-Name` +
 `X-Service-Key` (DESIGN §6.2). There is one key per caller and callee, and both sides read the same
 environment variable. auth-service and ledger-service both need `SERVICE_KEY_LEDGER_TO_AUTH`, and
-fraud-service (and ledger-service from task 5.7) need `SERVICE_KEY_LEDGER_TO_FRAUD`. Each must have at
+fraud-service and ledger-service both need `SERVICE_KEY_LEDGER_TO_FRAUD`. Each must have at
 least 32 characters, and a service refuses to start without its key. Never commit them.
 
 Create each once (PowerShell; open a new terminal afterwards):

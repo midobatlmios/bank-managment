@@ -74,6 +74,13 @@ banking:
     service-key: ${SERVICE_KEY_LEDGER_TO_AUTH:}
     connect-timeout: 500ms
     read-timeout: 2s
+  fraud-client:
+    # The pre-check before every transfer (DESIGN §8.5 step 5). The 800 ms is the whole budget for
+    # the answer: after it, small transfers go as UNCHECKED and big ones are held.
+    base-url: ${FRAUD_BASE_URL:http://127.0.0.1:8083}
+    service-key: ${SERVICE_KEY_LEDGER_TO_FRAUD:}
+    connect-timeout: 200ms
+    read-timeout: 800ms
   bank-code: ${BANK_CODE:127}
   branch-code: ${BRANCH_CODE:001}
   jobs:

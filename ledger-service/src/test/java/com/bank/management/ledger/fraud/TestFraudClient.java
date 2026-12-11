@@ -6,9 +6,14 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public final class TestFraudClient implements FraudClient {
     private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.allow());
+    private final AtomicReference<FraudClient> forwardTo = new AtomicReference<>();
 
     @Override
     public FraudCheckResponse check(FraudCheckRequest request) {
+        FraudClient real = forwardTo.get();
+        if (real != null) {
+            return real.check(request);
+        }
         Outcome current = outcome.get();
         if (current.unavailable()) {
             throw new FraudUnavailableException("Fraud check is unavailable in this test");
@@ -28,7 +33,16 @@ public final class TestFraudClient implements FraudClient {
         outcome.set(Outcome.unavailableOutcome());
     }
 
+    /**
+     * Sends every check to {@code real} until {@link #reset()}: a test then runs real transfers
+     * through the real HTTP client, against a fake fraud-service (task 5.7).
+     */
+    public void forwardTo(FraudClient real) {
+        forwardTo.set(Objects.requireNonNull(real, "real"));
+    }
+
     public void reset() {
+        forwardTo.set(null);
         outcome.set(Outcome.allow());
     }
 

@@ -184,6 +184,40 @@ public class Transfer {
         this.updatedAt = now;
     }
 
+    /**
+     * Fraud said FALSE_POSITIVE and the money moved now (DESIGN §8.5 "Held transfers", task 5.8).
+     * {@code holdReason} stays: the history shows the transfer was held, and why.
+     */
+    public void completeHold(long journalEntryId, Instant now) {
+        requireOnHold();
+        this.status = TransferStatus.COMPLETED;
+        this.journalEntryId = journalEntryId;
+        this.completedAt = now;
+        this.updatedAt = now;
+    }
+
+    /** FALSE_POSITIVE, but the money couldn't move (insufficient funds, frozen, limit). */
+    public void failHold(String failureCode, Instant now) {
+        requireOnHold();
+        this.status = TransferStatus.FAILED;
+        this.failureCode = failureCode;
+        this.updatedAt = now;
+    }
+
+    /** Fraud confirmed: the held transfer never runs. */
+    public void rejectHold(Instant now) {
+        requireOnHold();
+        this.status = TransferStatus.REJECTED;
+        this.failureCode = "TRANSFER_REJECTED";
+        this.updatedAt = now;
+    }
+
+    private void requireOnHold() {
+        if (status != TransferStatus.ON_HOLD) {
+            throw new IllegalStateException("Transfer " + reference + " is " + status + ", not ON_HOLD");
+        }
+    }
+
     public Long getId() {
         return id;
     }
