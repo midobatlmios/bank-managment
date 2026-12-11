@@ -49,10 +49,16 @@ class DemoDataSeederTest {
         assertThat(result.customers()).isEqualTo(3);
         assertThat(result.accountsOpened()).isEqualTo(3);
         assertThat(result.depositsMade()).isEqualTo(3);
+        assertThat(result.limitsRaised()).isEqualTo(3);
         for (long userId = FIRST_USER; userId < FIRST_USER + 3; userId++) {
             Map<String, Object> account = jdbcTemplate.queryForMap(
-                    "SELECT id, balance FROM ledger_accounts WHERE owner_user_id = ?", userId);
+                    "SELECT id, balance, daily_transfer_limit, per_transfer_limit, overdraft_limit "
+                            + "FROM ledger_accounts WHERE owner_user_id = ?", userId);
             assertThat((BigDecimal) account.get("balance")).isEqualByComparingTo("10000.00");
+            // Raised for the load tests; the product's other limits are kept (CURRENT: 2,000 and 1,000).
+            assertThat((BigDecimal) account.get("daily_transfer_limit")).isEqualByComparingTo("1000000.00");
+            assertThat((BigDecimal) account.get("per_transfer_limit")).isEqualByComparingTo("2000.00");
+            assertThat((BigDecimal) account.get("overdraft_limit")).isEqualByComparingTo("1000.00");
             // A real cash deposit: a COMPLETED cash operation made by the operator, posted from the vault.
             assertThat(jdbcTemplate.queryForMap(
                     "SELECT type, status, requested_by FROM cash_operations WHERE account_id = ?", account.get("id")))
@@ -73,6 +79,7 @@ class DemoDataSeederTest {
         DemoDataSeeder.Result again = seeder.seed();
         assertThat(again.accountsOpened()).as("the second start opens nothing").isZero();
         assertThat(again.depositsMade()).as("and deposits nothing").isZero();
+        assertThat(again.limitsRaised()).as("and changes no limit").isZero();
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM ledger_accounts WHERE owner_user_id BETWEEN ? AND ?",
                 Integer.class, FIRST_USER, FIRST_USER + 2)).isEqualTo(3);

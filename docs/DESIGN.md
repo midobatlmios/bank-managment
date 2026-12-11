@@ -1071,6 +1071,8 @@ Target: at least 80% line coverage on ledger domain and service classes (JaCoCo)
 
 After each run: run the reconciliation and record the results.
 
+How the scripts work (task 6.4, `load-tests/README.md`): they read the demo customers from `load-tests/data/demo-customers.csv`, each user logs in once (again after 8 minutes), a 422 counts as an answer and not a failure, and the gateway runs with `RATE_LIMIT_LOGIN` raised. **The fraud rules VELOCITY and REPEATED_FAILURES are switched off during a run** (by the script's `setup()`, back on in `teardown()`, through the rules API): with them, every transfer after the 5th per account would be held, and accounts frozen, so the tests would measure holds instead of payments. The pre-check still runs on every transfer.
+
 ### Metrics to add (Micrometer)
 `transfers_total{status}`, `transfer_duration_seconds` (histogram), `fraud_check_duration_seconds`, `fraud_fallback_total`, `outbox_pending` (gauge), `outbox_failed_total`, `outbox_publish_lag_seconds`, `lock_wait_seconds`, HikariCP pool metrics.
 
@@ -1159,7 +1161,7 @@ CREATE DATABASE notification_db;
 **Demo data** (task 6.3, for the load tests): start auth-service **and** ledger-service with the profile `demo` added (`dev,demo`).
 - auth-service creates `customer0001@demo.bank.local` … `customer1000@demo.bank.local` (`DEMO_CUSTOMERS`), KYC VERIFIED by the admin, all with the password `DEMO_PASSWORD` (one BCrypt hash shared, else 1,000 hashes cost ~100 s at each start). **No `user.*` events** for them: notification-service never learns their address, so a load test makes in-app notifications but no emails.
 - auth tells the ledger who they are at `GET /internal/demo/customers` (demo profile only, service key; 503 until its seeding is done).
-- ledger-service opens a CURRENT account for each through `AccountService` (KYC checked) and makes a real **10,000.00** cash deposit from the vault (`DEMO_STARTING_BALANCE`), recorded as made by the admin. Then it writes `load-tests/data/demo-customers.csv` (`email,userId,accountId,accountNumber`, no password; git-ignored).
+- ledger-service opens a CURRENT account for each through `AccountService` (KYC checked) and makes a real **10,000.00** cash deposit from the vault (`DEMO_STARTING_BALANCE`), recorded as made by the admin, and raises the account's daily transfer limit to 1,000,000.00 (the product's 5,000.00 stops a load test after ~200 transfers per account; per-transfer limit and overdraft unchanged). Then it writes `load-tests/data/demo-customers.csv` (`email,userId,accountId,accountNumber`, no password; git-ignored).
 - Both run again without harm: what exists is skipped. Reconciliation is OK afterwards.
 - **No pre-made tokens**: an access token lasts 10 minutes, shorter than a test run. The k6 scripts log in themselves, once per user (a login is a BCrypt check, ~0.25 s of CPU on auth).
 

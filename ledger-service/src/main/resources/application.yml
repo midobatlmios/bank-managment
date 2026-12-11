@@ -89,6 +89,8 @@ banking:
     # Profile "demo" only (task 6.3, DESIGN §17): each demo customer of auth gets a CURRENT account and
     # this much cash. The list (no passwords) goes to the CSV the k6 scripts read.
     starting-balance: ${DEMO_STARTING_BALANCE:10000.00}
+    # The product's 5,000.00 a day would stop a load test after ~200 transfers per account.
+    daily-transfer-limit: 1000000.00
     export-file: ${DEMO_EXPORT_FILE:load-tests/data/demo-customers.csv}
     wait-for-auth: 3m
   auth-client:

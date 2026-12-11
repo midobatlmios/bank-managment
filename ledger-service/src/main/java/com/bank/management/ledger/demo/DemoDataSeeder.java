@@ -1,8 +1,9 @@
 package com.bank.management.ledger.demo;
 
 import com.bank.management.common.web.security.CurrentUser;
-import com.bank.management.ledger.account.AccountResponse;
+import com.bank.management.ledger.account.AccountLifecycleService;
 import com.bank.management.ledger.account.AccountService;
+import com.bank.management.ledger.account.ChangeLimitsRequest;
 import com.bank.management.ledger.account.LedgerAccount;
 import com.bank.management.ledger.account.LedgerAccountRepository;
 import com.bank.management.ledger.cash.CashOperationRequest;
@@ -35,11 +36,17 @@ import org.springframework.stereotype.Component;
 
 /**
  * Profile {@code demo} (DESIGN §17, task 6.3): every demo customer of auth-service gets a CURRENT account
- * and a starting cash deposit, and the list is written to a CSV for the k6 scripts.
+ * and a starting cash deposit, its daily transfer limit is raised for the load tests, and the list is
+ * written to a CSV for the k6 scripts.
  *
  * <p><b>Through the normal services, not SQL.</b> The account is opened by {@link AccountService} (which
  * asks auth whether the user is VERIFIED), the money comes in as a real cash deposit from the vault, posted
  * by PostingService. So the demo data obeys every rule, and reconciliation stays OK.
+ *
+ * <p><b>Daily limit.</b> The CURRENT product allows 5,000.00 a day: about 200 test transfers, then every
+ * transfer fails with DAILY_LIMIT_EXCEEDED. The first k6 run found it (21,282 of 39,624 transfers): the
+ * load tests then measured cheap refusals, not payments. The admin's normal limit change (audited) raises
+ * it to {@code banking.demo.daily-transfer-limit}; the per-transfer limit and overdraft stay as they are.
  *
  * <p><b>Runs again without harm.</b> A customer with a CURRENT account keeps it; an account with a cash
  * operation gets no second deposit. A crash halfway is finished by the next start.
@@ -59,31 +66,37 @@ public class DemoDataSeeder implements ApplicationRunner {
 
     private final DemoCustomerSource source;
     private final AccountService accountService;
+    private final AccountLifecycleService lifecycleService;
     private final LedgerAccountRepository accountRepository;
     private final CashOperationTransactionService cashTransactions;
     private final IdempotencyService idempotencyService;
     private final JdbcTemplate jdbcTemplate;
     private final BigDecimal startingBalance;
+    private final BigDecimal dailyTransferLimit;
     private final Path exportFile;
     private final boolean seedOnStartup;
 
     public DemoDataSeeder(
             DemoCustomerSource source,
             AccountService accountService,
+            AccountLifecycleService lifecycleService,
             LedgerAccountRepository accountRepository,
             CashOperationTransactionService cashTransactions,
             IdempotencyService idempotencyService,
             JdbcTemplate jdbcTemplate,
             @Value("${banking.demo.starting-balance:10000.00}") BigDecimal startingBalance,
+            @Value("${banking.demo.daily-transfer-limit:1000000.00}") BigDecimal dailyTransferLimit,
             @Value("${banking.demo.export-file:load-tests/data/demo-customers.csv}") Path exportFile,
             @Value("${banking.demo.seed-on-startup:true}") boolean seedOnStartup) {
         this.source = source;
         this.accountService = accountService;
+        this.lifecycleService = lifecycleService;
         this.accountRepository = accountRepository;
         this.cashTransactions = cashTransactions;
         this.idempotencyService = idempotencyService;
         this.jdbcTemplate = jdbcTemplate;
         this.startingBalance = startingBalance;
+        this.dailyTransferLimit = dailyTransferLimit;
         this.exportFile = exportFile;
         this.seedOnStartup = seedOnStartup;
     }
@@ -96,7 +109,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     }
 
     /** What one run did. */
-    public record Result(int customers, int accountsOpened, int depositsMade, Path exportFile) {
+    public record Result(int customers, int accountsOpened, int depositsMade, int limitsRaised, Path exportFile) {
     }
 
     public Result seed() {
@@ -106,18 +119,27 @@ public class DemoDataSeeder implements ApplicationRunner {
 
         int opened = 0;
         int deposited = 0;
+        int raised = 0;
         List<String> lines = new ArrayList<>();
         lines.add("email,userId,accountId,accountNumber");
         for (DemoCustomers.Customer customer : demo.customers()) {
             Account account = findCurrentAccount(customer.userId());
             if (account == null) {
-                AccountResponse created = accountService.openForUser(PRODUCT, customer.userId());
-                account = new Account(created.id(), created.accountNumber(), created.currency());
+                accountService.openForUser(PRODUCT, customer.userId());
+                account = findCurrentAccount(customer.userId());
                 opened++;
             }
             if (!hasCashOperation(account.id())) {
-                deposit(account, customer.userId(), demo.operatorUserId(), vault.getId());
+                Account toFill = account;
+                asOperator(demo.operatorUserId(),
+                        () -> deposit(toFill, customer.userId(), demo.operatorUserId(), vault.getId()));
                 deposited++;
+            }
+            if (account.dailyTransferLimit().compareTo(dailyTransferLimit) != 0) {
+                Account toRaise = account;
+                asOperator(demo.operatorUserId(), () -> lifecycleService.changeLimits(toRaise.id(),
+                        new ChangeLimitsRequest(dailyTransferLimit, toRaise.perTransferLimit(), toRaise.overdraftLimit())));
+                raised++;
             }
             lines.add(customer.email() + "," + customer.userId() + "," + account.id() + "," + account.number());
             if ((opened + deposited) > 0 && (opened + deposited) % 200 == 0) {
@@ -125,15 +147,17 @@ public class DemoDataSeeder implements ApplicationRunner {
             }
         }
         writeExport(lines);
-        LOGGER.info("Demo data ready: {} customers, {} accounts opened and {} deposits of {} now; list in {}",
-                demo.customers().size(), opened, deposited, startingBalance, exportFile.toAbsolutePath());
-        return new Result(demo.customers().size(), opened, deposited, exportFile);
+        LOGGER.info("Demo data ready: {} customers, {} accounts opened, {} deposits of {} and {} daily limits raised "
+                        + "now; list in {}",
+                demo.customers().size(), opened, deposited, startingBalance, raised, exportFile.toAbsolutePath());
+        return new Result(demo.customers().size(), opened, deposited, raised, exportFile);
     }
 
     private Account findCurrentAccount(long userId) {
         return jdbcTemplate.query(
                 """
-                SELECT a.id, a.account_number, a.currency
+                SELECT a.id, a.account_number, a.currency, a.daily_transfer_limit, a.per_transfer_limit,
+                       a.overdraft_limit
                 FROM ledger_accounts a
                 JOIN account_products p ON p.id = a.product_id
                 WHERE a.owner_user_id = ? AND a.kind = 'CUSTOMER' AND p.code = ? AND a.status = 'ACTIVE'
@@ -141,7 +165,12 @@ public class DemoDataSeeder implements ApplicationRunner {
                 LIMIT 1
                 """,
                 (resultSet, row) -> new Account(
-                        resultSet.getLong("id"), resultSet.getString("account_number"), resultSet.getString("currency")),
+                        resultSet.getLong("id"),
+                        resultSet.getString("account_number"),
+                        resultSet.getString("currency"),
+                        resultSet.getBigDecimal("daily_transfer_limit"),
+                        resultSet.getBigDecimal("per_transfer_limit"),
+                        resultSet.getBigDecimal("overdraft_limit")),
                 userId,
                 PRODUCT).stream().findFirst().orElse(null);
     }
@@ -152,22 +181,21 @@ public class DemoDataSeeder implements ApplicationRunner {
         return count != null && count > 0;
     }
 
-    private void deposit(Account account, long ownerUserId, long operatorUserId, long vaultId) {
-        CashOperationRequest request = new CashOperationRequest(account.id(), startingBalance);
-        // The audit log reads its actor from the security context, like for a request.
+    /** Runs as the admin: the audit log reads its actor from the security context, like for a request. */
+    private static void asOperator(long operatorUserId, Runnable action) {
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 new CurrentUser(operatorUserId, Set.of("ADMIN")), null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
         SecurityContextHolder.setContext(context);
         try {
-            depositAsOperator(request, account, ownerUserId, operatorUserId, vaultId);
+            action.run();
         } finally {
             SecurityContextHolder.clearContext();
         }
     }
 
-    private void depositAsOperator(
-            CashOperationRequest request, Account account, long ownerUserId, long operatorUserId, long vaultId) {
+    private void deposit(Account account, long ownerUserId, long operatorUserId, long vaultId) {
+        CashOperationRequest request = new CashOperationRequest(account.id(), startingBalance);
         cashTransactions.createCompleted(
                 request,
                 CashOperationType.DEPOSIT,
@@ -194,6 +222,12 @@ public class DemoDataSeeder implements ApplicationRunner {
         }
     }
 
-    private record Account(long id, String number, String currency) {
+    private record Account(
+            long id,
+            String number,
+            String currency,
+            BigDecimal dailyTransferLimit,
+            BigDecimal perTransferLimit,
+            BigDecimal overdraftLimit) {
     }
 }

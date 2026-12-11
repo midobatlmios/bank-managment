@@ -587,7 +587,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §17 (Demo data)
 - **Done when:** reconciliation is OK after seeding.
 
-### [ ] 6.4 k6 scripts
+### [x] 6.4 k6 scripts
 - `load-tests/`: the 4 scenarios from §14.
 - **Refs:** §14
 - **Done when:** each script runs for 1 minute without script errors.
