@@ -14,6 +14,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByRole(Role role);
 
+    /** The oldest user with this role: for the demo seeder, the admin who "verified" the demo customers. */
+    Optional<User> findFirstByRoleOrderByIdAsc(Role role);
+
     boolean existsByPhone(String phone);
 
     /** Is this phone number used by <i>another</i> user? (Keeping your own number isn't a duplicate.) */

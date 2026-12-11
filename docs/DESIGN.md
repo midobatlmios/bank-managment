@@ -1156,7 +1156,12 @@ CREATE DATABASE notification_db;
 
 **Start order**: MySQL → RabbitMQ → Zipkin → auth → ledger → fraud → notification → gateway → frontend.
 
-**Demo data**: `ledger-service` profile `demo` creates 1,000 verified customers with accounts and starting deposits (used by the load tests).
+**Demo data** (task 6.3, for the load tests): start auth-service **and** ledger-service with the profile `demo` added (`dev,demo`).
+- auth-service creates `customer0001@demo.bank.local` … `customer1000@demo.bank.local` (`DEMO_CUSTOMERS`), KYC VERIFIED by the admin, all with the password `DEMO_PASSWORD` (one BCrypt hash shared, else 1,000 hashes cost ~100 s at each start). **No `user.*` events** for them: notification-service never learns their address, so a load test makes in-app notifications but no emails.
+- auth tells the ledger who they are at `GET /internal/demo/customers` (demo profile only, service key; 503 until its seeding is done).
+- ledger-service opens a CURRENT account for each through `AccountService` (KYC checked) and makes a real **10,000.00** cash deposit from the vault (`DEMO_STARTING_BALANCE`), recorded as made by the admin. Then it writes `load-tests/data/demo-customers.csv` (`email,userId,accountId,accountNumber`, no password; git-ignored).
+- Both run again without harm: what exists is skipped. Reconciliation is OK afterwards.
+- **No pre-made tokens**: an access token lasts 10 minutes, shorter than a test run. The k6 scripts log in themselves, once per user (a login is a BCrypt check, ~0.25 s of CPU on auth).
 
 ---
 

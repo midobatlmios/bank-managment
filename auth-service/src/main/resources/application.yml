@@ -91,6 +91,11 @@ springdoc:
   paths-to-match: /auth/**,/api/**
 
 banking:
+  demo:
+    # Profile "demo" only (task 6.3, DESIGN §17): customer0001..N@demo.bank.local for the load tests.
+    customers: ${DEMO_CUSTOMERS:1000}
+    # Their one password. Required with the demo profile; never in the code.
+    password: ${DEMO_PASSWORD:}
   mail:
     from: ${MAIL_FROM:no-reply@bank.local}
     # The frontend page that reads ?token=... and asks for the new password.
@@ -113,6 +118,8 @@ banking:
         key: ${SERVICE_KEY_LEDGER_TO_AUTH:}
         endpoints:
           - GET /internal/users/{id}/summary
+          # Exists only with the demo profile (task 6.3); elsewhere it is a plain 404.
+          - GET /internal/demo/customers
   jwt:
     # RSA private key (PKCS#8 PEM) that signs access tokens. Never committed: see README.
     private-key-path: ${JWT_PRIVATE_KEY_PATH:}

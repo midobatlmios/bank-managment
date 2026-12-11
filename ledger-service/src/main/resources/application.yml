@@ -85,6 +85,12 @@ springdoc:
 
 banking:
   business-time-zone: Africa/Casablanca
+  demo:
+    # Profile "demo" only (task 6.3, DESIGN §17): each demo customer of auth gets a CURRENT account and
+    # this much cash. The list (no passwords) goes to the CSV the k6 scripts read.
+    starting-balance: ${DEMO_STARTING_BALANCE:10000.00}
+    export-file: ${DEMO_EXPORT_FILE:load-tests/data/demo-customers.csv}
+    wait-for-auth: 3m
   auth-client:
     # Opening an account asks auth-service about the user (DESIGN §8.4).
     base-url: ${AUTH_BASE_URL:http://127.0.0.1:8081}

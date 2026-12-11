@@ -582,8 +582,8 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §2
 - **Done when:** one transfer shows a single trace across services in the Zipkin UI.
 
-### [ ] 6.3 Demo data
-- Profile `demo` in ledger: 1,000 verified customers with accounts and starting deposits (and matching auth users + tokens for k6).
+### [x] 6.3 Demo data
+- Profile `demo` in auth and ledger: 1,000 verified customers with accounts and starting deposits, and a CSV of them for k6 (k6 logs in itself: tokens last 10 minutes, see §17).
 - **Refs:** §17 (Demo data)
 - **Done when:** reconciliation is OK after seeding.
 

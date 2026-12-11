@@ -8,3 +8,6 @@ node_modules/
 !.env.example
 *.pem
 *.key
+
+# Written by the demo profile (task 6.3): ids from your own database.
+load-tests/data/
