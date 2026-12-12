@@ -1,12 +1,13 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
+import MuiLink from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { toApiError } from '../api/errors'
 import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
@@ -83,6 +84,12 @@ export function LoginPage() {
           <Button type="submit" variant="contained" size="large" loading={isLoading}>
             Log in
           </Button>
+          <Typography variant="body2">
+            New to the bank?{' '}
+            <MuiLink component={Link} to="/signup">
+              Open an account
+            </MuiLink>
+          </Typography>
         </Stack>
       </form>
     </Paper>

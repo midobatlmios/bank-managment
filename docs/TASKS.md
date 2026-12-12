@@ -702,12 +702,12 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - **Refs:** §15
 - **Done when:** a page reload keeps you logged in (through the refresh cookie), and an MSW test shows two parallel 401s make one refresh call.
 
-### [ ] 7.8 Roles and change password
+### [x] 7.8 Roles and change password
 - Protected routes by role (CUSTOMER, EMPLOYEE, ADMIN); change-password page.
 - **Refs:** §6.3
 - **Done when:** a customer opening a back-office URL gets the 403 page, and an employee on first login must change the password before anything else.
 
-### [ ] 7.9 Signup
+### [x] 7.9 Signup
 - Signup form; the zod rules mirror the backend's; a "KYC pending" page after signing up.
 - **Done when:** a field error from the server shows on the right field.
 

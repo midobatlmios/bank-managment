@@ -59,3 +59,11 @@ export function formatDateTime(instant: string): string {
 export function formatDate(instant: string): string {
   return dateFormat.format(new Date(instant))
 }
+
+// en-CA writes dates as YYYY-MM-DD, the format of <input type="date"> and of the API.
+const isoDayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: BANK_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+
+/** Today's date in Casablanca, as "YYYY-MM-DD" (the bank's day, §3 rule 7). */
+export function bankToday(now: Date = new Date()): string {
+  return isoDayFormat.format(now)
+}

@@ -1,6 +1,18 @@
 import { baseApi } from '../../api/baseApi'
 import { loggedIn, type AuthResponse } from './authSlice'
 
+// What POST /auth/signup takes (SignupRequest in auth-service).
+export interface SignupRequest {
+  email: string
+  password: string
+  firstName: string
+  lastName: string
+  phone: string
+  nationalId: string
+  dateOfBirth: string
+  language: 'FR' | 'EN'
+}
+
 export const authApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     login: build.mutation<AuthResponse, { email: string; password: string }>({
@@ -16,6 +28,31 @@ export const authApi = baseApi.injectEndpoints({
         }
       },
     }),
+    // 201 with a session, like a login: a new customer is logged in at once (KYC PENDING).
+    signup: build.mutation<AuthResponse, SignupRequest>({
+      query: (body) => ({ url: '/auth/signup', method: 'POST', body }),
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled
+          dispatch(loggedIn(data))
+        } catch {
+          // The page shows why.
+        }
+      },
+    }),
+    // Works with a temporary-password token too. Answers with a fresh session for this
+    // device (other sessions are ended) whose user no longer has mustChangePassword.
+    changePassword: build.mutation<AuthResponse, { currentPassword: string; newPassword: string }>({
+      query: (body) => ({ url: '/auth/change-password', method: 'POST', body }),
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled
+          dispatch(loggedIn(data))
+        } catch {
+          // The page shows why.
+        }
+      },
+    }),
     // 204 always, and the server deletes the refresh cookie. The screen clears the local
     // state whatever the answer (see UserArea).
     logout: build.mutation<void, void>({
@@ -24,4 +61,4 @@ export const authApi = baseApi.injectEndpoints({
   }),
 })
 
-export const { useLoginMutation, useLogoutMutation } = authApi
+export const { useLoginMutation, useLogoutMutation, useChangePasswordMutation, useSignupMutation } = authApi
