@@ -623,7 +623,7 @@ Split on 2026-12-11 into small tasks. Instead of a branch, optimistic locking co
 - Run the parallel tests (`TransferConcurrencyTest`, `CashVaultConcurrencyTest`: many operations at once on the same accounts) in `optimistic` mode too: no lost update, overdraft never passed, daily limit holds, reconciliation OK.
 - **Done when:** they pass in both modes and `mvn verify` passes.
 
-### [ ] 6.7.5 Measure and decide
+### [x] 6.7.5 Measure and decide
 - Ledger with `optimistic`: run `transfers-hot-account.js` and `transfers-random.js` as in the baseline (`load-tests/README.md`); write `docs/results/optimistic-locking.md` next to the baseline numbers (throughput, p50/p95/p99, retries, give-ups).
 - Fill row 4 of `docs/results/SUMMARY.md`.
 - **Done when:** results written and the default chosen (DESIGN updated if it changes).

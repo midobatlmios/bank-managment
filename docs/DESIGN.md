@@ -719,7 +719,7 @@ The setting `banking.transfer.locking` (`TRANSFER_LOCKING`): `pessimistic` (defa
 - New counter `transfer.collisions{result=retried|gave_up}`.
 - `transfer.duration` includes the retries.
 
-*What we expect (checked in 6.7.5).* Random transfers rarely collide, so optimistic should be about the same or a little faster (shorter locks). On the hot accounts, many transfers collide and redo their work, so it may well be slower and give some 409s. That is the question.
+*What we expected, and what 6.7.5 measured* (`docs/results/optimistic-locking.md`). We expected about the same on random transfers and worse on the hot accounts. Measured: worse on both. Hot accounts −37% (76 vs 120 answers/s), p99 15.7 s, 8.9% gave up with 409; random −14%. InnoDB still locks the row at the `UPDATE`, so transfers queue anyway, and the losers then redo their work. Some transfers passed the gateway's 10 s timeout after several tries: the customer got a 504 for money that had moved. **The default stays `pessimistic`**; optimistic stays as a tested option.
 
 **Held transfers**
 - `fraud.alert.resolved` with `FALSE_POSITIVE` → run step 6 for the held transfer (it may still FAIL).
@@ -1133,7 +1133,7 @@ Read them on the ledger at `/actuator/metrics/<name>` (ADMIN token), with Microm
 | 1 | Baseline: pessimistic locking, pool size 10 | Starting numbers |
 | 2 | HikariCP pool 10 → 20 → 40 | Where does a bigger pool stop helping? *Not run: one laptop shares its CPU between all services (task 6.6).* |
 | 3 | Replace `idx_account_time (account_id, created_at)` with an index on `account_id` alone, then put it back | How much does the index's second column matter for statements? *(It can't simply be removed: the foreign key `fk_post_account` needs an index starting with `account_id`.)* |
-| 4 | Optimistic locking + retry (setting `banking.transfer.locking`, design in §8.5 "Optimistic mode") | Better or worse on the hot account? |
+| 4 | Optimistic locking + retry (setting `banking.transfer.locking`, design in §8.5 "Optimistic mode") | Better or worse on the hot account? *Worse, also on random transfers: pessimistic stays the default (task 6.7.5).* |
 | 5 | Java 21 + `spring.threads.virtual.enabled=true` | Effect on throughput and latency. *Dropped from Phase 6: belongs with a real Java 21 upgrade (task 6.8).* |
 | 6 | Outbox batch size 100 → 500 | Effect on publish lag |
 

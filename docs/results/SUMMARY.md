@@ -11,7 +11,7 @@ compare the numbers with each other, not with a real bank's.
 | 1 | **Baseline** (pessimistic locking, pool 10) | Random transfers 297/s (p95 1.21 s); hot account 151/s (p95 2.29 s); statements 1,549 pages/s (p95 302 ms); reconciliation OK | The reference for the others | `baseline.md` |
 | 2 | HikariCP pool 10 → 20 → 40 | Not run | One laptop shares its CPU between everything: a bigger pool mostly moves the queue from the pool to the CPU | — |
 | 3 | **Statement index** `(account_id, created_at)` vs `(account_id)` | 1,559 vs 919 pages/s; p50 76 vs 198 ms. Without the time column MySQL reads and sorts the whole history for every page | Keep the composite index | `index-experiment.md` |
-| 4 | Optimistic locking + retry (hot account) | To come: task 6.7.5 | — | — |
+| 4 | **Optimistic locking + retry** (setting `TRANSFER_LOCKING`) | Hot accounts: 76 vs 120 answers/s (−37%), p99 15.7 vs 4.1 s, 8.9% gave up (409), 384 504s for transfers that did complete. Random: −14%, 113 504s. Reconciliation OK | Keep pessimistic as the default; optimistic stays as a tested option | `optimistic-locking.md` |
 | 5 | Java 21 + virtual threads | Dropped from Phase 6 | Belongs with a real Java 21 upgrade | — |
 | 6 | **Outbox**: batch query, then batch 100 → 500 | Batch query read the whole table (357,098 rows, 4 s) → new index `(status, id)`: 100 rows, 2 ms. Then at batch 100: 66,825 events behind, lag p50 172 s; at 500: 1,538 behind, lag p50 5.5 s | Index `(status, id)` + `FORCE INDEX`; ledger batches of 500 | `outbox-experiment.md` |
 
@@ -33,7 +33,8 @@ compare the numbers with each other, not with a real bank's.
    behind; notifications and fraud's after-transfer checks arrived late, and fraud rules switched back
    on too early then froze 60 accounts (baseline, finding 3).
 4. **Locks queue the work, they don't break it.** On 5 hot accounts throughput halved and p95 doubled,
-   with no errors and reconciliation OK (baseline; experiment 4 tests the alternative).
+   with no errors and reconciliation OK (baseline). Optimistic locking was worse there: InnoDB locks the
+   row at the `UPDATE` anyway, so transfers still queue, and then the losers redo their work (experiment 4).
 5. **A test that "passes" can measure the wrong thing.** Runs passed while every transfer was refused
    (daily limit, frozen accounts) or while a script looped: the load tests now fail when under 95% of
    transfers are taken or nothing ran.
