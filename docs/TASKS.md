@@ -711,25 +711,25 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - Signup form; the zod rules mirror the backend's; a "KYC pending" page after signing up.
 - **Done when:** a field error from the server shows on the right field.
 
-### [ ] 7.10 Forgot and reset password
+### [x] 7.10 Forgot and reset password
 - Forgot-password form and the reset page from the email link.
-- **Done when:** a reset works with the link from the email (Mailtrap).
+- **Done when:** a reset works with the link from the email (Mailpit: Mailtrap's free allowance ran out, see DESIGN §17).
 
 ## Customer
 
-### [ ] 7.11 Dashboard
+### [x] 7.11 Dashboard
 - My accounts and balances; open a new account.
 - **Done when:** a new verified customer opens an account and sees 0.00.
 
-### [ ] 7.12 Statement
+### [x] 7.12 Statement
 - Statement per account, with paging and a date filter.
 - **Done when:** the paging matches the API's `totalPages`.
 
-### [ ] 7.13 Statement CSV
+### [x] 7.13 Statement CSV
 - Download the statement from `/statement/export`.
 - **Done when:** the file opens and its amounts are exact.
 
-### [ ] 7.14 Transfer form
+### [x] 7.14 Transfer form
 - Destination lookup (masked name), zod validation, the account's limits shown.
 - **Done when:** an unknown account number shows the lookup's "not found" message.
 

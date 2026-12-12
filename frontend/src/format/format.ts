@@ -67,3 +67,8 @@ const isoDayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: BANK_TIME_ZONE
 export function bankToday(now: Date = new Date()): string {
   return isoDayFormat.format(now)
 }
+
+// An account number in groups of 4 ("0077 8000 ..."): easier to read out or compare.
+export function formatAccountNumber(accountNumber: string): string {
+  return accountNumber.replace(/(.{4})(?=.)/g, '$1 ')
+}

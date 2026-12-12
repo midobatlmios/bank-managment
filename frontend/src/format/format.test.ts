@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatDateTime, formatMoney } from './format'
+import { formatAccountNumber, formatDate, formatDateTime, formatMoney } from './format'
 
 // Intl puts a no-break space (U+00A0) between "MAD" and the number, so a line break never
 // leaves "MAD" at the end of one line and the amount on the next. The expected texts below
@@ -57,5 +57,12 @@ describe('dates in Casablanca time', () => {
 
   it('midnight itself shows as 00:00', () => {
     expect(formatDateTime('2026-12-12T00:00:00Z')).toBe('12 Dec 2026, 00:00')
+  })
+})
+
+describe('formatAccountNumber', () => {
+  it('groups by 4, with no space at the end', () => {
+    expect(formatAccountNumber('127001000000000000101166')).toBe('1270 0100 0000 0000 0010 1166')
+    expect(formatAccountNumber('12345')).toBe('1234 5')
   })
 })

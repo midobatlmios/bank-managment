@@ -21,8 +21,8 @@ describe('app shell', () => {
     // The shell: the top bar and the menu...
     expect(screen.getByRole('banner')).toHaveTextContent('Bank')
     expect(screen.getByRole('navigation', { name: 'Main menu' })).toBeInTheDocument()
-    // ...and the page inside its main area, not somewhere else.
-    expect(within(screen.getByRole('main')).getByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
+    // ...and the page inside its main area, not somewhere else ("/" waits for the session check).
+    expect(await within(screen.getByRole('main')).findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
   })
 
   it('moves to a page from the menu and marks it as the current one', async () => {

@@ -3,12 +3,16 @@ import { PasswordChangeGate } from './features/auth/PasswordChangeGate'
 import { RequireAuth } from './features/auth/RequireAuth'
 import { AdminHomePage } from './pages/AdminHomePage'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { HomePage } from './pages/HomePage'
 import { KycPendingPage } from './pages/KycPendingPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProductsPage } from './pages/ProductsPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SignupPage } from './pages/SignupPage'
+import { StatementPage } from './pages/StatementPage'
+import { TransferPage } from './pages/TransferPage'
 import { StaffHomePage } from './pages/StaffHomePage'
 import { AppShell } from './shell/AppShell'
 
@@ -31,6 +35,9 @@ export const routes: RouteObject[] = [
           { path: 'products', element: <ProductsPage /> },
           { path: 'login', element: <LoginPage /> },
           { path: 'signup', element: <SignupPage /> },
+          { path: 'forgot-password', element: <ForgotPasswordPage /> },
+          // The address in the reset email (auth-service: FRONTEND_URL + /reset-password?token=...).
+          { path: 'reset-password', element: <ResetPasswordPage /> },
 
           // Any logged-in user.
           {
@@ -38,8 +45,13 @@ export const routes: RouteObject[] = [
             children: [
               { path: 'change-password', element: <ChangePasswordPage /> },
               { path: 'kyc-pending', element: <KycPendingPage /> },
+              // The server decides who may read it (owner or staff; anyone else gets 404).
+              { path: 'accounts/:accountId', element: <StatementPage /> },
             ],
           },
+
+          // Customers only: staff don't send transfers from here (POST /api/transfers is CUSTOMER).
+          { element: <RequireAuth roles={['CUSTOMER']} />, children: [{ path: 'transfer', element: <TransferPage /> }] },
 
           // Back office (DESIGN §6.3).
           { element: <RequireAuth roles={['EMPLOYEE', 'ADMIN']} />, children: [{ path: 'staff', element: <StaffHomePage /> }] },

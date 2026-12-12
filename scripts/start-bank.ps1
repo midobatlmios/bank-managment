@@ -3,6 +3,8 @@
 #   MySQL                         started if its port is closed, and waited for (the services need it)
 #   RabbitMQ, Zipkin              started if their port is closed, NOT waited for: the services start
 #                                 without them and connect when they are ready (TopologyInitializer)
+#   Mailpit                       local mail catcher (SMTP 1025, web 8025), if installed; not waited
+#                                 for: emails wait in the database and are retried
 #   jars                          rebuilt only if the code changed since this script last built them
 #   5 services                    started in parallel from copies in .run\jars, then waited for
 #   RabbitMQ                      waited for at the end
@@ -31,6 +33,7 @@ $mysqlBin = 'C:\Program Files\MySQL\MySQL Server 8.4\bin'
 $mysqlData = 'C:/Users/PC/mysql84-data'
 $rabbitSbin = 'C:\Users\PC\tools\rabbitmq_server-4.4.1\sbin'
 $zipkinJar = 'C:\Users\PC\tools\zipkin\zipkin-server-3.6.1-exec.jar'
+$mailpitExe = 'C:\Users\PC\tools\mailpit\mailpit.exe'
 
 # name, port, folder. They need MySQL and RabbitMQ to start, not each other.
 $services = @(
@@ -118,6 +121,22 @@ if (Test-Port 9411) {
     Say "Zipkin not found at $zipkinJar, skipped"
 }
 
+# --- 3b. Mailpit (catches the bank's emails; the services use it when SMTP_HOST=127.0.0.1) ------
+if (Test-Port 1025) {
+    Say 'Mailpit already running'
+} elseif (Test-Path $mailpitExe) {
+    # 127.0.0.1 only (its default is every network interface). It accepts any login, because the
+    # services still send the Mailtrap username and password from your environment variables.
+    # Emails are kept in a temporary file, gone when Mailpit stops. No version check on GitHub.
+    $mailpit = Start-Process $mailpitExe -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput "$logs\mailpit.log" -RedirectStandardError "$logs\mailpit.err" -ArgumentList @(
+        '--smtp', '127.0.0.1:1025', '--listen', '127.0.0.1:8025', '--smtp-auth-accept-any', '--smtp-auth-allow-insecure', '--disable-version-check')
+    Remember 'mailpit' $mailpit.Id
+    Say 'Mailpit starting (not waited for)'
+} else {
+    Say "Mailpit not found at $mailpitExe, skipped (emails go to SMTP_HOST, Mailtrap by default)"
+}
+
 # --- 4. Jars: rebuild only if the code is newer ------------------------------------------------
 $toStart = @($services | Where-Object { -not (Test-Port $_.Port) })
 foreach ($s in $services | Where-Object { $toStart -notcontains $_ }) { Say "$($s.Name) already running on port $($s.Port), skipped" }
@@ -198,6 +217,7 @@ Write-Host ("The bank is up in {0:N0} s." -f $clock.Elapsed.TotalSeconds) -Foreg
 Write-Host '  Gateway (use this):  http://127.0.0.1:8080'
 Write-Host '  RabbitMQ console:    http://127.0.0.1:15672'
 Write-Host '  Zipkin traces:       http://127.0.0.1:9411'
+Write-Host '  Emails (Mailpit):    http://127.0.0.1:8025'
 Write-Host "  Logs:                $logs"
 Write-Host '  Stop it all with "Stop Bank" (scripts\stop-bank.ps1).'
 Finish 0

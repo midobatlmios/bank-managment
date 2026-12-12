@@ -1,0 +1,135 @@
+import { baseApi } from '../../api/baseApi'
+import type { FetchBaseQueryError, FetchBaseQueryMeta } from '@reduxjs/toolkit/query'
+import type { Page } from '../../api/page'
+import { fileNameFrom, saveFile, startsWithBom, UTF8_BOM } from '../../download/saveFile'
+
+// What GET /api/accounts/my and POST /api/accounts return (AccountResponse in the ledger).
+// Amounts arrive as JSON numbers and are only shown, never added up here: sums of money stay
+// on the server, as BigDecimal (DESIGN §3, rule 6).
+export interface Account {
+  id: number
+  accountNumber: string
+  ownerUserId: number
+  ownerDisplayName: string
+  productCode: string
+  currency: string
+  balance: number
+  overdraftLimit: number
+  dailyTransferLimit: number
+  perTransferLimit: number
+  status: 'ACTIVE' | 'CLOSED'
+  openedAt: string
+  closedAt: string | null
+  frozen: boolean
+}
+
+// A "tag" names a piece of cached data. getMyAccounts says "I hold the Accounts", and
+// openAccount says "I changed them": RTK Query then fetches the list again by itself, so the
+// new account (balance 0.00) appears without the page doing anything.
+// One line of a statement (StatementLine in the ledger): one posting on this account.
+// On a customer account CREDIT is money in and DEBIT money out (a customer account is a
+// liability of the bank, DESIGN §3).
+export interface StatementLine {
+  postingId: number
+  createdAt: string
+  entryType: string
+  direction: 'DEBIT' | 'CREDIT'
+  amount: number
+  balanceAfter: number
+  currency: string
+  description: string
+  reference: string
+}
+
+// What GET /api/accounts/lookup shows (DESIGN §8.3): enough to check "this is the person I
+// want to pay", nothing more. The name is masked by the server ("Amina B.").
+export interface AccountLookup {
+  accountNumber: string
+  ownerDisplayName: string
+  currency: string
+}
+
+export interface StatementQuery {
+  accountId: number
+  /** From 0, as the API counts. */
+  page: number
+  size: number
+  /** Bank days (YYYY-MM-DD, Casablanca); "to" includes that whole day. */
+  from?: string
+  to?: string
+}
+
+const api = baseApi.enhanceEndpoints({ addTagTypes: ['Accounts'] })
+
+export const accountsApi = api.injectEndpoints({
+  endpoints: (build) => ({
+    getMyAccounts: build.query<Account[], void>({
+      query: () => '/api/accounts/my',
+      providesTags: ['Accounts'],
+    }),
+    openAccount: build.mutation<Account, { productCode: string }>({
+      query: (body) => ({ url: '/api/accounts', method: 'POST', body }),
+      invalidatesTags: ['Accounts'],
+    }),
+    getAccount: build.query<Account, number>({
+      query: (id) => `/api/accounts/${id}`,
+      providesTags: ['Accounts'],
+    }),
+    // 400: not a valid number of this bank. 404: no ACTIVE account has it, an answer the form
+    // shows itself (SCREEN_404_ENDPOINTS keeps the central snackbar quiet).
+    lookupAccount: build.query<AccountLookup, string>({
+      query: (number) => ({ url: '/api/accounts/lookup', params: { number } }),
+    }),
+    getStatement: build.query<Page<StatementLine>, StatementQuery>({
+      // Empty filters are left out of the address, so the server sees "no limit".
+      query: ({ accountId, page, size, from, to }) => ({
+        url: `/api/accounts/${accountId}/statement`,
+        params: { page, size, ...(from ? { from } : {}), ...(to ? { to } : {}) },
+      }),
+    }),
+  }),
+})
+
+export interface StatementExport {
+  accountId: number
+  /** Both required by the server, at most 366 days apart (both days included). */
+  from: string
+  to: string
+}
+
+export const MAX_EXPORT_DAYS = 366
+
+/** Days from "from" to "to", both included. YYYY-MM-DD strings are read as UTC days: exact. */
+export function daysIncluded(from: string, to: string) {
+  return (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1
+}
+
+// The CSV download is a mutation (an action the user asks for), not a cached query: the file
+// goes straight to the browser and is never kept in the Redux store.
+const exportApi = accountsApi.injectEndpoints({
+  endpoints: (build) => ({
+    downloadStatement: build.mutation<null, StatementExport>({
+      // queryFn: our own steps, still through the shared baseQuery (token, 401 → refresh → retry).
+      async queryFn({ accountId, from, to }, _api, _extra, baseQuery) {
+        const result = await baseQuery({
+          url: `/api/accounts/${accountId}/statement/export`,
+          params: { from, to },
+          // The file's bytes exactly as sent: decoding and re-encoding text could change them.
+          // An error answer is still JSON, for the usual error handling.
+          responseHandler: (response) => (response.ok ? response.arrayBuffer() : response.json()),
+        })
+        if (result.error) {
+          return { error: result.error as FetchBaseQueryError }
+        }
+        const bytes = new Uint8Array(result.data as ArrayBuffer)
+        const filename = fileNameFrom((result.meta as FetchBaseQueryMeta | undefined)?.response?.headers.get('Content-Disposition') ?? null) ?? `statement-${from}-to-${to}.csv`
+        saveFile(startsWithBom(bytes) ? [bytes] : [UTF8_BOM, bytes], filename, 'text/csv;charset=utf-8')
+        return { data: null }
+      },
+    }),
+  }),
+})
+
+export const { useDownloadStatementMutation } = exportApi
+
+export const { useGetMyAccountsQuery, useOpenAccountMutation, useGetAccountQuery, useGetStatementQuery, useLookupAccountQuery } = accountsApi

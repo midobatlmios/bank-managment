@@ -84,6 +84,9 @@ export function LoginPage() {
           <Button type="submit" variant="contained" size="large" loading={isLoading}>
             Log in
           </Button>
+          <MuiLink component={Link} to="/forgot-password" variant="body2">
+            Forgot your password?
+          </MuiLink>
           <Typography variant="body2">
             New to the bank?{' '}
             <MuiLink component={Link} to="/signup">

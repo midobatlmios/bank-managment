@@ -53,6 +53,15 @@ export const authApi = baseApi.injectEndpoints({
         }
       },
     }),
+    // 202 and always the same message, whether the email has an account or not: the answer
+    // must not tell anyone which emails are customers.
+    forgotPassword: build.mutation<{ message: string }, { email: string }>({
+      query: (body) => ({ url: '/auth/forgot-password', method: 'POST', body }),
+    }),
+    // 204. The server ends every session of that user, so they log in again.
+    resetPassword: build.mutation<void, { token: string; newPassword: string }>({
+      query: (body) => ({ url: '/auth/reset-password', method: 'POST', body }),
+    }),
     // 204 always, and the server deletes the refresh cookie. The screen clears the local
     // state whatever the answer (see UserArea).
     logout: build.mutation<void, void>({
@@ -61,4 +70,11 @@ export const authApi = baseApi.injectEndpoints({
   }),
 })
 
-export const { useLoginMutation, useLogoutMutation, useChangePasswordMutation, useSignupMutation } = authApi
+export const {
+  useLoginMutation,
+  useLogoutMutation,
+  useChangePasswordMutation,
+  useSignupMutation,
+  useForgotPasswordMutation,
+  useResetPasswordMutation,
+} = authApi

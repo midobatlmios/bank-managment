@@ -26,6 +26,9 @@ export default defineConfig({
     // Each test file starts from a clean slate (no state left over from another file).
     restoreMocks: true,
     unstubGlobals: true, // undo vi.stubGlobal (e.g. the screen size) after each test
+    // Form tests type every key of a whole form (2–3 s each alone); with all files running at
+    // once the slowest went past the 5 s default. A stuck test still fails, just later.
+    testTimeout: 15_000,
     // A computer in a far zone (UTC+14): a date shown in the computer's zone instead of
     // Casablanca's would be off by a day, so a test would catch it.
     env: { TZ: 'Pacific/Kiritimati' },

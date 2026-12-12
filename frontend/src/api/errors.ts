@@ -75,6 +75,10 @@ const SCREEN_403_CODES = new Set(['ACCOUNT_LOCKED', 'KYC_NOT_VERIFIED'])
 // The errors that mean the same thing on every screen, so one place (errorMiddleware) shows
 // them: no access (403 FORBIDDEN), not found (404), too many requests (429), the bank is
 // down or broken (5xx), no answer at all. 401 is not here: task 7.7 refreshes the token.
+// Calls whose 404 is an answer, not a problem: the screen shows it in its own words, so the
+// central handler stays quiet. lookupAccount: "no active account has this number" (§8.2).
+export const SCREEN_404_ENDPOINTS: ReadonlySet<string> = new Set(['lookupAccount'])
+
 // The others (400, 409, 422, the 403 codes above) depend on what the user was doing, so the
 // screen handles them.
 export function isHandledCentrally(error: ApiError): boolean {
