@@ -759,7 +759,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - **Refs:** §10
 - **Done when:** marking one read lowers the unread count.
 
-### [ ] 7.20 Live badge
+### [x] 7.20 Live badge
 - Stream ticket + SSE, reconnect after a drop.
 - **Refs:** §10
 - **Done when:** the badge updates without reload after a transfer.

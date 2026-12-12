@@ -80,6 +80,10 @@ const SCREEN_403_CODES = new Set(['ACCOUNT_LOCKED', 'KYC_NOT_VERIFIED'])
 // createTransfer: the same answer when the destination closed between the lookup and Send.
 export const SCREEN_404_ENDPOINTS: ReadonlySet<string> = new Set(['lookupAccount', 'createTransfer'])
 
+// Background calls the user didn't ask for, retried by themselves: no snackbar for them, or
+// a bank that is down would show one every few seconds. getStreamTicket: the live badge (7.20).
+export const QUIET_ENDPOINTS: ReadonlySet<string> = new Set(['getStreamTicket'])
+
 // The others (400, 409, 422, the 403 codes above) depend on what the user was doing, so the
 // screen handles them.
 export function isHandledCentrally(error: ApiError): boolean {

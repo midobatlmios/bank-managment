@@ -52,6 +52,10 @@ export const notificationsApi = api.injectEndpoints({
       query: () => ({ url: '/api/notifications/read-all', method: 'PUT' }),
       invalidatesTags: ['Notifications', 'UnreadCount'],
     }),
+    // A one-time pass (30 s) to open the live stream: EventSource can't send the token (§10).
+    getStreamTicket: build.mutation<{ ticket: string; expiresAt: string }, void>({
+      query: () => ({ url: '/api/notifications/stream-ticket', method: 'POST' }),
+    }),
     getPreferences: build.query<{ preferences: Preference[] }, void>({
       query: () => '/api/notifications/preferences',
       providesTags: ['Preferences'],
@@ -76,6 +80,7 @@ export const {
   useGetUnreadCountQuery,
   useMarkReadMutation,
   useMarkAllReadMutation,
+  useGetStreamTicketMutation,
   useGetPreferencesQuery,
   useUpdatePreferencesMutation,
 } = notificationsApi

@@ -1,6 +1,7 @@
 import Logout from '@mui/icons-material/Logout'
 import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined'
 import PersonOutline from '@mui/icons-material/PersonOutlineOutlined'
+import Badge from '@mui/material/Badge'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import MuiLink from '@mui/material/Link'
@@ -11,12 +12,18 @@ import { baseApi } from '../api/baseApi'
 import { useAppDispatch, useAppSelector } from '../app/hooks'
 import { useLogoutMutation } from '../features/auth/authApi'
 import { loggedOut } from '../features/auth/authSlice'
+import { useLiveUnreadCount } from '../features/notifications/liveUnread'
+import { useGetUnreadCountQuery } from '../features/notifications/notificationsApi'
 
 const visuallyHidden = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
 
 // The right side of the top bar: who is logged in and a logout button, or a way to log in.
 export function UserArea() {
   const { user, sessionChecked } = useAppSelector((state) => state.auth)
+  // The count: asked once, then kept live by the stream, which writes into the same cache entry.
+  const { data: unread } = useGetUnreadCountQuery(undefined, { skip: !user })
+  useLiveUnreadCount(user?.id)
+  const count = user ? (unread?.count ?? 0) : 0
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const [logout] = useLogoutMutation()
@@ -50,10 +57,12 @@ export function UserArea() {
   }
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-      {/* The inbox (7.19). The live unread badge on it comes in 7.20. */}
+      {/* The inbox (7.19), with the live unread count (7.20). */}
       <Tooltip title="Notifications">
-        <IconButton color="inherit" component={Link} to="/notifications" aria-label="Notifications">
-          <NotificationsOutlined />
+        <IconButton color="inherit" component={Link} to="/notifications" aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}>
+          <Badge badgeContent={count} max={99} color="error">
+            <NotificationsOutlined />
+          </Badge>
         </IconButton>
       </Tooltip>
       <PersonOutline aria-hidden />
