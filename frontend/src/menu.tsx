@@ -62,7 +62,7 @@ export const menuSections: MenuSection[] = [
     title: 'Back office',
     items: [
       { label: 'Overview', path: '/back-office', icon: <DashboardOutlined />, roles: STAFF, exact: true },
-      { label: 'KYC queue', path: '/back-office/kyc', icon: <FactCheckOutlined />, roles: STAFF, task: '7.22' },
+      { label: 'KYC queue', path: '/back-office/kyc', icon: <FactCheckOutlined />, roles: STAFF },
       { label: 'Customers', path: '/back-office/customers', icon: <GroupOutlined />, roles: STAFF, task: '7.23' },
       { label: 'Cash desk', path: '/back-office/cash', icon: <PointOfSaleOutlined />, roles: ['EMPLOYEE'], task: '7.24' },
       { label: 'Approvals', path: '/back-office/approvals', icon: <GavelOutlined />, roles: STAFF, task: '7.25' },

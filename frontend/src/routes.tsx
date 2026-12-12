@@ -22,12 +22,14 @@ import { TransfersPage } from './pages/TransfersPage'
 import { AppShell } from './shell/AppShell'
 import { backOfficeItems, type MenuItem } from './menu'
 import { BackOfficeHomePage } from './pages/BackOfficeHomePage'
+import { KycQueuePage } from './pages/KycQueuePage'
 import { NotBuiltPage } from './pages/NotBuiltPage'
 
 // The page each back-office entry opens. A task that builds a screen adds it here; until
 // then the entry shows the "not built yet" page.
 const backOfficePages: Record<string, ReactNode> = {
   '/back-office': <BackOfficeHomePage />,
+  '/back-office/kyc': <KycQueuePage />,
 }
 
 // A menu entry becomes a gate with the entry's roles around its page, so who sees the entry

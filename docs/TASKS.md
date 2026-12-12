@@ -770,7 +770,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - Back-office menu by role (EMPLOYEE, ADMIN).
 - **Done when:** an employee doesn't see the admin entries.
 
-### [ ] 7.22 KYC queue
+### [x] 7.22 KYC queue
 - Users with KYC PENDING; verify or reject.
 - **Done when:** an employee verifies a new customer.
 
