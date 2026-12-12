@@ -1,4 +1,6 @@
 import type { RouteObject } from 'react-router'
+import { ChangePasswordPage } from './pages/ChangePasswordPage'
+import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { HomePage } from './pages/HomePage'
 import { ProductsPage } from './pages/ProductsPage'
@@ -13,6 +15,8 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'products', element: <ProductsPage /> },
+      { path: 'login', element: <LoginPage /> },
+      { path: 'change-password', element: <ChangePasswordPage /> },
       // '*' matches any address no other route matched: the 404 page, still inside the shell.
       { path: '*', element: <NotFoundPage /> },
     ],

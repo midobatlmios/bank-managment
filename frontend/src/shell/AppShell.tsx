@@ -7,10 +7,14 @@ import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet } from 'react-router'
+import { useAppDispatch } from '../app/hooks'
+import { sessionChecked } from '../features/auth/authSlice'
+import { refreshSession } from '../features/auth/session'
 import { GlobalSnackbar } from './GlobalSnackbar'
 import { SideMenu } from './SideMenu'
+import { UserArea } from './UserArea'
 
 const DRAWER_WIDTH = 240
 
@@ -21,6 +25,16 @@ export function AppShell() {
   const theme = useTheme()
   const wide = useMediaQuery(theme.breakpoints.up('md'))
   const [menuOpen, setMenuOpen] = useState(false)
+  const dispatch = useAppDispatch()
+
+  // Once at startup (and after a page reload): ask for a new access token with the refresh
+  // cookie, so a reload keeps you logged in. In development React runs this twice on
+  // purpose; refreshSession shares one call, so the cookie is used only once.
+  useEffect(() => {
+    void refreshSession(dispatch, { wasLoggedIn: false }).then((ok) => {
+      if (!ok) dispatch(sessionChecked())
+    })
+  }, [dispatch])
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh' }}>
@@ -31,9 +45,10 @@ export function AppShell() {
               <MenuIcon />
             </IconButton>
           )}
-          <Typography variant="h6" component="span" sx={{ fontWeight: 600 }}>
+          <Typography variant="h6" component="span" sx={{ fontWeight: 600, flexGrow: 1 }}>
             Bank
           </Typography>
+          <UserArea />
         </Toolbar>
       </AppBar>
 

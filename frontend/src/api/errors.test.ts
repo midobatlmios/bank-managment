@@ -50,6 +50,12 @@ describe('which errors one place handles', () => {
     expect(isHandledCentrally(at(status))).toBe(false)
   })
 
+  it('403 FORBIDDEN is central, but 403 codes that say more go to the screen', () => {
+    expect(isHandledCentrally(at(403, 'FORBIDDEN'))).toBe(true)
+    expect(isHandledCentrally(at(403, 'ACCOUNT_LOCKED'))).toBe(false)
+    expect(isHandledCentrally(at(403, 'KYC_NOT_VERIFIED'))).toBe(false)
+  })
+
   it('no answer: handled centrally, but a bug in the page is not', () => {
     expect(isHandledCentrally(at(null, 'NETWORK_ERROR'))).toBe(true)
     expect(isHandledCentrally(at(null, 'CLIENT_ERROR'))).toBe(false)

@@ -2,7 +2,8 @@ import CssBaseline from '@mui/material/CssBaseline'
 import { ThemeProvider } from '@mui/material/styles'
 import { render } from '@testing-library/react'
 import { Provider } from 'react-redux'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, type InitialEntry } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 import { vi } from 'vitest'
 import { makeStore } from '../app/store'
 import { routes } from '../routes'
@@ -11,7 +12,8 @@ import { theme } from '../theme'
 // Renders the real routes at an address, like typing it in the browser. A memory router
 // keeps the address in memory (there is no address bar in a test), and the test can read
 // router.state.location to see where a click took it. The Redux store is new each time.
-export function renderRoute(path: string) {
+// The entry can carry router state too: { pathname: '/login', state: { from: '/x' } }.
+export function renderRoute(path: InitialEntry) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   const store = makeStore() // fresh for every test: no cached answers from another test
   const view = render(

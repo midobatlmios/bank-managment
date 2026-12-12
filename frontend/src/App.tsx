@@ -1,7 +1,9 @@
 import CssBaseline from '@mui/material/CssBaseline'
 import { ThemeProvider } from '@mui/material/styles'
 import { Provider } from 'react-redux'
-import { createBrowserRouter, RouterProvider } from 'react-router'
+import { createBrowserRouter } from 'react-router'
+// The DOM version of RouterProvider: it can redraw at once when asked (flushSync, logout).
+import { RouterProvider } from 'react-router/dom'
 import { makeStore } from './app/store'
 import { routes } from './routes'
 import { theme } from './theme'

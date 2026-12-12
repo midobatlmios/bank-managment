@@ -68,13 +68,20 @@ function isFieldError(value: unknown): value is FieldError {
   return typeof value === 'object' && value !== null && typeof (value as FieldError).field === 'string' && typeof (value as FieldError).message === 'string'
 }
 
+// 403 codes that say more than "no access": the screen knows what to tell the user
+// ("Too many failed logins. Try again in 15 minutes" on the login page).
+const SCREEN_403_CODES = new Set(['ACCOUNT_LOCKED', 'KYC_NOT_VERIFIED'])
+
 // The errors that mean the same thing on every screen, so one place (errorMiddleware) shows
-// them: no access (403), not found (404), too many requests (429), the bank is down or
-// broken (5xx), no answer at all. 401 is not here: task 7.7 refreshes the token instead.
-// The others (400, 409, 422) depend on what the user was doing, so the screen handles them.
+// them: no access (403 FORBIDDEN), not found (404), too many requests (429), the bank is
+// down or broken (5xx), no answer at all. 401 is not here: task 7.7 refreshes the token.
+// The others (400, 409, 422, the 403 codes above) depend on what the user was doing, so the
+// screen handles them.
 export function isHandledCentrally(error: ApiError): boolean {
   const { status } = error
-  return status === null ? error.code === 'NETWORK_ERROR' : status === 403 || status === 404 || status === 429 || status >= 500
+  if (status === null) return error.code === 'NETWORK_ERROR'
+  if (status === 403) return !SCREEN_403_CODES.has(error.code)
+  return status === 404 || status === 429 || status >= 500
 }
 
 // The text the central handler shows. Our own words for 5xx: the server's message may be

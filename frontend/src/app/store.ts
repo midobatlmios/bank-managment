@@ -1,6 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit'
 import { baseApi } from '../api/baseApi'
 import { errorMiddleware } from '../api/errorMiddleware'
+import { authSlice } from '../features/auth/authSlice'
 import { snackbarSlice } from './snackbarSlice'
 
 // A function, not one shared store: each test makes a fresh store, so data cached by one
@@ -10,6 +11,7 @@ export function makeStore() {
     reducer: {
       [baseApi.reducerPath]: baseApi.reducer,
       [snackbarSlice.name]: snackbarSlice.reducer,
+      [authSlice.name]: authSlice.reducer,
     },
     // RTK Query's middleware does the work behind the hooks: it runs the calls, keeps the
     // cache, and drops cached answers no screen uses any more. errorMiddleware shows the

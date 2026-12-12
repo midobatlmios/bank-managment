@@ -61,7 +61,9 @@ describe('products page', () => {
     renderRoute('/products')
 
     await screen.findByText('No products are offered right now.')
-    const request = fetchSpy.mock.calls[0][0] as Request
+    // The startup refresh is a call too; pick the products call.
+    const requests = fetchSpy.mock.calls.map(([input]) => input).filter((input): input is Request => input instanceof Request)
+    const request = requests.find((r) => r.url.endsWith('/api/products'))!
     expect(request.url).toBe(`${window.location.origin}/api/products`)
     expect(request.credentials).toBe('include')
   })

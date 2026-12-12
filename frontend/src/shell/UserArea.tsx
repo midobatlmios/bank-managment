@@ -1,0 +1,67 @@
+import Logout from '@mui/icons-material/Logout'
+import PersonOutline from '@mui/icons-material/PersonOutlineOutlined'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import IconButton from '@mui/material/IconButton'
+import Tooltip from '@mui/material/Tooltip'
+import Typography from '@mui/material/Typography'
+import { Link, useNavigate } from 'react-router'
+import { baseApi } from '../api/baseApi'
+import { useAppDispatch, useAppSelector } from '../app/hooks'
+import { useLogoutMutation } from '../features/auth/authApi'
+import { loggedOut } from '../features/auth/authSlice'
+
+const visuallyHidden = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
+
+// The right side of the top bar: who is logged in and a logout button, or a way to log in.
+export function UserArea() {
+  const { user, sessionChecked } = useAppSelector((state) => state.auth)
+  const dispatch = useAppDispatch()
+  const navigate = useNavigate()
+  const [logout] = useLogoutMutation()
+
+  async function onLogout() {
+    try {
+      await logout().unwrap() // the server revokes the session and deletes the cookie
+    } catch {
+      // Even if the server can't be reached, this page forgets the user.
+    }
+    // Leave the page first: a page still on screen would fetch its data again as soon as the
+    // cache is cleared, now without a token (a 401, then "your session has ended").
+    // flushSync: React draws the login page right now, so the old page is really gone
+    // (otherwise React would only redraw a little later, after the cache is cleared).
+    await navigate('/login', { replace: true, flushSync: true })
+    dispatch(loggedOut())
+    // Forget every cached answer too: the next person on this computer must not see the
+    // last one's accounts for a moment.
+    dispatch(baseApi.util.resetApiState())
+  }
+
+  if (!sessionChecked) {
+    return null // still asking the server whether there is a session: show neither
+  }
+  if (!user) {
+    return (
+      <Button color="inherit" component={Link} to="/login">
+        Log in
+      </Button>
+    )
+  }
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <PersonOutline aria-hidden />
+      <Typography component="span">
+        {/* Read by screen readers, not shown: the icon says it for sighted users. */}
+        <Box component="span" sx={visuallyHidden}>
+          Logged in as{' '}
+        </Box>
+        {user.firstName} {user.lastName}
+      </Typography>
+      <Tooltip title="Log out">
+        <IconButton color="inherit" aria-label="Log out" onClick={onLogout}>
+          <Logout />
+        </IconButton>
+      </Tooltip>
+    </Box>
+  )
+}

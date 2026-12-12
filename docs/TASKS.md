@@ -692,12 +692,12 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 
 ## Auth
 
-### [ ] 7.6 Login page
+### [x] 7.6 Login page
 - Login form; the access token lives in memory only, the user in a Redux slice; a clear message for a wrong password; `mustChangePassword` sends to the change-password page.
 - **Refs:** §6.1, §15
 - **Done when:** after login the user's name shows, and a test proves the token is never in `localStorage`.
 
-### [ ] 7.7 Refresh and logout
+### [x] 7.7 Refresh and logout
 - On a 401, one shared `/auth/refresh` (requests that fail at the same time wait for it), then retry once; if the refresh fails, log out. Refresh once at startup. Logout button.
 - **Refs:** §15
 - **Done when:** a page reload keeps you logged in (through the refresh cookie), and an MSW test shows two parallel 401s make one refresh call.
