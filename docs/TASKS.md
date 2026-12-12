@@ -619,7 +619,7 @@ Split on 2026-12-11 into small tasks. Instead of a branch, optimistic locking co
 - Tests: a collision then success; all tries lose → the error, nothing posted, the idempotency key can be used again.
 - **Done when:** tests pass and `mvn verify` passes.
 
-### [ ] 6.7.4 Proof under parallel load
+### [x] 6.7.4 Proof under parallel load
 - Run the parallel tests (`TransferConcurrencyTest`, `CashVaultConcurrencyTest`: many operations at once on the same accounts) in `optimistic` mode too: no lost update, overdraft never passed, daily limit holds, reconciliation OK.
 - **Done when:** they pass in both modes and `mvn verify` passes.
 
