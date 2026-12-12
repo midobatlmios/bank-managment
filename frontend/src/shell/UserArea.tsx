@@ -1,4 +1,5 @@
 import Logout from '@mui/icons-material/Logout'
+import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined'
 import PersonOutline from '@mui/icons-material/PersonOutlineOutlined'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -49,6 +50,12 @@ export function UserArea() {
   }
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      {/* The inbox (7.19). The live unread badge on it comes in 7.20. */}
+      <Tooltip title="Notifications">
+        <IconButton color="inherit" component={Link} to="/notifications" aria-label="Notifications">
+          <NotificationsOutlined />
+        </IconButton>
+      </Tooltip>
       <PersonOutline aria-hidden />
       {/* The name opens the profile (7.18). */}
       <MuiLink component={Link} to="/profile" color="inherit" underline="hover">

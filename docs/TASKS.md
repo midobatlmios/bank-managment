@@ -754,7 +754,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 
 ## Notifications
 
-### [ ] 7.19 Notifications page
+### [x] 7.19 Notifications page
 - List, mark one read, mark all read, preferences.
 - **Refs:** §10
 - **Done when:** marking one read lowers the unread count.

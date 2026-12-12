@@ -9,6 +9,8 @@ import { HomePage } from './pages/HomePage'
 import { KycPendingPage } from './pages/KycPendingPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { NotificationSettingsPage } from './pages/NotificationSettingsPage'
+import { NotificationsPage } from './pages/NotificationsPage'
 import { ProductsPage } from './pages/ProductsPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
@@ -51,6 +53,9 @@ export const routes: RouteObject[] = [
               { path: 'kyc-pending', element: <KycPendingPage /> },
               // GET /api/users/me: any role, each user their own data.
               { path: 'profile', element: <ProfilePage /> },
+              // Every user has an inbox and settings (staff get their own types, §10).
+              { path: 'notifications', element: <NotificationsPage /> },
+              { path: 'notifications/settings', element: <NotificationSettingsPage /> },
               // The server decides who may read it (owner or staff; anyone else gets 404).
               { path: 'accounts/:accountId', element: <StatementPage /> },
               // Owner or staff, like the statement; the Cancel button is for customers only.
