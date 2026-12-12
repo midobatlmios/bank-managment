@@ -1,7 +1,7 @@
+import type { ReactNode } from 'react'
 import type { RouteObject } from 'react-router'
 import { PasswordChangeGate } from './features/auth/PasswordChangeGate'
 import { RequireAuth } from './features/auth/RequireAuth'
-import { AdminHomePage } from './pages/AdminHomePage'
 import { AlertsPage } from './pages/AlertsPage'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
@@ -19,8 +19,27 @@ import { StatementPage } from './pages/StatementPage'
 import { TransferDetailsPage } from './pages/TransferDetailsPage'
 import { TransferPage } from './pages/TransferPage'
 import { TransfersPage } from './pages/TransfersPage'
-import { StaffHomePage } from './pages/StaffHomePage'
 import { AppShell } from './shell/AppShell'
+import { backOfficeItems, type MenuItem } from './menu'
+import { BackOfficeHomePage } from './pages/BackOfficeHomePage'
+import { NotBuiltPage } from './pages/NotBuiltPage'
+
+// The page each back-office entry opens. A task that builds a screen adds it here; until
+// then the entry shows the "not built yet" page.
+const backOfficePages: Record<string, ReactNode> = {
+  '/back-office': <BackOfficeHomePage />,
+}
+
+// A menu entry becomes a gate with the entry's roles around its page, so who sees the entry
+// and who may open its address come from the same line in menu.tsx. A task that adds pages
+// under an entry (e.g. /back-office/customers/42) puts them behind the same gate.
+function backOfficeRoute(item: MenuItem): RouteObject {
+  const page = backOfficePages[item.path] ?? <NotBuiltPage item={item} />
+  return {
+    element: <RequireAuth roles={item.roles} />,
+    children: [{ path: item.path.slice(1), element: page }],
+  }
+}
 
 // Every page is a child of the shell route: the shell (top bar + menu) is drawn once, and
 // only the part inside it (the <Outlet />) changes when the address changes.
@@ -75,9 +94,8 @@ export const routes: RouteObject[] = [
             ],
           },
 
-          // Back office (DESIGN §6.3).
-          { element: <RequireAuth roles={['EMPLOYEE', 'ADMIN']} />, children: [{ path: 'staff', element: <StaffHomePage /> }] },
-          { element: <RequireAuth roles={['ADMIN']} />, children: [{ path: 'admin', element: <AdminHomePage /> }] },
+          // Back office (DESIGN §6.3), one gate per menu entry, with the entry's own roles.
+          ...backOfficeItems.map(backOfficeRoute),
 
           // '*' matches any address no other route matched: the 404 page, still inside the shell.
           { path: '*', element: <NotFoundPage /> },
@@ -86,3 +104,4 @@ export const routes: RouteObject[] = [
     ],
   },
 ]
+

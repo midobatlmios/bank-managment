@@ -138,7 +138,7 @@ describe('home page for others', () => {
     server.use(http.post('/auth/refresh', () => HttpResponse.json(authResponse({ role: 'EMPLOYEE' }))))
     renderRoute('/')
 
-    expect(await screen.findByRole('link', { name: 'Go to the back office' })).toHaveAttribute('href', '/staff')
+    expect(await screen.findByRole('link', { name: 'Go to the back office' })).toHaveAttribute('href', '/back-office')
   })
 
   it('a visitor is offered to log in or open an account', async () => {

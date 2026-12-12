@@ -21,7 +21,7 @@ export function HomePage() {
         Welcome
       </Typography>
       {user ? (
-        <Button component={RouterLink} to={user.role === 'ADMIN' ? '/admin' : '/staff'} variant="contained">
+        <Button component={RouterLink} to="/back-office" variant="contained">
           Go to the back office
         </Button>
       ) : (

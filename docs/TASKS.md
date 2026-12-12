@@ -766,7 +766,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 
 ## Back office
 
-### [ ] 7.21 Staff shell
+### [x] 7.21 Staff shell
 - Back-office menu by role (EMPLOYEE, ADMIN).
 - **Done when:** an employee doesn't see the admin entries.
 

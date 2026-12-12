@@ -21,51 +21,51 @@ async function logIn() {
 describe('pages by role', () => {
   it('a customer opening a back-office URL gets the 403 page', async () => {
     sessionAs({ role: 'CUSTOMER' })
-    const { router } = renderRoute('/staff')
+    const { router } = renderRoute('/back-office')
 
     expect(await main().findByRole('heading', { name: 'No access' })).toBeInTheDocument()
-    expect(main().queryByRole('heading', { name: 'Back office' })).not.toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/staff') // the address stays
+    expect(main().queryByRole('heading', { name: 'Back office', level: 1 })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/back-office') // the address stays
   })
 
   it.each([
-    ['EMPLOYEE', '/staff', 'Back office'],
-    ['ADMIN', '/staff', 'Back office'],
-    ['ADMIN', '/admin', 'Administration'],
+    ['EMPLOYEE', '/back-office', 'Back office'],
+    ['ADMIN', '/back-office', 'Back office'],
+    ['ADMIN', '/back-office/users', 'Users and staff'],
   ] as const)('%s may open %s', async (role, path, heading) => {
     sessionAs({ role })
     renderRoute(path)
 
-    expect(await main().findByRole('heading', { name: heading })).toBeInTheDocument()
+    expect(await main().findByRole('heading', { name: heading, level: 1 })).toBeInTheDocument()
   })
 
   it('an employee may not open the admin pages', async () => {
     sessionAs({ role: 'EMPLOYEE' })
-    renderRoute('/admin')
+    renderRoute('/back-office/users')
 
     expect(await main().findByRole('heading', { name: 'No access' })).toBeInTheDocument()
   })
 
   it('not logged in: sent to the login page, then back to the page asked for', async () => {
     server.use(loginHandler({ role: 'EMPLOYEE' }))
-    const { router } = renderRoute('/staff')
+    const { router } = renderRoute('/back-office')
 
     await main().findByRole('heading', { name: 'Log in' })
     expect(router.state.location.pathname).toBe('/login')
 
     await logIn()
 
-    expect(await main().findByRole('heading', { name: 'Back office' })).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/staff')
+    expect(await main().findByRole('heading', { name: 'Back office', level: 1 })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/back-office')
   })
 
   it('a reload on a protected page waits for the session instead of going to the login page', async () => {
     sessionAs({ role: 'EMPLOYEE' })
-    const { router } = renderRoute('/staff')
+    const { router } = renderRoute('/back-office')
 
     expect(screen.getByRole('progressbar', { name: 'Checking your session' })).toBeInTheDocument()
-    expect(await main().findByRole('heading', { name: 'Back office' })).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/staff')
+    expect(await main().findByRole('heading', { name: 'Back office', level: 1 })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/back-office')
   })
 })
 
@@ -88,7 +88,7 @@ describe('first login with a temporary password', () => {
     // Every other page sends them back here: the menu, a typed address...
     await userEvent.click(screen.getByRole('link', { name: 'Products' }))
     expect(router.state.location.pathname).toBe('/change-password')
-    await router.navigate('/staff')
+    await router.navigate('/back-office')
     // The gate redirects while React draws the page, a moment after navigate() returns.
     await expect.poll(() => router.state.location.pathname).toBe('/change-password')
 
@@ -101,8 +101,8 @@ describe('first login with a temporary password', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Your password was changed')
     expect(sent).toEqual({ currentPassword: 'Temp-Password-1', newPassword: 'My-Own-Password-2' })
     // Now the rest of the bank opens.
-    await router.navigate('/staff')
-    expect(await main().findByRole('heading', { name: 'Back office' })).toBeInTheDocument()
+    await router.navigate('/back-office')
+    expect(await main().findByRole('heading', { name: 'Back office', level: 1 })).toBeInTheDocument()
   })
 
   it('also after a reload: the session from the cookie still says "change it first"', async () => {
