@@ -1157,7 +1157,7 @@ Read them on the ledger at `/actuator/metrics/<name>` (ADMIN token), with Microm
 
 React + TypeScript + Vite, MUI, Redux Toolkit + RTK Query, React Hook Form + zod, in `frontend/`. Talks only to the gateway.
 
-- Tests: Vitest + React Testing Library, the API mocked with MSW. The check is `npm run check` in `frontend/` (lint, typecheck, tests, build).
+- Tests: Vitest + React Testing Library, the API mocked with MSW (any request a test did not answer fails it). Lint: oxlint (the Vite template's linter: ESLint rule names, much faster, and it works with TypeScript 7, which typescript-eslint does not support yet). The check is `npm run check` in `frontend/` (lint, typecheck, tests, build).
 
 - **Customer**: Login, Signup, Dashboard (accounts and balances), Statement, New transfer, Transfer details, Alerts ("Was this you?"), Notifications, Profile.
 - **Back office**: KYC queue, Customer search, Cash desk + approvals, Held transfers / fraud alerts, Freezes, Reconciliation runs, Products.
@@ -1194,7 +1194,7 @@ bank-management/
 
 ## 17. Local Setup (no containers)
 
-**Prerequisites**: JDK 17, Maven 3.9+, MySQL 8, RabbitMQ (management plugin on), Zipkin (`java -jar zipkin.jar`), Node 20 (frontend only).
+**Prerequisites**: JDK 17, Maven 3.9+, MySQL 8, RabbitMQ (management plugin on), Zipkin (`java -jar zipkin.jar`), Node 22 or newer (frontend only; Vite 8 needs 20.19+, built on Node 26).
 
 ```sql
 CREATE DATABASE auth_db;

@@ -21,9 +21,9 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 | 2. Prove it | 2.1 – 2.12 | ☑ |
 | 3. Security | 3.1 – 3.14 | ☑ |
 | 4. Events | 4.1 – 4.15 | ☑ |
-| 5. Fraud | 5.1 – 5.11 | ☐ |
-| 6. Measure | 6.1 – 6.9 | ☐ |
-| 7. Frontend (optional) | 7.1 – 7.8 | ☐ |
+| 5. Fraud | 5.1 – 5.11 | ☑ |
+| 6. Measure | 6.1 – 6.12 | ☑ |
+| 7. Frontend | 7.1 – 7.30 | ☐ |
 | 8. Polish | 8.1 – 8.5 | ☐ |
 
 ---
@@ -665,8 +665,8 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 
 ## Foundation
 
-### [ ] 7.1 Project skeleton
-- Vite + React + TypeScript in `frontend/`, ESLint, Vitest + React Testing Library + MSW.
+### [x] 7.1 Project skeleton
+- Vite + React + TypeScript in `frontend/`, oxlint (not ESLint: see §15), Vitest + React Testing Library + MSW.
 - `npm run check` = lint + typecheck + tests + build.
 - **Refs:** §15
 - **Done when:** a test renders the app and `npm run check` passes.
