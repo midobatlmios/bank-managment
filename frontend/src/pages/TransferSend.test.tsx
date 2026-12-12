@@ -127,6 +127,8 @@ describe('sending a transfer', () => {
     expect(page).toHaveTextContent('Waiting for a check')
     expect(page).toHaveTextContent('The money has not left your account yet.')
     expect(page).toHaveTextContent('A decision comes by 13 Dec 2026, 10:00.')
+    // Its page, where it can be cancelled while it is on hold (7.16).
+    expect(within(page).getByRole('link', { name: 'See the transfer' })).toHaveAttribute('href', '/transfers/900')
   })
 
   it.each([

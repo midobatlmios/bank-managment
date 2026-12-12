@@ -27,14 +27,13 @@ $entries = Get-Content $pidFile | Where-Object { $_ -match '=' } | ForEach-Objec
     [pscustomobject]@{ Name = $name; Value = $value }
 }
 
-# Services first (the gateway first: no new requests), then Zipkin and Mailpit, RabbitMQ, MySQL last.
-$order = 'gateway', 'auth-service', 'ledger-service', 'fraud-service', 'notification-service', 'zipkin', 'mailpit'
+# Services first (the gateway first: no new requests), then Zipkin and GreenMail, RabbitMQ, MySQL last.
+$order = 'gateway', 'auth-service', 'ledger-service', 'fraud-service', 'notification-service', 'zipkin', 'greenmail'
 foreach ($name in $order) {
     foreach ($e in $entries | Where-Object Name -eq $name) {
         $proc = Get-Process -Id ([int]$e.Value) -ErrorAction SilentlyContinue
-        # Check it's still the program we started: Windows reuses PIDs. Mailpit is its own .exe.
-        $expected = if ($name -eq 'mailpit') { 'mailpit' } else { 'java' }
-        if ($proc -and $proc.ProcessName -eq $expected) {
+        # Check it's still a java process: Windows reuses PIDs.
+        if ($proc -and $proc.ProcessName -eq 'java') {
             Stop-Process -Id $proc.Id -Confirm:$false
             Write-Host "Stopped $name (pid $($proc.Id))"
         }

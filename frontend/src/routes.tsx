@@ -12,7 +12,9 @@ import { ProductsPage } from './pages/ProductsPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SignupPage } from './pages/SignupPage'
 import { StatementPage } from './pages/StatementPage'
+import { TransferDetailsPage } from './pages/TransferDetailsPage'
 import { TransferPage } from './pages/TransferPage'
+import { TransfersPage } from './pages/TransfersPage'
 import { StaffHomePage } from './pages/StaffHomePage'
 import { AppShell } from './shell/AppShell'
 
@@ -47,11 +49,20 @@ export const routes: RouteObject[] = [
               { path: 'kyc-pending', element: <KycPendingPage /> },
               // The server decides who may read it (owner or staff; anyone else gets 404).
               { path: 'accounts/:accountId', element: <StatementPage /> },
+              // Owner or staff, like the statement; the Cancel button is for customers only.
+              { path: 'transfers/:transferId', element: <TransferDetailsPage /> },
             ],
           },
 
           // Customers only: staff don't send transfers from here (POST /api/transfers is CUSTOMER).
-          { element: <RequireAuth roles={['CUSTOMER']} />, children: [{ path: 'transfer', element: <TransferPage /> }] },
+          {
+            element: <RequireAuth roles={['CUSTOMER']} />,
+            children: [
+              { path: 'transfer', element: <TransferPage /> },
+              // GET /api/transfers/my is CUSTOMER only.
+              { path: 'transfers', element: <TransfersPage /> },
+            ],
+          },
 
           // Back office (DESIGN §6.3).
           { element: <RequireAuth roles={['EMPLOYEE', 'ADMIN']} />, children: [{ path: 'staff', element: <StaffHomePage /> }] },

@@ -6,25 +6,14 @@ import Typography from '@mui/material/Typography'
 import type { ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
 import type { AccountLookup } from '../features/accounts/accountsApi'
+import { FAILURE_TEXT, holdExplanation } from '../features/transfers/transferText'
 import type { Transfer } from '../features/transfers/transfersApi'
-import { formatDateTime, formatMoney } from '../format/format'
+import { formatMoney } from '../format/format'
 
 export type Outcome =
   | { kind: 'answered'; transfer: Transfer; destination: AccountLookup } // 201 or 202
   | { kind: 'refused'; code: string; message: string } // 422, or 409 ACCOUNT_BUSY
   | { kind: 'unknown' } // no answer or 5xx, even after the automatic retries
-
-// Each 422 in plain words. No money moved for any of them (§8.5 step 7).
-// TRANSFER_REJECTED says nothing about why: explaining fraud rules helps people get around them.
-const REFUSALS: Record<string, string> = {
-  TRANSFER_REJECTED: 'The bank did not send this transfer. If you think this is a mistake, please contact the bank.',
-  INSUFFICIENT_FUNDS: 'There is not enough money on the account, even with its overdraft.',
-  DAILY_LIMIT_EXCEEDED: "This would go over the account's daily transfer limit. Try a smaller amount, or tomorrow.",
-  PER_TRANSFER_LIMIT_EXCEEDED: 'This is more than the account allows in one transfer.',
-  ACCOUNT_FROZEN: 'This account is frozen and cannot send money right now. Please contact the bank.',
-  ACCOUNT_CLOSED: 'This account is closed.',
-  ACCOUNT_BUSY: 'The account was busy with another payment. Nothing was sent; you can try again.',
-}
 
 export function TransferOutcome({ outcome, fromAccountId, currency, onChange, onNew }: { outcome: Outcome; fromAccountId: number; currency: string; onChange: () => void; onNew: () => void }) {
   const statement = (
@@ -55,7 +44,7 @@ export function TransferOutcome({ outcome, fromAccountId, currency, onChange, on
   if (outcome.kind === 'refused') {
     return (
       <Result title="Not sent" severity="error">
-        <Typography gutterBottom>{REFUSALS[outcome.code] ?? outcome.message}</Typography>
+        <Typography gutterBottom>{FAILURE_TEXT[outcome.code] ?? outcome.message}</Typography>
         {outcome.code !== 'ACCOUNT_BUSY' && (
           <Typography variant="body2" color="text.secondary" gutterBottom>
             No money left your account.
@@ -87,14 +76,13 @@ export function TransferOutcome({ outcome, fromAccountId, currency, onChange, on
     return (
       <Result title="Waiting for a check" severity="info">
         {what}
-        <Typography gutterBottom>
-          {transfer.holdReason === 'FRAUD_UNAVAILABLE'
-            ? 'Our security check is not available right now. The money has not left your account yet; the transfer is checked again shortly.'
-            : 'The bank checks this transfer before sending it. The money has not left your account yet.'}
-          {transfer.holdExpiresAt && ` A decision comes by ${formatDateTime(transfer.holdExpiresAt)}.`} You will get a notification.
-        </Typography>
+        <Typography gutterBottom>{holdExplanation(transfer)} You will get a notification.</Typography>
         {reference}
         <Stack direction="row" spacing={1}>
+          {/* Its page has the Cancel button, while it is on hold. */}
+          <Button component={RouterLink} to={`/transfers/${transfer.id}`}>
+            See the transfer
+          </Button>
           {home}
           <Button onClick={onNew}>Send another</Button>
         </Stack>

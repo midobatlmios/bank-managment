@@ -713,7 +713,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 
 ### [x] 7.10 Forgot and reset password
 - Forgot-password form and the reset page from the email link.
-- **Done when:** a reset works with the link from the email (Mailpit: Mailtrap's free allowance ran out, see DESIGN §17).
+- **Done when:** a reset works with the link from the email (checked with Mailpit, since replaced by GreenMail; Mailtrap's free allowance ran out, see DESIGN §17).
 
 ## Customer
 
@@ -739,9 +739,9 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - **Refs:** §15, §8.5
 - **Done when:** double-clicking Send creates one transfer.
 
-### [ ] 7.16 Transfer list and details
+### [x] 7.16 Transfer list and details
 - `/transfers/my`, a transfer's details, cancel a held transfer.
-- **Done when:** cancelling a hold shows it FAILED with code CANCELLED.
+- **Done when:** cancelling a hold shows it CANCELLED with code CANCELLED (the transfer's status; only the event other services receive is `transfer.failed` with code CANCELLED, §8.8).
 
 ### [ ] 7.17 Alerts "Was this you?"
 - `/fraud/alerts/my`; the customer answers once.

@@ -3,7 +3,7 @@
 #   MySQL                         started if its port is closed, and waited for (the services need it)
 #   RabbitMQ, Zipkin              started if their port is closed, NOT waited for: the services start
 #                                 without them and connect when they are ready (TopologyInitializer)
-#   Mailpit                       local mail catcher (SMTP 1025, web 8025), if installed; not waited
+#   GreenMail                     local mail catcher (SMTP 1025, web 8025), if installed; not waited
 #                                 for: emails wait in the database and are retried
 #   jars                          rebuilt only if the code changed since this script last built them
 #   5 services                    started in parallel from copies in .run\jars, then waited for
@@ -33,7 +33,7 @@ $mysqlBin = 'C:\Program Files\MySQL\MySQL Server 8.4\bin'
 $mysqlData = 'C:/Users/PC/mysql84-data'
 $rabbitSbin = 'C:\Users\PC\tools\rabbitmq_server-4.4.1\sbin'
 $zipkinJar = 'C:\Users\PC\tools\zipkin\zipkin-server-3.6.1-exec.jar'
-$mailpitExe = 'C:\Users\PC\tools\mailpit\mailpit.exe'
+$greenmailJar = 'C:\Users\PC\tools\greenmail\greenmail-standalone-2.1.17.jar'
 
 # name, port, folder. They need MySQL and RabbitMQ to start, not each other.
 $services = @(
@@ -121,26 +121,29 @@ if (Test-Port 9411) {
     Say "Zipkin not found at $zipkinJar, skipped"
 }
 
-# --- 3b. Mailpit (catches the bank's emails; the services use it when SMTP_HOST=127.0.0.1) ------
+# --- 3b. GreenMail (catches the bank's emails; the services use it when SMTP_HOST=127.0.0.1) ----
 if (Test-Port 1025) {
-    Say 'Mailpit already running'
-} elseif (Test-Path $mailpitExe) {
-    # 127.0.0.1 only (its default is every network interface). It accepts any login, because the
-    # services still send the Mailtrap username and password from your environment variables.
-    # Emails are kept in a temporary file, gone when Mailpit stops. No version check on GitHub.
-    # Optional: if Windows refuses to run it (Smart App Control blocks unsigned programs it doesn't
-    # know), the bank starts anyway. Emails then wait in the database and are retried.
+    Say 'Mail catcher already running on port 1025'
+} elseif (Test-Path $greenmailJar) {
+    # A Java program, run by the signed java.exe like Zipkin: Windows Smart App Control blocked
+    # Mailpit's unsigned .exe (2026-12-12). 127.0.0.1 only. auth.disabled: any login is accepted,
+    # because the services still send the Mailtrap username and password. starttlsenabled=false:
+    # GreenMail would offer encryption with a certificate the services don't trust, and they'd fail
+    # with "Could not convert socket to TLS"; nothing leaves this PC, so plain SMTP is fine. Its API
+    # defaults to port 8080, the gateway's: moved to 8025. Emails are kept in memory only.
     try {
-        $mailpit = Start-Process $mailpitExe -WindowStyle Hidden -PassThru `
-            -RedirectStandardOutput "$logs\mailpit.log" -RedirectStandardError "$logs\mailpit.err" -ArgumentList @(
-            '--smtp', '127.0.0.1:1025', '--listen', '127.0.0.1:8025', '--smtp-auth-accept-any', '--smtp-auth-allow-insecure', '--disable-version-check')
-        Remember 'mailpit' $mailpit.Id
-        Say 'Mailpit starting (not waited for)'
+        $greenmail = Start-Process $java -WindowStyle Hidden -PassThru `
+            -RedirectStandardOutput "$logs\greenmail.log" -RedirectStandardError "$logs\greenmail.err" -ArgumentList @(
+            '-Dgreenmail.smtp.hostname=127.0.0.1', '-Dgreenmail.smtp.port=1025', '-Dgreenmail.auth.disabled',
+            '-Dgreenmail.setup.starttlsenabled=false',
+            '-Dgreenmail.api.hostname=127.0.0.1', '-Dgreenmail.api.port=8025', '-jar', "`"$greenmailJar`"")
+        Remember 'greenmail' $greenmail.Id
+        Say 'GreenMail starting (not waited for)'
     } catch {
-        Write-Host "WARNING: Mailpit could not start ($($_.Exception.Message)). The bank starts anyway; emails wait and are retried." -ForegroundColor Yellow
+        Write-Host "WARNING: GreenMail could not start ($($_.Exception.Message)). The bank starts anyway; emails wait and are retried." -ForegroundColor Yellow
     }
 } else {
-    Say "Mailpit not found at $mailpitExe, skipped (emails go to SMTP_HOST, Mailtrap by default)"
+    Say "GreenMail not found at $greenmailJar, skipped (emails go to SMTP_HOST, Mailtrap by default)"
 }
 
 # --- 4. Jars: rebuild only if the code is newer ------------------------------------------------
@@ -223,7 +226,7 @@ Write-Host ("The bank is up in {0:N0} s." -f $clock.Elapsed.TotalSeconds) -Foreg
 Write-Host '  Gateway (use this):  http://127.0.0.1:8080'
 Write-Host '  RabbitMQ console:    http://127.0.0.1:15672'
 Write-Host '  Zipkin traces:       http://127.0.0.1:9411'
-Write-Host '  Emails (Mailpit):    http://127.0.0.1:8025'
+Write-Host '  Emails (GreenMail):  .\scripts\show-emails.ps1  (API: http://127.0.0.1:8025)'
 Write-Host "  Logs:                $logs"
 Write-Host '  Stop it all with "Stop Bank" (scripts\stop-bank.ps1).'
 Finish 0

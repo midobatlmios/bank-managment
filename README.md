@@ -209,8 +209,9 @@ which returns a random temporary password once.
 
 ## Password reset emails (auth-service)
 
-auth-service sends reset links itself over SMTP. In development the emails go to **Mailpit** on this PC
-(`SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`; read them at http://127.0.0.1:8025; `scripts/start-bank.ps1` starts it).
+auth-service sends reset links itself over SMTP. In development the emails go to **GreenMail** on this PC
+(`SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`; `scripts/start-bank.ps1` starts it). Read them with
+`.\scripts\show-emails.ps1` (`-To <address>`, `-Last <n>`, `-Clear`); they are kept in memory, so Stop Bank deletes them.
 Without those two variables they go to Mailtrap's sandbox, with `SMTP_USERNAME` / `SMTP_PASSWORD` from your Mailtrap inbox.
 `FRONTEND_URL` (default `http://localhost:5173`) is used to build the link, and `MAIL_FROM` is the
 sender. Without SMTP credentials the service still starts; only the reset emails fail (logged).
