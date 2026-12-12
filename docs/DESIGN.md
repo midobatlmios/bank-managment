@@ -208,7 +208,7 @@ Reversals (`POST /api/journal-entries/{id}/reverse`) don't take an `Idempotency-
 - **Lock first.** The `FOR UPDATE` query is the first statement of the posting transaction. Read-only checks (ownership, product, currency) run **before** it, in their own read-only transaction.
 - **No stale entities.** Set `spring.jpa.open-in-view=false`. Inside the posting transaction, load accounts **only** through the locking query. If an account could already be in the persistence context, call `entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE)`. Otherwise Hibernate can hand back the old object with the old balance even though the row is locked. Note: when the row is already locked by the `FOR UPDATE` query, Hibernate does this refresh with a **plain** `SELECT` (no lock clause). That is correct only because the transaction is READ COMMITTED: a plain read then returns the latest committed row. Under REPEATABLE READ it returns the old snapshot (see `docs/results/isolation-experiment.md`).
 - Accounts also have `@Version` so that non-posting updates (limits, closing) can't overwrite each other.
-- **Phase 6 experiment**: switch to optimistic locking with retry, run the load test on a "hot" account, and compare the results.
+- **Phase 6 experiment (task 6.7)**: new transfers can use **optimistic locking with retry** instead, behind the setting `banking.transfer.locking` (default `pessimistic`). Design in §8.5 "Optimistic mode"; everything else keeps the locks above.
 - Daily limits are checked **after** the source account is locked, so two parallel transfers can't both slip under the limit.
 - **Foreign keys lock too.** Inserting a row whose foreign key points to `ledger_accounts` (a `transfers` row has two) makes InnoDB take a **shared lock on each parent account row**, in column order (`from`, then `to`), not in id order. So a transaction that saves a FAILED, ON_HOLD or REJECTED transfer could hold S on B and wait for A while a money transaction holds X on A and waits for B: a deadlock (concurrency test 2 found exactly this). Rule: **every transaction that inserts rows pointing at customer accounts first locks those accounts in ascending id order**: `FOR UPDATE` for money transactions, `FOR SHARE` for the others (they only need the accounts not to change; shared locks don't block each other).
 
@@ -232,11 +232,13 @@ account_freezes: type (MANUAL | FRAUD | NEGATIVE_BALANCE), reason, external_ref,
 outbox_events: event_id (UUID, unique), aggregate_type, aggregate_id, aggregate_version,
                event_type, routing_key, payload MEDIUMTEXT, status (PENDING|SENT|FAILED),
                attempts, next_attempt_at, created_at, sent_at, trace_context
+index idx_outbox_pending (status, id)      -- the publisher's query, see below
 ```
 
 - The event row is inserted in the same transaction as the business change.
 - `payload` holds the whole envelope (§5.5) as **text**, not as a `JSON` column: MySQL's JSON type turns decimal numbers into floating point (100.10 → 100.1), and a big amount loses digits.
-- A publisher runs every second: `SELECT … WHERE status='PENDING' AND next_attempt_at <= now ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`, publishes with **publisher confirms**, and marks the rows SENT only after the broker confirms.
+- A publisher runs every second: `SELECT … WHERE status='PENDING' AND next_attempt_at <= now ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`, publishes with **publisher confirms**, and marks the rows SENT only after the broker confirms. The batch size is the setting `banking.outbox.batch-size` (default 100; ledger-service, the busy producer, uses 500: at 100 it falls minutes behind a load test, at 500 it keeps up, task 6.9).
+- **The index is `(status, id)`**, so MySQL jumps to the first PENDING row and reads them in `id` order: a batch reads about as many rows as it sends. The first index, `(status, next_attempt_at, id)`, could not give `id` order (the range on `next_attempt_at` sits between `status` and `id`), so MySQL walked the whole table from its first row instead: after a day of load tests, 357,098 SENT rows read for every batch of 100 (4 s), and the outbox got slower the bigger the table grew (task 6.9, `docs/results/outbox-experiment.md`). Retries with a later `next_attempt_at` are filtered row by row; there are few. The query says `FORCE INDEX (idx_outbox_pending)`: ledger's `idx_outbox_sent (status, sent_at)` also starts with `status`, MySQL rates both the same, and with that one it reads and sorts *every* PENDING row to keep one batch.
 - That transaction is **READ COMMITTED**. With MySQL's default (REPEATABLE READ), `FOR UPDATE` also locks the gaps between the rows, and a transfer inserting its own outbox row would wait for RabbitMQ.
 - **No ShedLock** here: `SKIP LOCKED` already lets two instances publish side by side without sending the same row twice.
 - **Refused by RabbitMQ** (it was reachable and said no) → exponential backoff: 2 s, 4 s, 8 s… at most 5 minutes. After 10 attempts the row becomes FAILED and an error is logged and counted in metrics (`outbox_failed_total`).
@@ -675,6 +677,50 @@ POST /api/transfers  { fromAccountId, toAccountNumber, amount, description }
    6. Commit → **201**.
 7. Business failure in step 6 (insufficient funds, limit, frozen) → roll back, then in a new transaction save the transfer as `FAILED` with `failure_code`, plus the outbox event `transfer.failed` and the idempotency record → **422**.
 
+
+**Optimistic mode (task 6.7, a Phase 6 experiment)**
+
+The setting `banking.transfer.locking` (`TRANSFER_LOCKING`): `pessimistic` (default, steps 6–7 above) or `optimistic`. Both ways stay in the code and are tested; the measurement (6.7.5) decides the default.
+
+*What changes, and only there.* Only **step 6 of a new transfer** (`POST /api/transfers`). Cash operations, reversals, fee and interest jobs, released or re-checked holds, freezes and the step-7 saves keep their `FOR UPDATE` / `FOR SHARE` in both modes. Step 6 is the one place where trying again is safe and cheap: the fraud call is already done and nothing outside the database has happened yet. Mixing the two ways is safe: a pessimistic transaction that changes an account changes its version too, so an optimistic one that read the account before notices.
+
+*Which reads lose `FOR UPDATE`.*
+- 6.1 reads both accounts with a **plain** `SELECT` (READ COMMITTED: the latest committed row, without waiting for anyone).
+- `PostingService` gets a second entry point that takes the accounts **already loaded** by the transfer: no lock query and **no refresh**. The version read in 6.1 is what protects every check made after it (status, freezes, daily limit, overdraft). A refresh would quietly load a newer version and hide a change made in between.
+
+*What protects the balance.* Each account has `@Version`. Hibernate writes `UPDATE ledger_accounts SET balance = ?, version = version + 1 ... WHERE id = ? AND version = ?`. If another transaction changed the account after our read, no row matches: Spring throws `OptimisticLockingFailureException` and the **whole** transaction rolls back (entry, postings, transfer row, outbox event, idempotency record). A transfer changes both accounts (debit and credit), so both versions are checked.
+
+*Order of writes.* In optimistic mode `PostingService` updates the accounts (ascending id) and flushes **before** it inserts the entry and postings.
+- **Why first:** inserting a posting takes a shared lock on its account (foreign key, §5.2). Two transactions that both hold that shared lock and then both update the account deadlock every time.
+- **With the update first:** the second transaction's `UPDATE` waits for the first one's row lock, then finds the version changed: a clean collision instead of a deadlock.
+- **Ascending id:** so that A→B and B→A don't deadlock either (the ledger sets `hibernate.order_updates`, so every flush sends its UPDATEs in primary-key order).
+- **What "optimistic" means in InnoDB:** an `UPDATE` always locks its row. Optimistic mode changes *how long*: from the update to the commit, not from the first statement. And a loser doesn't wait and carry on: it starts again.
+- A deadlock can still happen in rare mixes with the pessimistic paths. MySQL then rolls one transaction back (error 1213), and that is retried like a collision.
+
+*Daily limit.* The sum is still read after 6.1. Two parallel transfers from the same account both update that account, so only one version check passes. The loser's next try sees the winner's transfer in its sum: the limit holds. A hold saved at the same moment can be missed by the sum, exactly as in pessimistic mode: a hold is checked against the limit again when it is released (held transfers, below).
+
+*Overdraft.* Computed from the balance read in 6.1. The version check guarantees that balance was still the real one at commit.
+
+*Freezes (changes in both modes).* Placing or releasing a freeze inserts or updates an `account_freezes` row but doesn't change the account row, so its version would stay the same. A transfer that read "no freeze" could then commit its debit just after a fraud freeze committed. So every freeze change **forces a version increment** on the account: `AccountFreezeService` locks with `PESSIMISTIC_FORCE_INCREMENT` instead of `PESSIMISTIC_WRITE`. Closing an account and changing limits already update the row.
+
+*Retry.*
+- **Where:** in `TransferService`, around the call to step 6, **outside** the transaction. A transaction that lost is rolled back and can't continue, so each try is a new transaction.
+- **What is retried:** step 6 only, with the same reference, fraud answer and idempotency key. Validation, the read-only checks and the fraud call are not repeated.
+- **Retried on:** Spring's `ConcurrencyFailureException` family, meaning a version collision (`OptimisticLockingFailureException`) or a deadlock or lock timeout (`PessimisticLockingFailureException`).
+- **Not retried:** business failures (insufficient funds, limit, frozen) still go to step 7 at once, and an idempotency race is still a replay.
+- **Tries and pause:** at most **5 tries** in all (`banking.transfer.optimistic.max-attempts`). Before try *n*, a random pause between 0 and 10 ms × 2^(n−2) (`banking.transfer.optimistic.backoff`, 10 ms): at most 10, 20, 40, 80 ms, so under 150 ms in all.
+- **Why random:** two transfers that collided would otherwise retry at the same moment and collide again.
+- **Why small:** step 6 takes a few milliseconds, so a long pause only adds waiting.
+
+*When all tries lose:* **`409 ACCOUNT_BUSY`** ("the account was busy, try again"). No money moved, no transfer row, no event. Like a 503 it is **not** stored as the idempotency answer, so the same `Idempotency-Key` can be used again. A retry by the client is a new request with a new reference, so fraud-service keeps the first check without a transfer; that is harmless. Not 503: nothing is down, only this account is busy.
+
+*Metrics.*
+- `lock.wait{where=transfer}` gets a `mode` tag. In optimistic mode it times the plain read, so it should be near zero: the waiting moves to the `UPDATE`.
+- New counter `transfer.collisions{result=retried|gave_up}`.
+- `transfer.duration` includes the retries.
+
+*What we expect (checked in 6.7.5).* Random transfers rarely collide, so optimistic should be about the same or a little faster (shorter locks). On the hot accounts, many transfers collide and redo their work, so it may well be slower and give some 409s. That is the question.
+
 **Held transfers**
 - `fraud.alert.resolved` with `FALSE_POSITIVE` → run step 6 for the held transfer (it may still FAIL).
 - `CONFIRMED_FRAUD` → `REJECTED`.
@@ -1073,6 +1119,8 @@ After each run: run the reconciliation and record the results.
 
 How the scripts work (task 6.4, `load-tests/README.md`): they read the demo customers from `load-tests/data/demo-customers.csv`, each user logs in once (again after 8 minutes), a 422 counts as an answer and not a failure, and the gateway runs with `RATE_LIMIT_LOGIN` raised. **The fraud rules VELOCITY and REPEATED_FAILURES are switched off during a run** (by the script's `setup()`, back on in `teardown()`, through the rules API): with them, every transfer after the 5th per account would be held, and accounts frozen, so the tests would measure holds instead of payments. The pre-check still runs on every transfer.
 
+Lessons from the first full runs (task 6.5, details in `docs/results/baseline.md`): **all users log in in `setup()`** before the measured part (a login holds one of auth-service's 10 DB connections during BCrypt, so 8–17 logins/s on this laptop); **the outbox published at most ~100 events/s**, less than the bank makes at full load (fixed in task 6.9: index `(status, id)` and batches of 500 in the ledger), so a backlog remained after a run: **the fraud rules stay off until the outbox is empty** (fraud-service re-checks every completed transfer when its event arrives); each run starts from an empty outbox (since 6.9 that takes seconds; the baseline ran its last three back to back).
+
 ### Metrics to add (Micrometer)
 `transfers_total{status}`, `transfer_duration_seconds` (histogram), `fraud_check_duration_seconds`, `fraud_fallback_total`, `outbox_pending` (gauge), `outbox_failed_total`, `outbox_publish_lag_seconds`, `lock_wait_seconds`, HikariCP pool metrics.
 
@@ -1083,10 +1131,10 @@ Read them on the ledger at `/actuator/metrics/<name>` (ADMIN token), with Microm
 | # | Change | Question |
 |---|---|---|
 | 1 | Baseline: pessimistic locking, pool size 10 | Starting numbers |
-| 2 | HikariCP pool 10 → 20 → 40 | Where does a bigger pool stop helping? |
-| 3 | Remove `idx_account_time`, then add it back | How much does the index matter for statements? |
-| 4 | Optimistic locking + retry | Better or worse on the hot account? |
-| 5 | Java 21 + `spring.threads.virtual.enabled=true` | Effect on throughput and latency |
+| 2 | HikariCP pool 10 → 20 → 40 | Where does a bigger pool stop helping? *Not run: one laptop shares its CPU between all services (task 6.6).* |
+| 3 | Replace `idx_account_time (account_id, created_at)` with an index on `account_id` alone, then put it back | How much does the index's second column matter for statements? *(It can't simply be removed: the foreign key `fk_post_account` needs an index starting with `account_id`.)* |
+| 4 | Optimistic locking + retry (setting `banking.transfer.locking`, design in §8.5 "Optimistic mode") | Better or worse on the hot account? |
+| 5 | Java 21 + `spring.threads.virtual.enabled=true` | Effect on throughput and latency. *Dropped from Phase 6: belongs with a real Java 21 upgrade (task 6.8).* |
 | 6 | Outbox batch size 100 → 500 | Effect on publish lag |
 
 ### Results template

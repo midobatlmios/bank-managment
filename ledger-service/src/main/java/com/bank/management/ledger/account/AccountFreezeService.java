@@ -100,8 +100,8 @@ public class AccountFreezeService {
     }
 
     /**
-     * The aggregate is the freeze itself, not the account: an account can hold several freezes,
-     * and its own @Version does not change when one is added. Version 1 = created, 2 = released.
+     * The aggregate is the freeze itself, not the account: an account can hold several freezes, and
+     * the account's @Version also moves for other reasons. Version 1 = created, 2 = released.
      */
     private void addFreezeEvent(
             String eventType,
@@ -237,6 +237,13 @@ public class AccountFreezeService {
                 .toList();
     }
 
+    /**
+     * Locks the account and <b>raises its {@code @Version}</b> (DESIGN §8.5 "Optimistic mode", task 6.7.2).
+     * A freeze row changes, the account row doesn't, so without this its version would stay the same: an
+     * optimistic transfer that read "no freeze" just before could still commit its debit after the freeze.
+     * With the new version, that transfer's update finds no row and rolls back. Harmless in pessimistic
+     * mode, where the lock alone already orders the two.
+     */
     private LedgerAccount lockCustomerAccount(long accountId) {
         List<LedgerAccount> lockedAccounts =
                 accountRepository.findCustomerAccountsByIdInForUpdate(List.of(accountId));
@@ -245,6 +252,7 @@ public class AccountFreezeService {
         }
         LedgerAccount account = lockedAccounts.get(0);
         entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE);
+        entityManager.lock(account, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         return account;
     }
 }

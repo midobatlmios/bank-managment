@@ -37,6 +37,9 @@ class TransferMetricsTest extends TransferTestSupport {
         assertThat(timerCount("transfer.duration", "status", "COMPLETED")).isEqualTo(timed + 1);
         assertThat(timerCount("fraud.check.duration", "decision", "ALLOW")).isEqualTo(fraudChecks + 1);
         assertThat(timerCount("lock.wait", "where", "transfer")).isEqualTo(transferLocks + 1);
+        // Default mode (task 6.7.2): the transfer's lock is tagged pessimistic.
+        assertThat(registry.find("lock.wait").tag("where", "transfer").tag("mode", "pessimistic").timer())
+                .isNotNull();
         // PostingService locks again (already held, so it doesn't wait): one more sample.
         assertThat(timerCount("lock.wait", "where", "posting")).isEqualTo(postingLocks + 1);
     }

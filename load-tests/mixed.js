@@ -1,19 +1,23 @@
 // §14 scenario 4: 70% statement reads, 30% transfers, like a normal day where people look more than
 // they pay. Same customers as transfers-random.js.
 import exec from 'k6/execution';
-import { amountBetween, commonThresholds, customers, fraudRulesOff, fraudRulesOn, randomCustomer, stages, statement, transfer } from './lib/bank.js';
+import { amountBetween, commonThresholds, customers, fraudRulesOff, fraudRulesOn, loginAll, randomCustomer, stages, statement, summaryTrendStats, transfer, useTokens } from './lib/bank.js';
 
 export const options = {
     stages: stages(),
     thresholds: commonThresholds,
-    setupTimeout: '1m',
+    summaryTrendStats,
+    setupTimeout: '5m',
 };
 
 export function setup() {
-    return { rulesOff: fraudRulesOff() };
+    // Logins first: if one fails, setup stops before any fraud rule is switched off (teardown would not run).
+    const logins = loginAll();
+    return Object.assign(logins, { rulesOff: fraudRulesOff() });
 }
 
-export default function () {
+export default function (data) {
+    useTokens(data);
     const vus = Number(__ENV.VUS || 200);
     const own = Math.max(1, Math.floor(customers.length / vus));
     const customer = customers[(exec.vu.idInTest - 1 + vus * (exec.vu.iterationInScenario % own)) % customers.length];

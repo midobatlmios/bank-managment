@@ -65,6 +65,7 @@ public class TransferTransactionService {
     private final ZoneId businessZone;
     private final Clock clock;
     private final LedgerMetrics metrics;
+    private final TransferLocking locking;
 
     public TransferTransactionService(
             LedgerAccountRepository accountRepository,
@@ -77,9 +78,11 @@ public class TransferTransactionService {
             EntityManager entityManager,
             @Value("${banking.business-time-zone}") String businessZone,
             Clock clock,
-            LedgerMetrics metrics) {
+            LedgerMetrics metrics,
+            @Value("${banking.transfer.locking:pessimistic}") String locking) {
         this.clock = clock;
         this.metrics = metrics;
+        this.locking = TransferLocking.fromSetting(locking);
         this.accountRepository = accountRepository;
         this.freezeRepository = freezeRepository;
         this.freezeService = freezeService;
@@ -104,8 +107,11 @@ public class TransferTransactionService {
             String scope,
             String idempotencyKey,
             String requestHash) {
-        // 6.1 First statement: lock both accounts, ascending id.
-        LockedAccounts accounts = lockBoth(checked.sourceAccountId(), checked.destinationAccountId());
+        // 6.1 First statement: lock both accounts, ascending id. Optimistic mode (§8.5, task 6.7) only
+        // reads them: their @Version, checked when PostingService updates them, protects 6.2 to 6.4.
+        LockedAccounts accounts = locking == TransferLocking.OPTIMISTIC
+                ? readBoth(checked.sourceAccountId(), checked.destinationAccountId())
+                : lockBoth(checked.sourceAccountId(), checked.destinationAccountId());
         LedgerAccount source = accounts.source();
         LedgerAccount destination = accounts.destination();
 
@@ -118,7 +124,7 @@ public class TransferTransactionService {
         requireWithinDailyLimit(source, checked.amount(), now, null);
 
         // 6.4 Post. Overdraft is checked inside PostingService (the only class that moves money).
-        JournalEntry entry = postingService.post(new JournalEntryDraft(
+        JournalEntryDraft draft = new JournalEntryDraft(
                 JOURNAL_TYPE,
                 JOURNAL_SOURCE,
                 reference,
@@ -126,7 +132,10 @@ public class TransferTransactionService {
                 checked.description(),
                 List.of(
                         new PostingLine(source.getId(), PostingDirection.DEBIT, checked.amount()),
-                        new PostingLine(destination.getId(), PostingDirection.CREDIT, checked.amount()))));
+                        new PostingLine(destination.getId(), PostingDirection.CREDIT, checked.amount())));
+        JournalEntry entry = locking == TransferLocking.OPTIMISTIC
+                ? postingService.postWithLoadedAccounts(draft, List.of(source, destination))
+                : postingService.post(draft);
 
         // 6.5 Transfer row + outbox event + idempotency record, all in this same transaction.
         Transfer transfer = transferRepository.saveAndFlush(
@@ -539,11 +548,28 @@ public class TransferTransactionService {
      */
     private LockedAccounts lockBoth(long sourceId, long destinationId) {
         // Timed (lock.wait, DESIGN §14): on a hot account this is where transfers queue up.
-        Map<Long, LedgerAccount> locked = metrics.timeLockWait("transfer", () -> accountRepository
+        Map<Long, LedgerAccount> locked = metrics.timeLockWait("transfer", "pessimistic", () -> accountRepository
                         .findCustomerAccountsByIdInForUpdate(List.of(sourceId, destinationId)))
                 .stream()
                 .collect(Collectors.toMap(LedgerAccount::getId, Function.identity()));
         return new LockedAccounts(refreshed(locked.get(sourceId)), refreshed(locked.get(destinationId)));
+    }
+
+    /**
+     * Step 6.1 in optimistic mode: a plain read (READ COMMITTED gives the latest committed rows) and no
+     * refresh. Still timed as {@code lock.wait}, tagged {@code optimistic}: it should be near zero.
+     */
+    private LockedAccounts readBoth(long sourceId, long destinationId) {
+        Map<Long, LedgerAccount> read = metrics.timeLockWait("transfer", "optimistic", () -> accountRepository
+                        .findCustomerAccountsByIdIn(List.of(sourceId, destinationId)))
+                .stream()
+                .collect(Collectors.toMap(LedgerAccount::getId, Function.identity()));
+        LedgerAccount source = read.get(sourceId);
+        LedgerAccount destination = read.get(destinationId);
+        if (source == null || destination == null) {
+            throw new IllegalStateException("Transfer account disappeared after the read-only checks");
+        }
+        return new LockedAccounts(source, destination);
     }
 
     /** Step 6.2: both accounts open and the source free of every freeze, checked under the lock. */

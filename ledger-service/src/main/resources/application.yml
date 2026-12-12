@@ -31,6 +31,9 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        # UPDATEs in primary key order at every flush: two transactions that change the same
+        # accounts then lock them in the same order (task 6.7.2, optimistic transfers).
+        order_updates: true
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -85,6 +88,13 @@ springdoc:
 
 banking:
   business-time-zone: Africa/Casablanca
+  transfer:
+    # pessimistic (FOR UPDATE, the default) or optimistic (version check + retry), DESIGN §8.5, task 6.7.
+    locking: ${TRANSFER_LOCKING:pessimistic}
+  outbox:
+    # Events per publisher run (task 6.9, docs/results/outbox-experiment.md): at 100 the outbox sends
+    # ~93 events/s and falls minutes behind ~300 transfers/s; at 500 it keeps up (lag ~6 s).
+    batch-size: ${OUTBOX_BATCH_SIZE:500}
   demo:
     # Profile "demo" only (task 6.3, DESIGN §17): each demo customer of auth gets a CURRENT account and
     # this much cash. The list (no passwords) goes to the CSV the k6 scripts read.

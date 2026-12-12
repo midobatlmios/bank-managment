@@ -37,6 +37,20 @@ public interface LedgerAccountRepository extends JpaRepository<LedgerAccount, Lo
             """)
     List<LedgerAccount> findCustomerAccountsByIdInForShare(@Param("ids") Collection<Long> ids);
 
+    /**
+     * The same accounts as {@link #findCustomerAccountsByIdInForUpdate}, read <b>without</b> a lock:
+     * an optimistic transfer (DESIGN §8.5, task 6.7). Their {@code @Version} is checked when they are
+     * updated.
+     */
+    @Query("""
+            select account
+            from LedgerAccount account
+            where account.id in :ids
+              and account.kind = com.bank.management.ledger.account.AccountKind.CUSTOMER
+            order by account.id asc
+            """)
+    List<LedgerAccount> findCustomerAccountsByIdIn(@Param("ids") Collection<Long> ids);
+
     @Query("""
             select count(account)
             from LedgerAccount account

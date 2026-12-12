@@ -80,11 +80,14 @@ public class LedgerMetrics {
      * Runs the {@code SELECT ... FOR UPDATE} on accounts and records how long it took. That time is
      * almost all waiting for another transaction's lock: the query itself reads one or two rows by
      * primary key. {@code where} tells the callers apart ({@code transfer}, {@code posting}).
+     * {@code mode} is {@code pessimistic} or {@code optimistic} (task 6.7.2): an optimistic transfer
+     * reads without a lock, so its time here should be near zero; its waiting moves to the UPDATE.
      */
-    public <T> T timeLockWait(String where, Supplier<T> lock) {
+    public <T> T timeLockWait(String where, String mode, Supplier<T> lock) {
         Timer timer = Timer.builder("lock.wait")
                 .description("Time spent getting the row locks on accounts")
                 .tag("where", where)
+                .tag("mode", mode)
                 .publishPercentiles(0.5, 0.95, 0.99)
                 .publishPercentileHistogram()
                 .register(registry);

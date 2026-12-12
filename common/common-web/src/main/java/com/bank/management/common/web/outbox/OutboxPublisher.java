@@ -55,7 +55,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * RabbitTemplate observation stays off: it would take the timer's context, not the event's.
  */
 public class OutboxPublisher {
-    static final int BATCH_SIZE = 100;
+    /** Events per batch when {@code banking.outbox.batch-size} is not set. */
+    public static final int DEFAULT_BATCH_SIZE = 100;
+    /** A batch's rows stay locked until RabbitMQ has answered them all: keep that short. */
+    static final int MAX_BATCH_SIZE = 1_000;
     static final int MAX_ATTEMPTS = 10;
     static final Duration MAX_BACKOFF = Duration.ofMinutes(5);
 
@@ -69,6 +72,7 @@ public class OutboxPublisher {
     private final Counter failedCounter;
     private final Timer publishLag;
     private final Propagator propagator;
+    private final int batchSize;
 
     /** True while RabbitMQ is unreachable, to log it once and not every second. */
     private volatile boolean brokerDown;
@@ -80,7 +84,12 @@ public class OutboxPublisher {
             Clock clock,
             MeterRegistry meterRegistry,
             Propagator propagator,
-            Duration confirmTimeout) {
+            Duration confirmTimeout,
+            int batchSize) {
+        if (batchSize < 1 || batchSize > MAX_BATCH_SIZE) {
+            throw new IllegalArgumentException(
+                    "banking.outbox.batch-size must be between 1 and " + MAX_BATCH_SIZE + ", not " + batchSize);
+        }
         if (!rabbitTemplate.getConnectionFactory().isPublisherConfirms()) {
             // Without confirms no answer would ever come, and no row would ever become SENT.
             throw new IllegalStateException(
@@ -93,6 +102,7 @@ public class OutboxPublisher {
         this.clock = clock;
         this.confirmTimeout = confirmTimeout;
         this.propagator = propagator;
+        this.batchSize = batchSize;
         // Micrometer names use dots; Prometheus shows them as outbox_pending and outbox_failed_total.
         Gauge.builder("outbox.pending", this, OutboxPublisher::countPending)
                 .description("Events waiting to be published")
@@ -174,16 +184,27 @@ public class OutboxPublisher {
         return sentIds.size();
     }
 
+    /**
+     * The index {@code idx_outbox_pending (status, id)} serves this query: MySQL jumps to the first
+     * PENDING row and reads in {@code id} order, so a batch reads about as many rows as it sends. The
+     * first index, {@code (status, next_attempt_at, id)}, couldn't give {@code id} order, and MySQL
+     * walked the whole table instead (task 6.9: 357,098 rows, 4 s per batch, after a day of load tests).
+     *
+     * <p>{@code FORCE INDEX}: ledger's {@code idx_outbox_sent (status, sent_at)} also starts with
+     * {@code status}, and MySQL rates the two the same, so it may pick that one, read <i>every</i> PENDING
+     * row and sort them to keep a batch (all 1,000 of a test backlog, ~50,000 of a real one). Only
+     * {@code (status, id)} lets it stop after one batch; the hint makes that the plan on every database.
+     */
     private List<OutboxRow> lockBatch() {
         return jdbcTemplate.query(
                 """
                 SELECT id, event_id, event_type, routing_key, payload, attempts, created_at, trace_context
-                FROM outbox_events
+                FROM outbox_events FORCE INDEX (idx_outbox_pending)
                 WHERE status = 'PENDING' AND next_attempt_at <= ?
                 ORDER BY id
                 LIMIT %d
                 FOR UPDATE SKIP LOCKED
-                """.formatted(BATCH_SIZE),
+                """.formatted(batchSize),
                 (resultSet, rowNumber) -> new OutboxRow(
                         resultSet.getLong("id"),
                         resultSet.getString("event_id"),

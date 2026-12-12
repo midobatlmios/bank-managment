@@ -18,15 +18,18 @@ import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -65,7 +68,28 @@ public class PostingService {
     /** A normal posting: freezes and the overdraft limit apply to every customer debit. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public JournalEntry post(JournalEntryDraft draft) {
-        return post(draft, false, null, null);
+        return post(draft, false, null, null, null);
+    }
+
+    /**
+     * An optimistic transfer (DESIGN §8.5 "Optimistic mode", task 6.7.2). The caller read the customer
+     * accounts in this transaction <b>without</b> a lock; the same rules apply as in {@link #post}.
+     *
+     * <ul>
+     *   <li>No lock query and no refresh: the {@code @Version} each account had when the caller read it
+     *       is what protects every check made since (status, freezes, daily limit, overdraft). A refresh
+     *       would load a newer version and hide a change made in between.</li>
+     *   <li>The accounts are updated (ascending id) and flushed <b>before</b> the entry and postings
+     *       are inserted. Inserting a posting takes a shared lock on its account (foreign key); two
+     *       transactions holding it would then deadlock when both update the account. Updating first,
+     *       the second one waits for the row lock and then finds the version changed.</li>
+     *   <li>Another transaction changed an account since the read → {@code ObjectOptimisticLockingFailureException}
+     *       (a Spring {@code OptimisticLockingFailureException}), and the whole transaction rolls back.</li>
+     * </ul>
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.MANDATORY)
+    public JournalEntry postWithLoadedAccounts(JournalEntryDraft draft, Collection<LedgerAccount> loadedAccounts) {
+        return post(draft, false, null, null, loadedAccounts);
     }
 
     /**
@@ -76,14 +100,16 @@ public class PostingService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public JournalEntry postCorrection(JournalEntryDraft draft, long reversesEntryId, long createdBy) {
-        return post(draft, true, reversesEntryId, createdBy);
+        return post(draft, true, reversesEntryId, createdBy, null);
     }
 
     private JournalEntry post(
             JournalEntryDraft draft,
             boolean correction,
             Long reversesEntryId,
-            Long createdBy) {
+            Long createdBy,
+            Collection<LedgerAccount> loadedAccounts) {
+        boolean optimistic = loadedAccounts != null;
         List<Long> accountIds = draft.lines().stream()
                 .map(PostingLine::accountId)
                 .distinct()
@@ -96,14 +122,18 @@ public class PostingService {
         List<Long> customerIds = accountIds.stream()
                 .filter(id -> !systemAccountIds.isSystemAccount(id))
                 .toList();
-        List<LedgerAccount> lockedCustomers = customerIds.isEmpty()
+        List<LedgerAccount> lockedCustomers = optimistic
+                ? loadedCustomers(loadedAccounts, customerIds)
+                : customerIds.isEmpty()
                 ? List.of()
                 // Timed (lock.wait, DESIGN §14). Inside a transfer the accounts are already locked, so
                 // this one is near zero; deposits, cash and jobs really wait here.
-                : metrics.timeLockWait("posting",
+                : metrics.timeLockWait("posting", "pessimistic",
                         () -> accountRepository.findCustomerAccountsByIdInForUpdate(customerIds));
-        for (LedgerAccount account : lockedCustomers) {
-            entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE);
+        if (!optimistic) {
+            for (LedgerAccount account : lockedCustomers) {
+                entityManager.refresh(account, LockModeType.PESSIMISTIC_WRITE);
+            }
         }
 
         Map<Long, LedgerAccount> accountsById = new HashMap<>();
@@ -170,6 +200,12 @@ public class PostingService {
         }
 
         Instant createdAt = Instant.now(clock);
+        if (optimistic) {
+            // UPDATE ... WHERE id = ? AND version = ?, ascending id, before any insert (see the javadoc).
+            new TreeMap<>(projectedBalances).forEach((accountId, balance) ->
+                    accountsById.get(accountId).applyPostedBalance(balance, createdAt));
+            accountRepository.flush();
+        }
         JournalEntry entry;
         try {
             entry = journalEntryRepository.saveAndFlush(
@@ -193,10 +229,27 @@ public class PostingService {
                 .toList();
         postingRepository.saveAll(postings);
         postingRepository.flush();
-        projectedBalances.forEach((accountId, balance) ->
-                accountsById.get(accountId).applyPostedBalance(balance, createdAt));
+        if (!optimistic) {
+            projectedBalances.forEach((accountId, balance) ->
+                    accountsById.get(accountId).applyPostedBalance(balance, createdAt));
+        }
         updateNegativeBalanceFreezes(projectedBalances, accountsById, correction, createdAt);
         return entry;
+    }
+
+    /** The caller's accounts, in id order. Every customer account of the entry must be one of them. */
+    private static List<LedgerAccount> loadedCustomers(Collection<LedgerAccount> loaded, List<Long> customerIds) {
+        Map<Long, LedgerAccount> byId = new HashMap<>();
+        loaded.forEach(account -> byId.put(account.getId(), account));
+        List<LedgerAccount> customers = new ArrayList<>(customerIds.size());
+        for (Long id : customerIds) {
+            LedgerAccount account = byId.get(id);
+            if (account == null) {
+                throw new IllegalStateException("Account " + id + " is a customer account but was not loaded");
+            }
+            customers.add(account);
+        }
+        return customers;
     }
 
     /**

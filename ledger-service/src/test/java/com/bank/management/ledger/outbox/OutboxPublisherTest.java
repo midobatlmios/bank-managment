@@ -15,6 +15,7 @@ import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.propagation.Propagator;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -135,6 +136,76 @@ class OutboxPublisherTest {
         assertThat(rabbitTemplate.receive(queue.getName())).isNull();
     }
 
+    /** Task 6.9: the batch size is a setting. */
+    @Test
+    void aRunSendsAtMostOneBatch() {
+        addEvents(5);
+        OutboxPublisher smallBatches = publisherWith(rabbitTemplate, 3);
+
+        assertThat(smallBatches.publishPending()).isEqualTo(3);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM outbox_events WHERE status = 'PENDING'", Integer.class)).isEqualTo(2);
+        assertThat(smallBatches.publishPending()).as("the next run takes the rest").isEqualTo(2);
+    }
+
+    @Test
+    void theBatchSizeMustBeSensible() {
+        assertThatThrownBy(() -> publisherWith(rabbitTemplate, 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("banking.outbox.batch-size");
+        assertThatThrownBy(() -> publisherWith(rabbitTemplate, 1_001))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /**
+     * Task 6.9: with the old index (status, next_attempt_at, id), MySQL walked the table in primary key
+     * order from its first row and read every SENT row before the PENDING ones (357,098 rows, 4 s per
+     * batch, on the dev database). With (status, id) it starts at the first PENDING row and stops after
+     * one batch, even with a big backlog: no reading of every PENDING row, no sort.
+     */
+    @Test
+    void withABacklogTheBatchQueryReadsOnlyOneBatch() {
+        // Like the table after a busy day: 5,000 old SENT rows (lower ids), then a backlog of 1,000.
+        Timestamp earlier = Timestamp.from(NOW.minus(Duration.ofHours(1)));
+        insertRows("SENT", 100, 50, earlier);
+        insertRows("PENDING", 100, 10, null);
+        jdbcTemplate.execute("ANALYZE TABLE outbox_events");
+
+        // The publisher's query (OutboxPublisher.lockBatch), without the lock clause EXPLAIN doesn't need.
+        String plan = String.join("\n", jdbcTemplate.queryForList(
+                """
+                EXPLAIN ANALYZE
+                SELECT id, event_id, event_type, routing_key, payload, attempts, created_at, trace_context
+                FROM outbox_events FORCE INDEX (idx_outbox_pending)
+                WHERE status = 'PENDING' AND next_attempt_at <= ?
+                ORDER BY id
+                LIMIT 100
+                """,
+                String.class, Timestamp.from(NOW)));
+
+        assertThat(plan)
+                .as("starts at the PENDING rows, in id order, and reads one batch: %s", plan)
+                .contains("using idx_outbox_pending")
+                .doesNotContain("using PRIMARY")
+                .doesNotContain("Sort")
+                .containsPattern("using idx_outbox_pending.*actual time=[0-9.]+\\.\\.[0-9.]+ rows=100 loops=1");
+    }
+
+    /** {@code first} x {@code second} outbox rows in one statement (a recursive CTE counts 0..first-1). */
+    private void insertRows(String status, int first, int second, Timestamp sentAt) {
+        Timestamp due = Timestamp.from(NOW.minus(Duration.ofMinutes(1)));
+        jdbcTemplate.update(
+                """
+                INSERT INTO outbox_events (event_id, aggregate_type, aggregate_id, aggregate_version, event_type,
+                    routing_key, payload, status, attempts, next_attempt_at, created_at, sent_at)
+                WITH RECURSIVE n (i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+                SELECT UUID(), 'test', CONCAT(a.i, '-', b.i), 1, 'transfer.completed', 'transfer.completed', '{}',
+                    ?, 0, ?, ?, ?
+                FROM n a JOIN n b ON b.i < ?
+                """,
+                first - 1, status, due, due, sentAt, second);
+    }
+
     @Test
     void publishLagIsTheTimeFromWritingToConfirm() {
         Timer lag = meterRegistry.get("outbox.publish.lag").timer();
@@ -186,11 +257,12 @@ class OutboxPublisherTest {
         assertThat(message.getMessageProperties().getHeaders()).doesNotContainKey("traceparent");
     }
 
+    /** ledger-service sets banking.outbox.batch-size to 500 (task 6.9): the wired publisher uses it. */
     @Test
-    void oneRunPublishesAtMost100Events() {
-        addEvents(105);
+    void theLedgerPublishesBatchesOf500() {
+        addEvents(505);
 
-        assertThat(publisher.publishPending()).isEqualTo(100);
+        assertThat(publisher.publishPending()).isEqualTo(500);
         assertThat(publisher.publishPending()).isEqualTo(5);
     }
 
@@ -326,8 +398,12 @@ class OutboxPublisherTest {
     }
 
     private OutboxPublisher publisherWith(RabbitTemplate template) {
+        return publisherWith(template, OutboxPublisher.DEFAULT_BATCH_SIZE);
+    }
+
+    private OutboxPublisher publisherWith(RabbitTemplate template, int batchSize) {
         return new OutboxPublisher(jdbcTemplate, transactionManager, template, clock,
-                new SimpleMeterRegistry(), propagator, Duration.ofSeconds(2));
+                new SimpleMeterRegistry(), propagator, Duration.ofSeconds(2), batchSize);
     }
 
     private void bindQueue() {

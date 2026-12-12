@@ -592,24 +592,49 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 - **Refs:** §14
 - **Done when:** each script runs for 1 minute without script errors.
 
-### [ ] 6.5 Baseline
+### [x] 6.5 Baseline
 - Run all scenarios, fill the results table in `docs/results/`, run reconciliation after each.
 - **Done when:** baseline numbers are written down.
 
-### [ ] 6.6 Experiments 2 and 3
-- Pool size and index experiments.
+### [x] 6.6 Experiment 3
+- Index experiment: replace `idx_account_time (account_id, created_at)` with an index on `account_id` alone (the foreign key `fk_post_account` needs one), run `statements-read.js`, put the composite index back, run it again.
+- Experiment 2 (pool size 10 → 20 → 40) is not run: on one laptop where every service shares the CPU, a bigger pool mostly moves the queue from the pool to the CPU, and each try repeats the long transfer runs. One line in the results says so. (Decided 2026-12-11 after the baseline.)
 - **Done when:** results and a short conclusion are written.
 
-### [ ] 6.7 Experiment 4
-- Optimistic locking with retry on a branch; compare on the hot-account scenario.
-- **Done when:** results written; decide what stays in `main`.
+### Experiment 4: optimistic locking (6.7.1–6.7.5)
+Split on 2026-12-11 into small tasks. Instead of a branch, optimistic locking comes **behind a setting** (`banking.transfer.locking: pessimistic | optimistic`, default `pessimistic`): both ways stay in the code and are tested, so each small task can pass `mvn verify` on `main`, and the measurement switches with one environment variable. `LedgerAccount` already has a `@Version` column (no migration).
 
-### [ ] 6.8 Experiment 5
-- Java 21 + virtual threads on a branch (check 0.3's versions support it); compare.
-- **Done when:** results written; decide whether to upgrade for real.
+### [x] 6.7.1 Design
+- Write the optimistic way into DESIGN (§8.5 transfer flow and §14): which reads lose `FOR UPDATE` (transfer and `PostingService`), what still protects the balance (the `@Version` check on update), how the daily limit and overdraft stay safe without the lock, where the retry sits (outside the transaction: a retry is a new transaction), how many tries, the pause between them, and the error when all tries lose.
+- **Done when:** the DESIGN text answers those questions; no code yet.
 
-### [ ] 6.9 Experiment 6 and summary
-- Outbox batch size; then a one-page summary of all experiments.
+### [x] 6.7.2 The setting and the optimistic reads
+- `banking.transfer.locking` property; in `optimistic` mode the transfer and `PostingService` read the accounts without `FOR UPDATE`, and a collision ends in Spring's `OptimisticLockingFailureException`. Lock wait metric (`lock.wait`) still recorded, tagged with the mode.
+- From the 6.7.1 design (§8.5 "Optimistic mode"): only step 6 of a new transfer changes; `PostingService` gets an entry point for accounts already loaded (no lock, no refresh) that updates the accounts, ascending id, **before** inserting the postings; freeze changes force a version increment (`PESSIMISTIC_FORCE_INCREMENT`, both modes).
+- Tests: a normal transfer works in both modes; two transfers forced to collide in `optimistic` mode: one wins, the other fails with the exception, balances right. A freeze placed after an optimistic transfer read its accounts makes that transfer collide.
+- **Done when:** both tests pass and `mvn verify` passes.
+
+### [ ] 6.7.3 Retry
+- When a transfer loses a collision, run its transaction again (new transaction, same idempotency key), up to the tries and pause chosen in 6.7.1 (5 tries, random pause up to 10 ms × 2^(n−2), settings `banking.transfer.optimistic.max-attempts` and `.backoff`); retried on `ConcurrencyFailureException` (collision or deadlock). When all tries lose: `409 ACCOUNT_BUSY` (new error code), not stored as the idempotency answer, no money moved. Counter `transfer.collisions{result=retried|gave_up}`.
+- Tests: a collision then success; all tries lose → the error, nothing posted, the idempotency key can be used again.
+- **Done when:** tests pass and `mvn verify` passes.
+
+### [ ] 6.7.4 Proof under parallel load
+- Run the parallel tests (`TransferConcurrencyTest`, `CashVaultConcurrencyTest`: many operations at once on the same accounts) in `optimistic` mode too: no lost update, overdraft never passed, daily limit holds, reconciliation OK.
+- **Done when:** they pass in both modes and `mvn verify` passes.
+
+### [ ] 6.7.5 Measure and decide
+- Ledger with `optimistic`: run `transfers-hot-account.js` and `transfers-random.js` as in the baseline (`load-tests/README.md`); write `docs/results/optimistic-locking.md` next to the baseline numbers (throughput, p50/p95/p99, retries, give-ups).
+- Fill row 4 of `docs/results/SUMMARY.md`.
+- **Done when:** results written and the default chosen (DESIGN updated if it changes).
+
+### [—] 6.8 Experiment 5 (dropped)
+- ~~Java 21 + virtual threads on a branch (check 0.3's versions support it); compare.~~
+- Dropped 2026-12-11: it needs a JDK 21 install and a project upgrade for numbers that would be noisy on one 15 W laptop. Belongs with a real Java 21 upgrade later, not in Phase 6.
+
+### [x] 6.9 Experiment 6 and summary
+- Outbox batch size, as the setting `banking.outbox.batch-size`. Before measuring it (2026-12-12): the batch query read the whole table (357,098 rows, 4 s per batch, see DESIGN §5.4), so the index becomes `(status, id)` in ledger, auth and fraud, with a test that the batch query uses it. Measure: old index vs new index, then batch 100 vs 500.
+- Then a one-page summary of all experiments.
 - **Done when:** `docs/results/SUMMARY.md` exists.
 
 ---

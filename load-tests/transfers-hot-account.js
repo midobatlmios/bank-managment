@@ -1,32 +1,38 @@
 // §14 scenario 2: everyone sends from the same 5 accounts. Every transfer from one account waits for
 // the one before it (SELECT ... FOR UPDATE on the account row): this measures lock contention
-// (experiment 4: pessimistic vs optimistic locking). Tiny amounts, so the 5 accounts last many runs.
+// (experiment 4: pessimistic vs optimistic locking). The 5 are the demo accounts with the most money,
+// chosen in setup(), so a hot account never measures refusals for lack of money.
 import exec from 'k6/execution';
-import { amountBetween, commonThresholds, customers, fraudRulesOff, fraudRulesOn, randomCustomer, stages, transfer } from './lib/bank.js';
+import { amountBetween, commonThresholds, customers, fraudRulesOff, fraudRulesOn, loginAll, randomCustomer, richestCustomers, stages, summaryTrendStats, transfer, useTokens } from './lib/bank.js';
 
 const HOT = 5;
-const HOT_IDS = Array.from({ length: HOT }, (_, i) => customers[i].accountId);
 
 export const options = {
     stages: stages(),
     thresholds: commonThresholds,
-    setupTimeout: '1m',
+    summaryTrendStats,
+    setupTimeout: '5m',
 };
 
 export function setup() {
-    return { rulesOff: fraudRulesOff() };
+    // Logins first: if one fails, setup stops before any fraud rule is switched off (teardown would not run).
+    const logins = loginAll();
+    const hot = richestCustomers(logins.tokens, HOT);
+    return Object.assign(logins, { hot, rulesOff: fraudRulesOff() });
 }
 
-export default function () {
-    // The first 5 demo customers are the hot ones; each VU always uses the same one.
-    const from = customers[(exec.vu.idInTest - 1) % HOT];
+export default function (data) {
+    useTokens(data);
+    // Each VU always sends from the same one of the 5 hot accounts.
+    const from = customers[data.hot[(exec.vu.idInTest - 1) % HOT]];
+    const hotIds = data.hot.map((index) => customers[index].accountId);
     // To a cold account. Compared by id: a SharedArray hands out a fresh copy of a row each time,
     // so indexOf() never finds it (that mistake made this loop endless in the first test run).
     let to = randomCustomer(from);
-    while (HOT_IDS.includes(to.accountId)) {
+    while (hotIds.includes(to.accountId)) {
         to = randomCustomer(from);
     }
-    // Tiny amounts: 5 accounts paying ~300 times a second must still have money after many runs.
+    // Tiny amounts: 5 accounts paying many times a second must still have money at the end.
     transfer(from, to, amountBetween(0.01, 0.1));
 }
 
