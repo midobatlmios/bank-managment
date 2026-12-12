@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router'
 import { PasswordChangeGate } from './features/auth/PasswordChangeGate'
 import { RequireAuth } from './features/auth/RequireAuth'
 import { AdminHomePage } from './pages/AdminHomePage'
+import { AlertsPage } from './pages/AlertsPage'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { HomePage } from './pages/HomePage'
@@ -61,6 +62,8 @@ export const routes: RouteObject[] = [
               { path: 'transfer', element: <TransferPage /> },
               // GET /api/transfers/my is CUSTOMER only.
               { path: 'transfers', element: <TransfersPage /> },
+              // GET /api/fraud/alerts/my is CUSTOMER only.
+              { path: 'alerts', element: <AlertsPage /> },
             ],
           },
 

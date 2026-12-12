@@ -32,9 +32,14 @@ export function DashboardPage() {
     <>
       <Stack direction="row" spacing={2} sx={{ alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', mb: 1 }}>
         <Typography variant="h1">My accounts</Typography>
-        <Button component={RouterLink} to="/transfers">
-          My transfers
-        </Button>
+        <Stack direction="row" spacing={1}>
+          <Button component={RouterLink} to="/transfers">
+            My transfers
+          </Button>
+          <Button component={RouterLink} to="/alerts">
+            Security alerts
+          </Button>
+        </Stack>
       </Stack>
       {isLoading && <CircularProgress aria-label="Loading accounts" />}
       {isError && (

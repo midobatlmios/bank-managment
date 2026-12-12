@@ -743,7 +743,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - `/transfers/my`, a transfer's details, cancel a held transfer.
 - **Done when:** cancelling a hold shows it CANCELLED with code CANCELLED (the transfer's status; only the event other services receive is `transfer.failed` with code CANCELLED, §8.8).
 
-### [ ] 7.17 Alerts "Was this you?"
+### [x] 7.17 Alerts "Was this you?"
 - `/fraud/alerts/my`; the customer answers once.
 - **Refs:** §9
 - **Done when:** a second answer is refused with the 409 message.
