@@ -2,9 +2,9 @@ import Logout from '@mui/icons-material/Logout'
 import PersonOutline from '@mui/icons-material/PersonOutlineOutlined'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import MuiLink from '@mui/material/Link'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
-import Typography from '@mui/material/Typography'
 import { Link, useNavigate } from 'react-router'
 import { baseApi } from '../api/baseApi'
 import { useAppDispatch, useAppSelector } from '../app/hooks'
@@ -50,13 +50,14 @@ export function UserArea() {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       <PersonOutline aria-hidden />
-      <Typography component="span">
+      {/* The name opens the profile (7.18). */}
+      <MuiLink component={Link} to="/profile" color="inherit" underline="hover">
         {/* Read by screen readers, not shown: the icon says it for sighted users. */}
         <Box component="span" sx={visuallyHidden}>
           Logged in as{' '}
         </Box>
         {user.firstName} {user.lastName}
-      </Typography>
+      </MuiLink>
       <Tooltip title="Log out">
         <IconButton color="inherit" aria-label="Log out" onClick={onLogout}>
           <Logout />

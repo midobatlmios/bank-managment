@@ -748,7 +748,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - **Refs:** §9
 - **Done when:** a second answer is refused with the 409 message.
 
-### [ ] 7.18 Profile
+### [x] 7.18 Profile
 - `/users/me`: personal data and KYC status.
 - **Done when:** the profile shows the customer's data and KYC status.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAccountNumber, formatDate, formatDateTime, formatMoney } from './format'
+import { formatAccountNumber, formatDate, formatDateTime, formatDay, formatMoney } from './format'
 
 // Intl puts a no-break space (U+00A0) between "MAD" and the number, so a line break never
 // leaves "MAD" at the end of one line and the amount on the next. The expected texts below
@@ -57,6 +57,16 @@ describe('dates in Casablanca time', () => {
 
   it('midnight itself shows as 00:00', () => {
     expect(formatDateTime('2026-12-12T00:00:00Z')).toBe('12 Dec 2026, 00:00')
+  })
+})
+
+describe('formatDay', () => {
+  // A day, not an instant: the same day whatever the zone (the tests run at UTC+14, where
+  // reading "1990-05-14" as local midnight and writing it in UTC would give the 13th).
+  it('shows a calendar day as that same day', () => {
+    expect(formatDay('1990-05-14')).toBe('14 May 1990')
+    expect(formatDay('2008-02-29')).toBe('29 February 2008')
+    expect(formatDay('2000-01-01')).toBe('1 January 2000')
   })
 })
 

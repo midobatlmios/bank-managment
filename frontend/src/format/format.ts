@@ -60,6 +60,15 @@ export function formatDate(instant: string): string {
   return dateFormat.format(new Date(instant))
 }
 
+// A calendar day with no time (a date of birth, "1990-05-14"), shown as that same day.
+// Read as UTC midnight and written in UTC, so no zone can move it to the day before.
+const dayFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' })
+
+/** "14 May 1990" from "1990-05-14": a day, not an instant (no time zone applies). */
+export function formatDay(day: string): string {
+  return dayFormat.format(new Date(`${day}T00:00:00Z`))
+}
+
 // en-CA writes dates as YYYY-MM-DD, the format of <input type="date"> and of the API.
 const isoDayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: BANK_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
 

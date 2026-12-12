@@ -10,6 +10,7 @@ import { KycPendingPage } from './pages/KycPendingPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProductsPage } from './pages/ProductsPage'
+import { ProfilePage } from './pages/ProfilePage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SignupPage } from './pages/SignupPage'
 import { StatementPage } from './pages/StatementPage'
@@ -48,6 +49,8 @@ export const routes: RouteObject[] = [
             children: [
               { path: 'change-password', element: <ChangePasswordPage /> },
               { path: 'kyc-pending', element: <KycPendingPage /> },
+              // GET /api/users/me: any role, each user their own data.
+              { path: 'profile', element: <ProfilePage /> },
               // The server decides who may read it (owner or staff; anyone else gets 404).
               { path: 'accounts/:accountId', element: <StatementPage /> },
               // Owner or staff, like the statement; the Cancel button is for customers only.
