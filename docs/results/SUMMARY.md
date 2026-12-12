@@ -40,8 +40,14 @@ compare the numbers with each other, not with a real bank's.
    transfers are taken or nothing ran.
 6. **The machine is part of the measurement.** On battery everything ran at about half speed.
 
+## Fixed after the measurements
+
+- Login checked BCrypt inside a database transaction (`baseline.md`, finding 2): fixed in task 6.10.
+  28.1 → 30.8 logins/s; the pool no longer runs dry, and the CPU (BCrypt, slow on purpose) is now the limit.
+- Reconciliation (~20 s) passed through the gateway's 10 s timeout (`baseline.md`, finding 4): fixed in
+  task 6.11. It now starts in the background (202) and the result is read by id.
+
 ## Still open (found, not tasks yet)
 
-- Login checks BCrypt inside a database transaction: auth does 8–17 logins/s (`baseline.md`, finding 2).
-- Reconciliation takes ~20 s and passes through the gateway's 10 s timeout (`baseline.md`, finding 4).
+- `GET /api/admin/stats` takes ~12 s on the dev data (millions of rows from the load tests, laptop on battery), past the gateway's 10 s timeout, so through the gateway it answers 503. Found while testing task 6.12.
 - The statement count query joins `journal_entries` for nothing (`index-experiment.md`).

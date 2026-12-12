@@ -150,7 +150,8 @@ class EndpointRoleMatrixTest {
                 e("GET", "/api/admin/stats", "/api/admin/stats", ADMIN, null),
                 // ReconciliationController
                 e("POST", "/api/admin/reconciliation/run", "/api/admin/reconciliation/run", ADMIN, null),
-                e("GET", "/api/admin/reconciliation/runs", "/api/admin/reconciliation/runs", ADMIN, null));
+                e("GET", "/api/admin/reconciliation/runs", "/api/admin/reconciliation/runs", ADMIN, null),
+                e("GET", "/api/admin/reconciliation/runs/{id}", "/api/admin/reconciliation/runs/" + MISSING, ADMIN, null));
     }
 
     @Autowired

@@ -198,11 +198,24 @@ class ReconciliationTest {
                 .andExpect(jsonPath("$.size").value(2));
     }
 
+    /** Task 6.11: the POST answers 202 at once; the result is read by id until it is no longer RUNNING. */
     private JsonNode runThroughApi() throws Exception {
         String body = mockMvc.perform(post("/api/admin/reconciliation/run").with(asAdmin(ADMIN_ID)))
-                .andExpect(status().isCreated())
+                .andExpect(status().isAccepted())
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(body);
+        long runId = objectMapper.readTree(body).get("id").asLong();
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+        while (true) {
+            JsonNode run = objectMapper.readTree(mockMvc.perform(
+                            get("/api/admin/reconciliation/runs/" + runId).with(asAdmin(ADMIN_ID)))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString());
+            if (!"RUNNING".equals(run.get("status").asString())) {
+                return run;
+            }
+            assertTrue(System.nanoTime() < deadline, "run " + runId + " still RUNNING after 30 s");
+            Thread.sleep(50);
+        }
     }
 
     private int failedEvents(long runId) {

@@ -166,6 +166,6 @@ Authorization: Bearer {{alice.response.body.$.accessToken}}
 GET {{gateway}}/api/accounts/{{bobAccount.response.body.$.id}}/statement
 Authorization: Bearer {{bob.response.body.$.accessToken}}
 
-### 17. The proof: the admin runs the reconciliation -> 201, status OK
+### 17. The proof: the admin starts the reconciliation -> 202 (task 6.11); then GET /api/admin/reconciliation/runs/{id} until status OK
 POST {{gateway}}/api/admin/reconciliation/run
 Authorization: Bearer {{adminLogin.response.body.$.accessToken}}

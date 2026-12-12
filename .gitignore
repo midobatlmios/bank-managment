@@ -11,3 +11,6 @@ node_modules/
 
 # Written by the demo profile (task 6.3): ids from your own database.
 load-tests/data/
+
+# Written by scripts/start-bank.ps1 (task 6.12): jar copies, logs, pids.
+.run/

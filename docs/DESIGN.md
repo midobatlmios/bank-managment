@@ -321,6 +321,12 @@ Every job is protected by **ShedLock** (except the outbox publisher, §5.4) and 
 
 - Passwords: BCrypt (strength 12). Never logged.
 - Login protection: after 5 consecutive failures, the account is locked for 15 minutes. **Plus** a per-IP limit of 20 login attempts per minute at the gateway, so an attacker can't lock everyone. The IP is that of the real connection, never `X-Forwarded-For` (the client writes that one).
+- **BCrypt runs outside any database transaction** (task 6.10). It takes ~250 ms on purpose. Inside the transaction it held one of auth-service's 10 database connections the whole time, so auth could do only 8–17 logins a second in the load test (`docs/results/baseline.md`, finding 2). A login is three steps:
+  1. read the user without a lock (a short read);
+  2. check the password with BCrypt, with no connection held;
+  3. one short transaction locks the user row (`FOR UPDATE`) and decides **again** with the fresh row before counting anything.
+  
+  In step 3, a lockout that started meanwhile (a parallel guess was the 5th failure) → refused as locked, even with the right password, and not counted. A password changed meanwhile → "invalid", not counted (the check was against the old hash). So guesses are still counted one by one: never more than 5 tries. Unknown email and a lockout already running are decided in step 1, as before (BCrypt against a dummy hash for the unknown email, so the timing is the same).
 - Accessing another user's resource returns **404**, not 403, so nobody can probe which ids exist.
 - `GET /api/accounts/lookup` is rate limited (20 per minute per user, at the gateway) and never returns a balance.
 - Over a limit → `429 RATE_LIMITED` with `Retry-After` (seconds).
@@ -614,6 +620,7 @@ The lookup answers `400` for a number that isn't valid for this bank (format, ch
 | POST | `/api/journal-entries/{id}/reverse` | ADMIN, body `{ reason }` (5–500 chars) |
 | POST | `/api/admin/reconciliation/run` | ADMIN |
 | GET | `/api/admin/reconciliation/runs` | ADMIN |
+| GET | `/api/admin/reconciliation/runs/{id}` | ADMIN |
 | GET | `/api/admin/stats?days=30` | ADMIN: accounts per product and status, transfers per status (count and total), volume of COMPLETED transfers per bank day (by `completed_at`, zero-filled, 1–366 days) |
 
 ### 8.4 Business rules
@@ -786,6 +793,7 @@ It never fixes anything. It only reports.
 
 How it runs (`ReconciliationService`):
 - It runs **every day at 03:00** (`ScheduledJobs.reconcileDaily`, under ShedLock), after the night's snapshot and the 1st-of-month fee and interest postings, and **on demand** through the admin endpoint.
+- **On demand it answers at once** (task 6.11). The checks read every posting, so a run takes longer as the ledger grows (21 s in task 6.5, 31 s in 6.7.5), past the gateway's 10 s timeout. `POST /api/admin/reconciliation/run` inserts the RUNNING row, starts the checks on a background thread, and answers **202** with that row. The admin then reads `GET /api/admin/reconciliation/runs/{id}` until the status is OK, MISMATCH or ERROR. **One run at a time** per ledger instance: a POST while a run is going answers 202 with *that* run instead of starting a second full scan. An error in the background ends as ERROR in the row (and in the log); nobody is waiting for an exception. The daily job still runs the checks directly, on its own scheduler thread.
 - The row is inserted as `RUNNING` and committed first, so a run that dies leaves a trace. If the checks throw, the row becomes `ERROR` with the error text (no `reconciliation.failed`: an error is not a mismatch).
 - The three checks run in **one read-only REPEATABLE READ transaction**, so they all see the same snapshot: a transfer committing halfway can't look like a mismatch. (Money transactions stay READ COMMITTED, §5.2; here nothing is written, so the frozen view is exactly what we want.)
 - The result and the `reconciliation.failed` outbox event are saved in the same transaction.
@@ -1205,6 +1213,14 @@ CREATE DATABASE notification_db;
 - The first ADMIN user is created by a startup `ApplicationRunner` in auth-service (only if no admin exists yet). Plain SQL can't do it, because the password comes from an environment variable and must be BCrypt-hashed in Java. It must be changed at first login.
 
 **Start order**: MySQL → RabbitMQ → Zipkin → auth → ledger → fraud → notification → gateway → frontend.
+
+**One-click start** (task 6.12): `scripts/start-bank.ps1` (desktop shortcut "Start Bank") does the start order above, and `scripts/stop-bank.ps1` ("Stop Bank") undoes it.
+- MySQL, RabbitMQ and Zipkin are started only if their port is closed, so a broker you started yourself is left alone. Port 3306 must answer as MySQL **8.4**: XAMPP's MariaDB on the same port is refused, not used.
+- The 5 services only need **MySQL** to start: not each other, and not RabbitMQ (`TopologyInitializer` starts anyway, events wait in the outbox, and the queues are declared on the first connection). So they start **in parallel**, while RabbitMQ (~20 s) is still starting; the script waits for RabbitMQ at the end. One after the other they took ~50 s.
+- Services run from **copies** of the jars in `.run/` (git-ignored, with the logs and `pids.txt`). A running service then never locks `target/*.jar`, and `mvn verify` can rebuild while the bank runs.
+- The jars are rebuilt (`mvn package -DskipTests`) only when a source file is newer than its jar. `-Build` forces it, `-Demo` adds the `demo` profile to auth and ledger.
+- Passwords come from the User environment variables, as everywhere else.
+- Stop stops only the PIDs the start script wrote down. MySQL (`mysqladmin shutdown`) and RabbitMQ (`rabbitmqctl stop`) are shut down cleanly, and only when the start script started them.
 
 **Demo data** (task 6.3, for the load tests): start auth-service **and** ledger-service with the profile `demo` added (`dev,demo`).
 - auth-service creates `customer0001@demo.bank.local` … `customer1000@demo.bank.local` (`DEMO_CUSTOMERS`), KYC VERIFIED by the admin, all with the password `DEMO_PASSWORD` (one BCrypt hash shared, else 1,000 hashes cost ~100 s at each start). **No `user.*` events** for them: notification-service never learns their address, so a load test makes in-app notifications but no emails.

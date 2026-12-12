@@ -287,6 +287,6 @@ Authorization: Bearer {{employee.response.body.$.accessToken}}
 GET {{gateway}}/api/transfers/my
 Authorization: Bearer {{bob.response.body.$.accessToken}}
 
-### 32. The proof: the admin runs the reconciliation -> 201, status OK
+### 32. The proof: the admin starts the reconciliation -> 202 (task 6.11); then GET /api/admin/reconciliation/runs/{id} until status OK
 POST {{gateway}}/api/admin/reconciliation/run
 Authorization: Bearer {{adminLogin.response.body.$.accessToken}}

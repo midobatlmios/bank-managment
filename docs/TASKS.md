@@ -637,6 +637,26 @@ Split on 2026-12-11 into small tasks. Instead of a branch, optimistic locking co
 - Then a one-page summary of all experiments.
 - **Done when:** `docs/results/SUMMARY.md` exists.
 
+
+### [x] 6.10 Login: BCrypt outside the transaction
+- Found by the baseline (`docs/results/baseline.md`, finding 2): a login holds a database connection during BCrypt, so auth-service does 8–17 logins/s. Split the login into read, BCrypt with no transaction, then a short locked transaction that re-checks (DESIGN §6.4).
+- Tests: BCrypt runs with no transaction open; a password changed during the check → 401, not counted; the existing login tests (parallel guesses: exactly 5 counted) still pass.
+- Measure logins per second before and after. (Measured: 28.1 → 30.8/s; the CPU, not the pool, is the limit; see baseline.md finding 2.)
+- **Done when:** tests pass, the measurement is in `docs/results/baseline.md` next to finding 2, and `mvn verify` passes.
+
+### [x] 6.11 Reconciliation answers at once
+- Found by the baseline (finding 4): the reconciliation takes 21 s and more as the ledger grows, past the gateway's 10 s timeout. `POST /api/admin/reconciliation/run` starts the run in the background and answers **202** with the RUNNING run; `GET /api/admin/reconciliation/runs/{id}` gives its result. One run at a time: a second POST while one runs gets that run. The daily job still runs it directly (DESIGN §8.7).
+- Tests: 202 then the result by id; a second POST during a run gets the same run; an error still ends as ERROR.
+- **Done when:** the run works through the gateway and `mvn verify` passes.
+
+### [x] 6.12 One-click start and stop
+- `scripts/start-bank.ps1`: starts MySQL, RabbitMQ and Zipkin if they are not running (and waits until each answers), rebuilds the jars only when the code is newer, then starts the 5 services in parallel from copies of the jars in `.run/` (git-ignored) and waits until each one has started. Passwords come from the User environment variables, never from a file. Says how long it took and where the logs are.
+- `scripts/stop-bank.ps1`: stops exactly what the start script started (PIDs in `.run/pids.txt`); MySQL and RabbitMQ are shut down cleanly, and only if the start script started them.
+- Desktop shortcuts "Start Bank" and "Stop Bank".
+- **Refs:** §17
+- **Done when:** from nothing running, one double-click gives a working bank (admin login through the gateway) in under a minute, and "Stop Bank" leaves none of its processes behind. No Java changes, so the check is the real start and stop, not `mvn verify`.
+- Measured (2026-12-12, laptop on battery, jars up to date): **57 s** from the desktop shortcut (another battery run: 89 s; on battery the CPU speed varies). Starting the services while RabbitMQ boots took it from 75 s to 57 s. Admin login through the gateway works; after the late RabbitMQ, all 3 queues got their consumer. Stop leaves no process and no open port. Not measured plugged in.
+
 ---
 
 # Phase 7 — Frontend

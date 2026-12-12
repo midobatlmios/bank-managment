@@ -16,10 +16,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * One login attempt, in one transaction (DESIGN §6.4, task 3.4). The order of the checks matters:
+ * One login attempt (DESIGN §6.4, tasks 3.4 and 6.10). The order of the checks matters:
  *
  * <ol>
  *   <li><b>Unknown email</b>: still run BCrypt once, against a dummy hash, then answer
@@ -34,9 +34,19 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li><b>Success</b>: reset the counter, save {@code last_login_at}, start a session.</li>
  * </ol>
  *
- * <p>The user row is read with {@code FOR UPDATE} (see {@link UserRepository#findByEmailForUpdate}),
- * so parallel guesses on one account are counted one after the other. BCrypt runs while the row
- * is locked: that slows down only logins to that same account, which is fine.
+ * <p><b>Three steps, BCrypt outside any transaction</b> (task 6.10). BCrypt takes ~250 ms on purpose.
+ * Inside the transaction it held one of the 10 database connections the whole time, which capped
+ * auth-service at 8–17 logins a second under load. Now:
+ * <ol>
+ *   <li>read the user without a lock (a short read of its own);</li>
+ *   <li>BCrypt, with no transaction and no connection;</li>
+ *   <li>one short transaction locks the row ({@link UserRepository#findByEmailForUpdate}) and decides
+ *       again with the fresh row, then counts. A lockout that started meanwhile (a parallel guess was
+ *       the 5th failure) wins, even over a right password; a password changed meanwhile makes the
+ *       check worthless, so it is "invalid" and not counted.</li>
+ * </ol>
+ * Step 3 runs one guess at a time per account, so parallel guesses are still counted one by one:
+ * never more than 5 tries.
  */
 @Component
 class LoginAttempt {
@@ -48,6 +58,7 @@ class LoginAttempt {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final SessionService sessionService;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     /** A real BCrypt hash of a random value nobody knows, used for unknown emails. */
     private final String dummyHash;
@@ -56,33 +67,62 @@ class LoginAttempt {
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             SessionService sessionService,
+            TransactionTemplate transactionTemplate,
             Clock clock) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.sessionService = sessionService;
+        this.transactionTemplate = transactionTemplate;
         this.clock = clock;
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    @Transactional
+    /** No {@code @Transactional} on purpose: see the class comment. */
     public LoginOutcome attempt(String rawEmail, String password) {
         String email = rawEmail.trim().toLowerCase(Locale.ROOT);
-        Instant now = clock.instant();
 
-        Optional<User> found = userRepository.findByEmailForUpdate(email);
+        // Step 1: a plain read, in the repository's own short transaction.
+        Optional<User> found = userRepository.findByEmail(email);
         if (found.isEmpty()) {
             passwordMatches(password, dummyHash); // same time as a real check; result ignored
             LOGGER.info("Login failed: unknown email={}", Mask.email(email));
             return new LoginOutcome.InvalidCredentials();
         }
-        User user = found.get();
-
-        if (user.isTemporarilyLocked(now)) {
-            LOGGER.info("Login refused: lockout running userId={}", user.getId());
+        User seen = found.get();
+        if (seen.isTemporarilyLocked(clock.instant())) {
+            LOGGER.info("Login refused: lockout running userId={}", seen.getId());
             return new LoginOutcome.TemporarilyLocked();
         }
 
-        if (!passwordMatches(password, user.getPasswordHash())) {
+        // Step 2: the slow part, with no database connection held.
+        String checkedHash = seen.getPasswordHash();
+        boolean matches = passwordMatches(password, checkedHash);
+
+        // Step 3: short, locked, and decided again on the fresh row.
+        return transactionTemplate.execute(status -> record(email, checkedHash, matches));
+    }
+
+    private LoginOutcome record(String email, String checkedHash, boolean matches) {
+        Instant now = clock.instant();
+        Optional<User> found = userRepository.findByEmailForUpdate(email);
+        if (found.isEmpty()) {
+            // Deleted between the read and now: nothing to count.
+            return new LoginOutcome.InvalidCredentials();
+        }
+        User user = found.get();
+
+        if (user.isTemporarilyLocked(now)) {
+            // A parallel guess was the 5th failure while we ran BCrypt: the lockout wins.
+            LOGGER.info("Login refused: lockout started meanwhile userId={}", user.getId());
+            return new LoginOutcome.TemporarilyLocked();
+        }
+        if (!user.getPasswordHash().equals(checkedHash)) {
+            // The password changed while we checked: our answer was about the old one. Not counted.
+            LOGGER.info("Login failed: password changed during the check userId={}", user.getId());
+            return new LoginOutcome.InvalidCredentials();
+        }
+
+        if (!matches) {
             boolean lockedNow = user.recordFailedLogin(now, MAX_FAILED_ATTEMPTS, LOCKOUT);
             if (lockedNow) {
                 LOGGER.warn("Account locked for {} after {} failed logins userId={}",

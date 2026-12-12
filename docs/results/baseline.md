@@ -70,6 +70,15 @@ transfers some demo accounts are near their overdraft limit. The hot-account sce
    and so holds one of the 10 DB connections the whole time. When 200 VUs logged in at once, 188 waited
    for a connection and got 503s. Possible fix (a later task, not done here): check the password before
    opening the transaction, and keep the row lock only for the counter update.
+   **Fixed in task 6.10** (2026-12-12, DESIGN §6.4): BCrypt now runs with no transaction open. Measured
+   through the gateway, plugged in, nothing else running, 50 users logging in again and again for 60 s:
+   **28.1 → 30.8 logins/s** (p50 1.62 → 1.56 s), 0 errors both times. Only +10%: alone, the real limit
+   is the **CPU**. BCrypt at strength 12 is slow on purpose, and ~30 checks a second is what this
+   laptop's cores can do. A burst of 200 users still fails 26% of the time, but now as **504** (they
+   wait more than the gateway's 10 s in line for the CPU), with **0** "connection not available" in
+   auth's log. So the fix removed the pool starvation, where waiting logins held the connections every
+   other auth request needed, not the BCrypt cost. Going further means more CPU (more auth instances),
+   or turning away a login burst quickly with 429 instead of queueing it; not lowering BCrypt's strength.
 3. **Fraud re-checks arrive after the run.** fraud-service checks every completed transfer again when
    its event arrives. With the backlog, that is minutes after k6 stopped: when a run's teardown switched
    VELOCITY back on too early, 5,085 alerts (316 CRITICAL) froze 60 demo accounts. The load-test
@@ -78,6 +87,9 @@ transfers some demo accounts are near their overdraft limit. The hot-account sce
 4. **Reconciliation takes 21 s at this size** and goes through the gateway's 10 s request timeout. A
    report job that grows with the data should not be a synchronous request: start it and fetch the
    result later, or run it only on the scheduler (later task).
+   **Fixed in task 6.11** (2026-12-12, DESIGN §8.7): the POST answers **202** with the RUNNING run and the
+   checks run in the background; `GET /api/admin/reconciliation/runs/{id}` gives the result. Through the
+   gateway: 202 in 0.4 s, a second POST got the same run, OK after 21 s.
 5. **Battery halves everything.** The same random run on battery (earlier that evening): 86
    transfers/s, p95 3.94 s, 6.6 logins/s. Plugged in: 297/s, p95 1.21 s, 15.8 logins/s. Every
    experiment must run plugged in, or its numbers mean nothing.

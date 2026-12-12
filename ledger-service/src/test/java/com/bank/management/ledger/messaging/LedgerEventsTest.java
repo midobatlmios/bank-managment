@@ -4,6 +4,7 @@ import static com.bank.management.ledger.test.MockMvcAuthSupport.asAdmin;
 import static com.bank.management.ledger.test.MockMvcAuthSupport.asCustomer;
 import static com.bank.management.ledger.test.MockMvcAuthSupport.asEmployee;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -251,8 +252,17 @@ class LedgerEventsTest {
         jdbcTemplate.update("UPDATE ledger_accounts SET balance = balance + 1 WHERE id = ?", account.getId());
         long runId;
         try {
-            runId = call(post("/api/admin/reconciliation/run"), asAdmin(1), "{}", status().isCreated())
+            runId = call(post("/api/admin/reconciliation/run"), asAdmin(1), "{}", status().isAccepted())
                     .get("id").asLong();
+            // Task 6.11: the run happens in the background. Repair the books only once it is over.
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+            while ("RUNNING".equals(call(get("/api/admin/reconciliation/runs/" + runId), asAdmin(1), "",
+                    status().isOk()).get("status").asString())) {
+                if (System.nanoTime() > deadline) {
+                    throw new AssertionError("reconciliation run " + runId + " still RUNNING after 30 s");
+                }
+                Thread.sleep(50);
+            }
         } finally {
             jdbcTemplate.update("UPDATE ledger_accounts SET balance = balance - 1 WHERE id = ?", account.getId());
         }

@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -28,13 +29,24 @@ public class ReconciliationController {
         this.reconciliationService = reconciliationService;
     }
 
-    /** 201: a new run (a new row) is created. The body says OK, MISMATCH or ERROR. */
+    /**
+     * 202: the run started in the background (task 6.11: it takes longer than the gateway's timeout).
+     * The body is the RUNNING row; read {@code GET /runs/{id}} until it says OK, MISMATCH or ERROR. If a
+     * run is already going, the body is that run.
+     */
     @PostMapping("/run")
-    @ResponseStatus(HttpStatus.CREATED)
+    @ResponseStatus(HttpStatus.ACCEPTED)
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Run the reconciliation now (admin)")
+    @Operation(summary = "Start a reconciliation now; read its result with GET /runs/{id} (admin)")
     public ReconciliationRunResponse run() {
-        return reconciliationService.run();
+        return reconciliationService.start();
+    }
+
+    @GetMapping("/runs/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "One reconciliation run: RUNNING, OK, MISMATCH or ERROR (admin)")
+    public ReconciliationRunResponse runById(@PathVariable long id) {
+        return reconciliationService.findById(id);
     }
 
     @GetMapping("/runs")

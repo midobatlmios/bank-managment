@@ -30,7 +30,7 @@ $env:PROFILE = 'smoke'; k6 run load-tests/mixed.js     # 1 minute, at most 20 us
 $env:VUS = '50'; k6 run load-tests/transfers-hot-account.js
 ```
 
-After each run, run the reconciliation (`POST /api/admin/reconciliation/run` as admin) and write the result down (§14).
+After each run, start the reconciliation (`POST /api/admin/reconciliation/run` as admin, 202), read `GET /api/admin/reconciliation/runs/{id}` until it is no longer RUNNING, and write the result down (§14). Since task 6.11 this works through the gateway.
 
 ### A series of runs (a baseline, an experiment)
 
