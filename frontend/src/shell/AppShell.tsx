@@ -9,6 +9,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import { useState } from 'react'
 import { Outlet } from 'react-router'
+import { GlobalSnackbar } from './GlobalSnackbar'
 import { SideMenu } from './SideMenu'
 
 const DRAWER_WIDTH = 240
@@ -50,6 +51,8 @@ export function AppShell() {
         <Toolbar />
         <Outlet />
       </Box>
+
+      <GlobalSnackbar />
     </Box>
   )
 }

@@ -17,8 +17,9 @@ describe('products page', () => {
 
     const current = items[0]
     expect(within(current).getByRole('heading', { name: 'Current account' })).toBeInTheDocument()
-    expect(current).toHaveTextContent('Monthly fee10.00')
-    expect(current).toHaveTextContent('Overdraft1000.00')
+    // toHaveTextContent treats the no-break space as a space.
+    expect(current).toHaveTextContent('Monthly feeMAD 10.00')
+    expect(current).toHaveTextContent('OverdraftMAD 1,000.00')
     expect(items[1]).toHaveTextContent('Interest1.5 % a year')
   })
 
@@ -39,7 +40,9 @@ describe('products page', () => {
     )
     renderRoute('/products')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded')
+    // The snackbar (from the one central place) says why; the page says it is empty.
+    expect(await screen.findByRole('alert')).toHaveTextContent('The bank is not available right now')
+    expect(screen.getByRole('status')).toHaveTextContent('The products could not be loaded.')
     expect(screen.queryByRole('list', { name: 'Products' })).not.toBeInTheDocument()
   })
 

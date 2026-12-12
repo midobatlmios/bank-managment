@@ -21,7 +21,7 @@ A personal learning project: a small banking backend built to be **correct under
 - A concurrency test and a load test show there is no double spend.
 
 **Non-goals (v1)**
-- Cards, loans, multi-currency transfers, foreign exchange, scheduled transfers, beneficiaries (see §15 Stretch goals).
+- Cards, loans, multi-currency transfers, foreign exchange, scheduled transfers, beneficiaries (see §20 Stretch goals).
 - Real payment networks, real KYC documents, production hosting.
 
 ---
@@ -1164,7 +1164,8 @@ React + TypeScript + Vite, MUI, Redux Toolkit + RTK Query, React Hook Form + zod
 - The access token lives **in memory only**. The refresh token is the httpOnly cookie (`withCredentials: true`).
 - On a 401, call `/auth/refresh` **once** (concurrent requests wait for that same call), then retry. If the refresh fails → logout.
 - **Idempotency key**: create a UUID when the user presses Send. Reuse it **only** for automatic retries after a network error or 5xx. After any final answer (success or 4xx), the next submission gets a new key.
-- Money is always shown with `Intl.NumberFormat` and the account currency.
+- **Errors** (§12 body): one place (an RTK Query middleware) shows 403, 404, 429, 5xx and "no answer" in a snackbar, the same on every screen; 401 goes to the refresh rule. The screen handles the rest: `errors[]` go under the form's fields, other 400/409/422 show the server's message in the snackbar. A screen never shows an error the central place already showed.
+- Money is always shown with `Intl.NumberFormat` and the account currency: `en-GB` style, always 2 decimals, never "-0.00" (`src/format/format.ts`). Dates and times are shown in `Africa/Casablanca`, day first, 24-hour clock, whatever the computer's zone. The browser's own time-zone data must know Morocco's permanent UTC+0 from 2026-09-20 (Node 26 and Chrome 156 do); the tests run in a UTC+14 zone to catch any date shown in local time.
 
 ---
 

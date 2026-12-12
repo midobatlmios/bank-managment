@@ -5,6 +5,7 @@ import CardContent from '@mui/material/CardContent'
 import CircularProgress from '@mui/material/CircularProgress'
 import Typography from '@mui/material/Typography'
 import { useGetProductsQuery, type Product } from '../features/products/productsApi'
+import { formatMoney } from '../format/format'
 
 // The account types a customer can open. Public: no login needed.
 export function ProductsPage() {
@@ -16,8 +17,13 @@ export function ProductsPage() {
         Products
       </Typography>
       {isLoading && <CircularProgress aria-label="Loading products" />}
-      {/* A simple message for now; task 7.4 adds one shared way to show errors. */}
-      {isError && <Alert severity="error">The products could not be loaded. Please try again later.</Alert>}
+      {/* What went wrong is in the snackbar (shown by errorMiddleware); this only says why
+          the page is empty. role="status": a quiet note, not a second alarm. */}
+      {isError && (
+        <Alert severity="info" role="status">
+          The products could not be loaded.
+        </Alert>
+      )}
       {products && products.length === 0 && <Typography>No products are offered right now.</Typography>}
       {products && products.length > 0 && (
         <Box
@@ -72,8 +78,10 @@ function Fact({ label, value }: { label: string; value: string }) {
   )
 }
 
-// Two decimals for now. Task 7.5 brings the real money format (Intl.NumberFormat with the
-// currency, thousands separators).
+// Products carry no currency of their own: the bank opens accounts in dirhams only
+// (multi-currency is out of scope, DESIGN §1 and §20).
+const PRODUCT_CURRENCY = 'MAD'
+
 function amount(value: number) {
-  return value.toFixed(2)
+  return formatMoney(value, PRODUCT_CURRENCY)
 }

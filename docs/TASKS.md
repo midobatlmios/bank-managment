@@ -680,12 +680,12 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - **Refs:** §15
 - **Done when:** the page lists `/api/products` through the gateway.
 
-### [ ] 7.4 Error handling
+### [x] 7.4 Error handling
 - Read the error body (§12): field errors go onto the form's fields; other errors show in a snackbar; one place handles 403, 404 and 5xx.
 - **Refs:** §12
 - **Done when:** tests for a 400 with field errors, a 409 and a 503.
 
-### [ ] 7.5 Money and dates
+### [x] 7.5 Money and dates
 - Money with `Intl.NumberFormat` and the account currency; dates in Casablanca time.
 - **Refs:** §3 Core rules (rule 7, time), §15
 - **Done when:** unit tests: negative amounts, 0.10, thousands separators, a date around midnight.
