@@ -9,20 +9,24 @@ import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { Link as RouterLink, useSearchParams } from 'react-router'
 import { toApiError } from '../api/errors'
+import { reportError } from '../api/reportError'
+import { useAppDispatch } from '../app/hooks'
 import { useGetMyAccountsQuery, useLookupAccountQuery, type Account, type AccountLookup } from '../features/accounts/accountsApi'
 import { hasValidCheckKey, normalizeAccountNumber } from '../features/transfers/accountNumber'
 import { transferSchema, type TransferFormInput, type TransferFormValues } from '../features/transfers/transferSchema'
+import { useCreateTransferMutation } from '../features/transfers/transfersApi'
+import { TransferOutcome, type Outcome } from './TransferOutcome'
 import { formatAccountNumber, formatMoney } from '../format/format'
 
 export const NOT_FOUND_MESSAGE = 'No active account has this number. Check it with the person you are paying.'
 
 // Step one of a transfer: who, how much, from which account. The destination is looked up
 // as soon as its number is complete and correct, so the customer sees whose account it is
-// (masked name) before sending. Sending itself comes in task 7.15.
+// (masked name) before sending. "Review", then "Send"; the answer replaces the form.
 export function TransferPage() {
   const { data: accounts, isLoading } = useGetMyAccountsQuery()
   const [params] = useSearchParams()
@@ -49,7 +53,8 @@ export function TransferPage() {
 
 function TransferForm({ accounts, initialFrom }: { accounts: Account[]; initialFrom: string }) {
   const schema = useMemo(() => transferSchema(accounts), [accounts])
-  const { register, control, handleSubmit, setError, formState } = useForm<TransferFormInput, unknown, TransferFormValues>({
+  const dispatch = useAppDispatch()
+  const { register, control, handleSubmit, setError, formState, reset, getValues } = useForm<TransferFormInput, unknown, TransferFormValues>({
     resolver: zodResolver(schema),
     defaultValues: { fromAccountId: initialFrom, toAccountNumber: '', amount: '', description: '' },
   })
@@ -69,6 +74,60 @@ function TransferForm({ accounts, initialFrom }: { accounts: Account[]; initialF
   const lookup = useLookupAccountQuery(lookupNumber ?? '', { skip: lookupNumber === null })
   const lookupError = lookup.error ? toApiError(lookup.error as Parameters<typeof toApiError>[0]) : null
   const destination = lookupNumber !== null && lookup.currentData ? lookup.currentData : null
+
+  const [createTransfer] = useCreateTransferMutation()
+  const [sending, setSending] = useState(false)
+  // A ref, not only state: a double-click can deliver the second click before React has drawn
+  // the disabled button. The ref is set at once, so the second click finds it and does nothing.
+  const sendingNow = useRef(false)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+
+  async function onSend() {
+    if (sendingNow.current || !currentReview) return
+    sendingNow.current = true
+    setSending(true)
+    const { values, destination: to } = currentReview
+    // §15: a new key for each press of Send. The same key is only reused by the automatic
+    // retries inside createTransfer (no answer, 5xx), so a lost answer never sends twice.
+    const idempotencyKey = crypto.randomUUID()
+    try {
+      const transfer = await createTransfer({
+        request: { fromAccountId: Number(values.fromAccountId), toAccountNumber: values.toAccountNumber, amount: values.amount, description: values.description },
+        idempotencyKey,
+      }).unwrap()
+      setOutcome({ kind: 'answered', transfer, destination: to })
+    } catch (thrown) {
+      const error = toApiError(thrown as Parameters<typeof toApiError>[0])
+      if (error.status === 422 || error.code === 'ACCOUNT_BUSY') {
+        setOutcome({ kind: 'refused', code: error.code, message: error.message })
+      } else if (error.status === null || error.status >= 500) {
+        setOutcome({ kind: 'unknown' }) // tried 3 times with the same key, still no answer
+      } else if (error.status === 404) {
+        setError('toAccountNumber', { type: 'server', message: NOT_FOUND_MESSAGE }, { shouldFocus: true })
+      } else {
+        reportError(dispatch, thrown, { setError, fields: ['fromAccountId', 'toAccountNumber', 'amount', 'description'] })
+      }
+    } finally {
+      sendingNow.current = false
+      setSending(false)
+    }
+  }
+
+  if (outcome) {
+    const fromAccount = accounts.find((a) => String(a.id) === getValues('fromAccountId'))
+    return (
+      <TransferOutcome
+        outcome={outcome}
+        fromAccountId={Number(getValues('fromAccountId'))}
+        currency={fromAccount?.currency ?? 'MAD'}
+        onChange={() => setOutcome(null)}
+        onNew={() => {
+          reset()
+          setOutcome(null)
+        }}
+      />
+    )
+  }
 
   function onSubmit(values: TransferFormValues) {
     if (!destination) {
@@ -124,7 +183,7 @@ function TransferForm({ accounts, initialFrom }: { accounts: Account[]; initialF
       </Paper>
       <Stack spacing={2} sx={{ width: { xs: '100%', md: 320 } }}>
         {from && <Limits account={from} />}
-        {currentReview && <Review review={currentReview} from={accounts.find((a) => String(a.id) === currentReview.values.fromAccountId)!} />}
+        {currentReview && <Review review={currentReview} from={accounts.find((a) => String(a.id) === currentReview.values.fromAccountId)!} sending={sending} onSend={onSend} />}
       </Stack>
     </Stack>
   )
@@ -198,7 +257,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   )
 }
 
-function Review({ review, from }: { review: { values: TransferFormValues; destination: AccountLookup }; from: Account }) {
+function Review({ review, from, sending, onSend }: { review: { values: TransferFormValues; destination: AccountLookup }; from: Account; sending: boolean; onSend: () => void }) {
   const { values, destination } = review
   return (
     <Paper variant="outlined" sx={{ p: 2 }} aria-label="Review" component="section">
@@ -213,9 +272,9 @@ function Review({ review, from }: { review: { values: TransferFormValues; destin
         {formatAccountNumber(destination.accountNumber)}
       </Typography>
       {values.description && <Typography variant="body2">“{values.description}”</Typography>}
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-        Sending comes in the next step (task 7.15).
-      </Typography>
+      <Button variant="contained" onClick={onSend} disabled={sending} sx={{ mt: 2 }} fullWidth>
+        {sending ? 'Sending…' : 'Send'}
+      </Button>
     </Paper>
   )
 }

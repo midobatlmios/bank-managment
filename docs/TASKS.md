@@ -733,7 +733,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - Destination lookup (masked name), zod validation, the account's limits shown.
 - **Done when:** an unknown account number shows the lookup's "not found" message.
 
-### [ ] 7.15 Send and result
+### [x] 7.15 Send and result
 - Idempotency key rules from §15: a new key when the user presses Send; the same key only for an automatic retry after a network error or 5xx; a new key after any final answer.
 - A result page for each answer: 201 COMPLETED, 202 ON_HOLD, 422 (rejected, limits, funds).
 - **Refs:** §15, §8.5

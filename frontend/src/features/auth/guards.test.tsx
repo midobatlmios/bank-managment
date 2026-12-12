@@ -92,7 +92,8 @@ describe('first login with a temporary password', () => {
     // The gate redirects while React draws the page, a moment after navigate() returns.
     await expect.poll(() => router.state.location.pathname).toBe('/change-password')
 
-    await userEvent.type(screen.getByLabelText('Current password'), 'Temp-Password-1')
+    // The address changes a moment before the page is drawn: wait for the field itself.
+    await userEvent.type(await screen.findByLabelText('Current password'), 'Temp-Password-1')
     await userEvent.type(screen.getByLabelText('New password'), 'My-Own-Password-2')
     await userEvent.type(screen.getByLabelText('Repeat the new password'), 'My-Own-Password-2')
     await userEvent.click(screen.getByRole('button', { name: 'Change password' }))

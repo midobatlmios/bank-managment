@@ -128,11 +128,17 @@ if (Test-Port 1025) {
     # 127.0.0.1 only (its default is every network interface). It accepts any login, because the
     # services still send the Mailtrap username and password from your environment variables.
     # Emails are kept in a temporary file, gone when Mailpit stops. No version check on GitHub.
-    $mailpit = Start-Process $mailpitExe -WindowStyle Hidden -PassThru `
-        -RedirectStandardOutput "$logs\mailpit.log" -RedirectStandardError "$logs\mailpit.err" -ArgumentList @(
-        '--smtp', '127.0.0.1:1025', '--listen', '127.0.0.1:8025', '--smtp-auth-accept-any', '--smtp-auth-allow-insecure', '--disable-version-check')
-    Remember 'mailpit' $mailpit.Id
-    Say 'Mailpit starting (not waited for)'
+    # Optional: if Windows refuses to run it (Smart App Control blocks unsigned programs it doesn't
+    # know), the bank starts anyway. Emails then wait in the database and are retried.
+    try {
+        $mailpit = Start-Process $mailpitExe -WindowStyle Hidden -PassThru `
+            -RedirectStandardOutput "$logs\mailpit.log" -RedirectStandardError "$logs\mailpit.err" -ArgumentList @(
+            '--smtp', '127.0.0.1:1025', '--listen', '127.0.0.1:8025', '--smtp-auth-accept-any', '--smtp-auth-allow-insecure', '--disable-version-check')
+        Remember 'mailpit' $mailpit.Id
+        Say 'Mailpit starting (not waited for)'
+    } catch {
+        Write-Host "WARNING: Mailpit could not start ($($_.Exception.Message)). The bank starts anyway; emails wait and are retried." -ForegroundColor Yellow
+    }
 } else {
     Say "Mailpit not found at $mailpitExe, skipped (emails go to SMTP_HOST, Mailtrap by default)"
 }
