@@ -29,6 +29,8 @@ public class LedgerMetrics {
     public static final String FALLBACK_SENT = "sent";
     /** Tag value for {@code fraud.fallback}: the fail policy held a big transfer. */
     public static final String FALLBACK_HELD = "held";
+    public static final String COLLISION_RETRIED = "retried";
+    public static final String COLLISION_GAVE_UP = "gave_up";
 
     private final MeterRegistry registry;
 
@@ -65,6 +67,18 @@ public class LedgerMetrics {
                 .publishPercentileHistogram()
                 .register(registry)
                 .record(Duration.ofNanos(System.nanoTime() - startNanos));
+    }
+
+    /**
+     * An optimistic transfer lost a collision (DESIGN §8.5 "Optimistic mode", task 6.7.3):
+     * {@link #COLLISION_RETRIED} (it runs step 6 again) or {@link #COLLISION_GAVE_UP} (409 ACCOUNT_BUSY).
+     */
+    public void transferCollision(String result) {
+        Counter.builder("transfer.collisions")
+                .description("Optimistic transfers that lost to another transaction on the same account")
+                .tag("result", result)
+                .register(registry)
+                .increment();
     }
 
     /** fraud-service could not answer, so the fail policy decided: {@link #FALLBACK_SENT} or {@link #FALLBACK_HELD}. */

@@ -614,7 +614,7 @@ Split on 2026-12-11 into small tasks. Instead of a branch, optimistic locking co
 - Tests: a normal transfer works in both modes; two transfers forced to collide in `optimistic` mode: one wins, the other fails with the exception, balances right. A freeze placed after an optimistic transfer read its accounts makes that transfer collide.
 - **Done when:** both tests pass and `mvn verify` passes.
 
-### [ ] 6.7.3 Retry
+### [x] 6.7.3 Retry
 - When a transfer loses a collision, run its transaction again (new transaction, same idempotency key), up to the tries and pause chosen in 6.7.1 (5 tries, random pause up to 10 ms × 2^(n−2), settings `banking.transfer.optimistic.max-attempts` and `.backoff`); retried on `ConcurrencyFailureException` (collision or deadlock). When all tries lose: `409 ACCOUNT_BUSY` (new error code), not stored as the idempotency answer, no money moved. Counter `transfer.collisions{result=retried|gave_up}`.
 - Tests: a collision then success; all tries lose → the error, nothing posted, the idempotency key can be used again.
 - **Done when:** tests pass and `mvn verify` passes.

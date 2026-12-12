@@ -11,10 +11,14 @@ import com.bank.management.ledger.idempotency.IdempotencyReplayException;
 import com.bank.management.ledger.idempotency.IdempotencyService;
 import com.bank.management.ledger.metrics.LedgerMetrics;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
@@ -46,6 +50,9 @@ public class TransferService {
     private final FraudClient fraudClient;
     private final ObjectMapper objectMapper;
     private final LedgerMetrics metrics;
+    private final TransferLocking locking;
+    private final int maxAttempts;
+    private final Duration backoff;
 
     public TransferService(
             IdempotencyService idempotencyService,
@@ -53,7 +60,21 @@ public class TransferService {
             TransferTransactionService transactionService,
             FraudClient fraudClient,
             ObjectMapper objectMapper,
-            LedgerMetrics metrics) {
+            LedgerMetrics metrics,
+            @Value("${banking.transfer.locking:pessimistic}") String locking,
+            @Value("${banking.transfer.optimistic.max-attempts:5}") int maxAttempts,
+            @Value("${banking.transfer.optimistic.backoff:10ms}") Duration backoff) {
+        if (maxAttempts < 1 || maxAttempts > 20) {
+            throw new IllegalArgumentException(
+                    "banking.transfer.optimistic.max-attempts must be between 1 and 20, not " + maxAttempts);
+        }
+        if (backoff.isNegative() || backoff.compareTo(Duration.ofSeconds(1)) > 0) {
+            throw new IllegalArgumentException(
+                    "banking.transfer.optimistic.backoff must be between 0 and 1s, not " + backoff);
+        }
+        this.locking = TransferLocking.fromSetting(locking);
+        this.maxAttempts = maxAttempts;
+        this.backoff = backoff;
         this.idempotencyService = idempotencyService;
         this.preCheckService = preCheckService;
         this.transactionService = transactionService;
@@ -138,7 +159,7 @@ public class TransferService {
 
         try {
             // Step 6.
-            return transactionService.complete(checked, reference, fraud, scope, idempotencyKey, requestHash);
+            return complete(checked, reference, fraud, scope, idempotencyKey, requestHash);
         } catch (IdempotencyReplayException raceLost) {
             // The same request ran in parallel and committed first. Ours rolled back.
             return replay(raceLost.getStoredResponse());
@@ -156,6 +177,53 @@ public class TransferService {
                 return raceResult;
             }
             throw failure;
+        }
+    }
+
+    /**
+     * Step 6. Pessimistic mode: once, it waits for the locks instead. Optimistic mode (DESIGN §8.5,
+     * task 6.7.3): a try that loses to another transaction on the same accounts (a version collision,
+     * or a deadlock) has rolled back completely, so it runs again as a <b>new</b> transaction: same
+     * reference, same fraud answer, same idempotency key. The fraud call is not repeated.
+     *
+     * <p>When every try lost: {@code 409 ACCOUNT_BUSY}. Nothing was stored, not even the idempotency
+     * answer, so the client can send the same request again later.
+     */
+    private TransferResult complete(
+            CheckedTransfer checked, String reference, FraudOutcome fraud,
+            String scope, String idempotencyKey, String requestHash) {
+        if (locking != TransferLocking.OPTIMISTIC) {
+            return transactionService.complete(checked, reference, fraud, scope, idempotencyKey, requestHash);
+        }
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return transactionService.complete(checked, reference, fraud, scope, idempotencyKey, requestHash);
+            } catch (ConcurrencyFailureException collision) {
+                if (attempt >= maxAttempts) {
+                    metrics.transferCollision(LedgerMetrics.COLLISION_GAVE_UP);
+                    throw new BusinessException(
+                            ErrorCode.ACCOUNT_BUSY, "The account is busy with other transfers, please try again");
+                }
+                metrics.transferCollision(LedgerMetrics.COLLISION_RETRIED);
+                pauseBeforeTry(attempt + 1);
+            }
+        }
+    }
+
+    /**
+     * Random, so that two transfers that just collided don't try again at the same moment and collide
+     * again; growing, so a busy account gets more room each time. Before try n: 0 to backoff x 2^(n-2).
+     */
+    private void pauseBeforeTry(int attempt) {
+        long maxMillis = backoff.toMillis() << (attempt - 2);
+        if (maxMillis <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(ThreadLocalRandom.current().nextLong(maxMillis + 1));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.ACCOUNT_BUSY, "Interrupted while waiting to try again");
         }
     }
 

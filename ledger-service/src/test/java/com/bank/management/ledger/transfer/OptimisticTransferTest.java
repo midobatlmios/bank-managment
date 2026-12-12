@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bank.management.ledger.account.AccountFreezeService;
 import com.bank.management.ledger.account.LedgerAccountRepository;
+import com.bank.management.ledger.metrics.LedgerMetrics;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import io.micrometer.core.instrument.Timer;
@@ -17,7 +19,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -25,9 +26,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Task 6.7.2: transfers with {@code banking.transfer.locking=optimistic} (DESIGN §8.5 "Optimistic mode").
- * No retry yet (task 6.7.3): a transfer that loses a collision fails with Spring's
- * {@link OptimisticLockingFailureException}, so the API answers 500 for now.
+ * Tasks 6.7.2 and 6.7.3: transfers with {@code banking.transfer.locking=optimistic} (DESIGN §8.5
+ * "Optimistic mode"). A try that loses a collision ends in Spring's {@code OptimisticLockingFailureException},
+ * rolls back completely, and runs again (at most 5 tries); after 5 lost tries: 409 ACCOUNT_BUSY.
  *
  * <p>How a collision is forced: in optimistic mode PostingService calls {@code accountRepository.flush()}
  * to send the account UPDATEs, after every check (status, freezes, daily limit, overdraft). A spy runs
@@ -56,10 +57,16 @@ class OptimisticTransferTest extends TransferTestSupport {
     /** What to run once, just before the next transfer updates its accounts. Null: nothing. */
     private final AtomicReference<Runnable> beforeNextUpdate = new AtomicReference<>();
 
+    /** What to run before <b>every</b> update, so every try loses. Null: nothing. */
+    private final AtomicReference<Runnable> beforeEveryUpdate = new AtomicReference<>();
+
     @BeforeEach
     void runSomethingJustBeforeTheUpdate() {
         doAnswer(invocation -> {
             Runnable competitor = beforeNextUpdate.getAndSet(null);
+            if (competitor == null) {
+                competitor = beforeEveryUpdate.get();
+            }
             if (competitor != null) {
                 CompletableFuture.runAsync(competitor).get(30, TimeUnit.SECONDS);
             }
@@ -78,6 +85,7 @@ class OptimisticTransferTest extends TransferTestSupport {
     @AfterEach
     void forgetCompetitor() {
         beforeNextUpdate.set(null);
+        beforeEveryUpdate.set(null);
     }
 
     @Test
@@ -96,37 +104,67 @@ class OptimisticTransferTest extends TransferTestSupport {
     }
 
     @Test
-    void whenAnotherTransferChangesTheAccountFirstThisOneFailsAndMovesNoMoney() throws Exception {
+    void whenAnotherTransferChangesTheAccountFirstThisOneTriesAgainAndSucceeds() throws Exception {
         deposit(alice, "500.00");
+        double retried = collisions(LedgerMetrics.COLLISION_RETRIED);
         beforeNextUpdate.set(() -> perform(() ->
                 transfer(aliceId, key(), alice, bob, "70.00").andExpect(status().isCreated())));
 
-        MvcResult loser = transfer(aliceId, key(), alice, bob, "100.00")
-                .andExpect(status().isInternalServerError())
-                .andReturn();
+        String reference = transfer(aliceId, key(), alice, bob, "100.00")
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
 
-        assertThat(loser.getResolvedException()).isInstanceOf(OptimisticLockingFailureException.class);
-        // Only the winner moved money: 500 - 70. The loser's whole transaction rolled back.
-        assertBalance(alice, "430.00");
-        assertBalance(bob, "70.00");
-        assertThat(transfersFrom(alice)).isEqualTo(1);
+        // The first try lost and rolled back; the second, a new transaction, saw the 70 and went through.
+        assertBalance(alice, "330.00");
+        assertBalance(bob, "170.00");
+        assertThat(transfersFrom(alice)).isEqualTo(2);
+        assertThat(journalEntries(objectMapper.readTree(reference).get("reference").asString())).isEqualTo(1);
+        assertThat(collisions(LedgerMetrics.COLLISION_RETRIED)).isEqualTo(retried + 1);
     }
 
     @Test
-    void aFreezePlacedAfterTheReadStopsTheDebit() throws Exception {
+    void aFreezePlacedAfterTheChecksStopsTheDebit() throws Exception {
         deposit(alice, "500.00");
         // fraud-service's freeze commits after our last check ("no freeze") and before our update.
         beforeNextUpdate.set(() -> transactionTemplate.executeWithoutResult(status ->
                 freezeService.addFraudFreezeIfMissing(alice.getId(), 42L, Instant.now())));
 
-        MvcResult loser = transfer(aliceId, key(), alice, bob, "100.00")
-                .andExpect(status().isInternalServerError())
-                .andReturn();
+        // Without the version bump on freezes the first try would have debited the frozen account.
+        // With it, the first try loses; the second one sees the freeze: FAILED, ACCOUNT_FROZEN.
+        transfer(aliceId, key(), alice, bob, "100.00").andExpect(status().isUnprocessableContent());
 
-        // Without the version bump on freezes, this debit would have gone through after the freeze.
-        assertThat(loser.getResolvedException()).isInstanceOf(OptimisticLockingFailureException.class);
         assertBalance(alice, "500.00");
         assertBalance(bob, "0.00");
+        assertThat(latestTransferFrom(alice)).containsEntry("failure_code", "ACCOUNT_FROZEN");
+    }
+
+    @Test
+    void whenEveryTryLosesTheAnswerIsAccountBusyAndNothingIsKept() throws Exception {
+        deposit(alice, "500.00");
+        double retried = collisions(LedgerMetrics.COLLISION_RETRIED);
+        double gaveUp = collisions(LedgerMetrics.COLLISION_GAVE_UP);
+        // Something else changes Alice's account before each of our updates: a 1.00 deposit (it locks;
+        // it isn't an optimistic transfer, so it doesn't come back through this hook).
+        beforeEveryUpdate.set(() -> deposit(alice, "1.00"));
+        String key = key();
+
+        MvcResult busy = transfer(aliceId, key, alice, bob, "100.00")
+                .andExpect(status().isConflict())
+                .andReturn();
+
+        assertThat(busy.getResponse().getContentAsString()).contains("ACCOUNT_BUSY");
+        assertThat(collisions(LedgerMetrics.COLLISION_RETRIED)).isEqualTo(retried + 4);
+        assertThat(collisions(LedgerMetrics.COLLISION_GAVE_UP)).isEqualTo(gaveUp + 1);
+        // 5 tries, 5 deposits; none of our debits stayed, no transfer row, no idempotency answer.
+        assertBalance(alice, "505.00");
+        assertBalance(bob, "0.00");
+        assertThat(transfersFrom(alice)).isZero();
+        assertThat(idempotencyRecords(aliceId)).isZero();
+
+        // The account is quiet again: the same key works.
+        beforeEveryUpdate.set(null);
+        transfer(aliceId, key, alice, bob, "100.00").andExpect(status().isCreated());
+        assertBalance(alice, "405.00");
     }
 
     @Test
@@ -146,6 +184,11 @@ class OptimisticTransferTest extends TransferTestSupport {
     private long version(com.bank.management.ledger.account.LedgerAccount account) {
         return jdbcTemplate.queryForObject(
                 "SELECT version FROM ledger_accounts WHERE id = ?", Long.class, account.getId());
+    }
+
+    private double collisions(String result) {
+        Counter counter = registry.find("transfer.collisions").tag("result", result).counter();
+        return counter == null ? 0 : counter.count();
     }
 
     private long timerCount(String mode, String where) {

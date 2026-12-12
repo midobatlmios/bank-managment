@@ -91,6 +91,11 @@ banking:
   transfer:
     # pessimistic (FOR UPDATE, the default) or optimistic (version check + retry), DESIGN §8.5, task 6.7.
     locking: ${TRANSFER_LOCKING:pessimistic}
+    optimistic:
+      # Optimistic mode only: tries of step 6 in all, and the base of the random pause before a retry
+      # (before try n: 0 to backoff x 2^(n-2), so at most 10, 20, 40, 80 ms). DESIGN §8.5, task 6.7.3.
+      max-attempts: ${TRANSFER_OPTIMISTIC_MAX_ATTEMPTS:5}
+      backoff: ${TRANSFER_OPTIMISTIC_BACKOFF:10ms}
   outbox:
     # Events per publisher run (task 6.9, docs/results/outbox-experiment.md): at 100 the outbox sends
     # ~93 events/s and falls minutes behind ~300 transfers/s; at 500 it keeps up (lag ~6 s).

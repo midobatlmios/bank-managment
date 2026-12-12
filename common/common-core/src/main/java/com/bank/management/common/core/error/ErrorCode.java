@@ -17,6 +17,8 @@ public enum ErrorCode {
     ALREADY_REVERSED(409),
     INVALID_STATE(409),
     DUPLICATE(409),
+    /** An optimistic transfer lost every try against other transfers on the same account (task 6.7.3). */
+    ACCOUNT_BUSY(409),
     UNSUPPORTED_MEDIA_TYPE(415),
     INSUFFICIENT_FUNDS(422),
     DAILY_LIMIT_EXCEEDED(422),
