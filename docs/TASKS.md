@@ -671,11 +671,11 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - **Refs:** §15
 - **Done when:** a test renders the app and `npm run check` passes.
 
-### [ ] 7.2 Theme and app shell
+### [x] 7.2 Theme and app shell
 - MUI theme, top bar, side menu, React Router, a 404 page.
 - **Done when:** a test shows each route rendered inside the shell.
 
-### [ ] 7.3 API base and first call
+### [x] 7.3 API base and first call
 - Redux Toolkit store, RTK Query base query, Vite dev proxy to the gateway (8080), a public Products page.
 - **Refs:** §15
 - **Done when:** the page lists `/api/products` through the gateway.
