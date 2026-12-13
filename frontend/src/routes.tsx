@@ -23,6 +23,10 @@ import { AppShell } from './shell/AppShell'
 import { backOfficeItems, type MenuItem } from './menu'
 import { BackOfficeHomePage } from './pages/BackOfficeHomePage'
 import { KycQueuePage } from './pages/KycQueuePage'
+import { ApprovalsPage, CashOperationLink } from './pages/ApprovalsPage'
+import { CashDeskPage } from './pages/CashDeskPage'
+import { CustomerPage } from './pages/CustomerPage'
+import { CustomersPage } from './pages/CustomersPage'
 import { NotBuiltPage } from './pages/NotBuiltPage'
 
 // The page each back-office entry opens. A task that builds a screen adds it here; until
@@ -30,16 +34,30 @@ import { NotBuiltPage } from './pages/NotBuiltPage'
 const backOfficePages: Record<string, ReactNode> = {
   '/back-office': <BackOfficeHomePage />,
   '/back-office/kyc': <KycQueuePage />,
+  '/back-office/customers': <CustomersPage />,
+  '/back-office/cash': <CashDeskPage />,
+  '/back-office/approvals': <ApprovalsPage />,
+}
+
+// Pages under an entry, behind the entry's gate (paths relative to the entry's own).
+const backOfficeSubPages: Record<string, RouteObject[]> = {
+  // Staff KYC notifications link here (DESIGN §10).
+  '/back-office/customers': [{ path: ':userId', element: <CustomerPage /> }],
+  // CASH_APPROVAL_NEEDED links here (§10); it goes to employees only, like the cash desk's gate.
+  '/back-office/cash': [{ path: ':reference', element: <CashOperationLink /> }],
 }
 
 // A menu entry becomes a gate with the entry's roles around its page, so who sees the entry
-// and who may open its address come from the same line in menu.tsx. A task that adds pages
-// under an entry (e.g. /back-office/customers/42) puts them behind the same gate.
+// and who may open its address come from the same line in menu.tsx. Its sub-pages
+// (/back-office/customers/42) are behind the same gate.
 function backOfficeRoute(item: MenuItem): RouteObject {
   const page = backOfficePages[item.path] ?? <NotBuiltPage item={item} />
   return {
     element: <RequireAuth roles={item.roles} />,
-    children: [{ path: item.path.slice(1), element: page }],
+    children: [
+      { path: item.path.slice(1), element: page },
+      ...(backOfficeSubPages[item.path] ?? []).map((sub) => ({ ...sub, path: `${item.path.slice(1)}/${sub.path}` })),
+    ],
   }
 }
 

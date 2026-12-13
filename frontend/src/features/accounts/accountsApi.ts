@@ -23,6 +23,20 @@ export interface Account {
   frozen: boolean
 }
 
+// One line of the staff account search (AccountSearchResult in the ledger): no limits.
+export interface AccountSearchResult {
+  id: number
+  accountNumber: string
+  ownerUserId: number
+  ownerDisplayName: string
+  productCode: string
+  currency: string
+  balance: number
+  status: 'ACTIVE' | 'CLOSED'
+  frozen: boolean
+  openedAt: string
+}
+
 // A "tag" names a piece of cached data. getMyAccounts says "I hold the Accounts", and
 // openAccount says "I changed them": RTK Query then fetches the list again by itself, so the
 // new account (balance 0.00) appears without the page doing anything.
@@ -69,6 +83,22 @@ export const accountsApi = api.injectEndpoints({
     }),
     openAccount: build.mutation<Account, { productCode: string }>({
       query: (body) => ({ url: '/api/accounts', method: 'POST', body }),
+      invalidatesTags: ['Accounts'],
+    }),
+    // Staff (7.23): POST /api/accounts/search, here only by owner. A POST that only reads, so a
+    // query. Up to 100 a page (the server's maximum): a customer has a handful of accounts.
+    searchAccounts: build.query<Page<AccountSearchResult>, { ownerUserId: number }>({
+      query: ({ ownerUserId }) => ({
+        url: '/api/accounts/search',
+        method: 'POST',
+        body: { ownerUserId, sortBy: 'openedAt', direction: 'ASC', size: 100 },
+      }),
+      providesTags: ['Accounts'],
+    }),
+    // EMPLOYEE only (not ADMIN): the same rules as a customer opening their own (§8.4: KYC
+    // VERIFIED, user ACTIVE, product active, product's account limit), for a customer.
+    openAccountForUser: build.mutation<Account, { userId: number; productCode: string }>({
+      query: ({ userId, productCode }) => ({ url: `/api/accounts/for-user/${userId}`, method: 'POST', body: { productCode } }),
       invalidatesTags: ['Accounts'],
     }),
     getAccount: build.query<Account, number>({
@@ -132,4 +162,12 @@ const exportApi = accountsApi.injectEndpoints({
 
 export const { useDownloadStatementMutation } = exportApi
 
-export const { useGetMyAccountsQuery, useOpenAccountMutation, useGetAccountQuery, useGetStatementQuery, useLookupAccountQuery } = accountsApi
+export const {
+  useGetMyAccountsQuery,
+  useOpenAccountMutation,
+  useGetAccountQuery,
+  useGetStatementQuery,
+  useLookupAccountQuery,
+  useSearchAccountsQuery,
+  useOpenAccountForUserMutation,
+} = accountsApi

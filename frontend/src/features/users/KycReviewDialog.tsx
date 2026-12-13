@@ -7,15 +7,14 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import TextField from '@mui/material/TextField'
-import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toApiError } from '../../api/errors'
 import { reportError } from '../../api/reportError'
 import { useAppDispatch } from '../../app/hooks'
 import { showSnackbar } from '../../app/snackbarSlice'
-import { formatDateTime, formatDay } from '../../format/format'
-import { useDecideKycMutation, useGetUserQuery, type StaffUser } from './usersApi'
+import { UserDetails } from './UserDetails'
+import { useDecideKycMutation, useGetUserQuery } from './usersApi'
 
 export const KYC_NOTE_MAX = 500 // KycDecisionRequest: @Size(max = 500)
 
@@ -72,7 +71,7 @@ export function KycReviewDialog({ userId, onClose }: Props) {
       <DialogContent>
         {isError && <Alert severity="info">This customer could not be loaded.</Alert>}
         {!user && !isError && <CircularProgress aria-label="Loading the customer" />}
-        {user && <Details user={user} />}
+        {user && <UserDetails user={user} />}
 
         {refusal && (
           <Alert severity="warning" sx={{ mt: 2 }}>
@@ -153,38 +152,5 @@ export function KycReviewDialog({ userId, onClose }: Props) {
         )}
       </DialogActions>
     </Dialog>
-  )
-}
-
-const KYC_TEXT: Record<StaffUser['kycStatus'], string> = {
-  PENDING: 'Waiting for review',
-  VERIFIED: 'Verified',
-  REJECTED: 'Rejected',
-}
-
-function Details({ user }: { user: StaffUser }) {
-  const rows: [string, string][] = [
-    ['Email', user.email],
-    ['Phone', user.phone],
-    ['Date of birth', formatDay(user.dateOfBirth)],
-    ['National ID', user.nationalId],
-    ['Language', user.language === 'FR' ? 'French' : 'English'],
-    ['Signed up', formatDateTime(user.createdAt)],
-    ['KYC', KYC_TEXT[user.kycStatus]],
-  ]
-  if (user.kycNote) rows.push(['Earlier note', user.kycNote])
-  return (
-    <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 0.5, m: 0 }}>
-      {rows.map(([label, value]) => (
-        <Box key={label} sx={{ display: 'contents' }}>
-          <Typography component="dt" color="text.secondary">
-            {label}
-          </Typography>
-          <Typography component="dd" sx={{ m: 0, wordBreak: 'break-word' }}>
-            {value}
-          </Typography>
-        </Box>
-      ))}
-    </Box>
   )
 }

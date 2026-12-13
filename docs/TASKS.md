@@ -774,16 +774,16 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - Users with KYC PENDING; verify or reject.
 - **Done when:** an employee verifies a new customer.
 
-### [ ] 7.23 Customer search and details
+### [x] 7.23 Customer search and details
 - Search users, a user's details and accounts, open an account for them.
 - **Done when:** an employee finds a customer by email and opens an account for them.
 
-### [ ] 7.24 Cash desk
+### [x] 7.24 Cash desk
 - Deposit and withdrawal form, with an idempotency key.
 - **Refs:** §8.4 (Cash desk)
 - **Done when:** a 1,000 deposit shows on the customer's statement.
 
-### [ ] 7.25 Approvals
+### [x] 7.25 Approvals
 - Pending cash operations; approve or reject (four-eyes).
 - **Done when:** a 60,000 deposit needs a second employee.
 

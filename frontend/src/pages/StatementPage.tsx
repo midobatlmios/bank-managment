@@ -18,7 +18,7 @@ import { useEffect } from 'react'
 import { Link as RouterLink, useParams, useSearchParams } from 'react-router'
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined'
 import { reportError } from '../api/reportError'
-import { useAppDispatch } from '../app/hooks'
+import { useAppDispatch, useAppSelector } from '../app/hooks'
 import {
   daysIncluded,
   MAX_EXPORT_DAYS,
@@ -60,6 +60,7 @@ function Statement({ accountId }: { accountId: number }) {
   const to = params.get('to') ?? ''
 
   const { data: account } = useGetAccountQuery(accountId)
+  const staff = useAppSelector((state) => state.auth.user?.role !== 'CUSTOMER')
   const { data, isFetching, isError } = useGetStatementQuery({ accountId, page: page - 1, size: STATEMENT_PAGE_SIZE, from, to })
 
   // A page past the end (an old link, or fewer lines after filtering): go to the last page.
@@ -80,9 +81,16 @@ function Statement({ accountId }: { accountId: number }) {
 
   return (
     <>
-      <Link component={RouterLink} to="/" variant="body2">
-        ← My accounts
-      </Link>
+      {/* Staff come here from a customer's page (7.23): back to that customer, not to "/". */}
+      {staff ? (
+        <Link component={RouterLink} to={account ? `/back-office/customers/${account.ownerUserId}` : '/back-office/customers'} variant="body2">
+          ← Customer
+        </Link>
+      ) : (
+        <Link component={RouterLink} to="/" variant="body2">
+          ← My accounts
+        </Link>
+      )}
       <Typography variant="h1" sx={{ mt: 1 }}>
         Statement
       </Typography>
