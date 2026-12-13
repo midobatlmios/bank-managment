@@ -37,6 +37,15 @@ export interface TransferRequest {
 // Waits before retry 1 and 2. A setting object so tests can make them instant.
 export const transferRetry = { delaysMs: [1000, 3000] }
 
+// POST /api/transfers/search (staff): every filter optional, newest first.
+export interface TransferSearch {
+  accountId?: number
+  status?: TransferStatus
+  /** From 0, as the API counts. */
+  page: number
+  size: number
+}
+
 export interface MyTransfersQuery {
   /** From 0, as the API counts. */
   page: number
@@ -60,6 +69,11 @@ export const transfersApi = api.injectEndpoints({
         url: '/api/transfers/my',
         params: { page, size, ...(status ? { status } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) },
       }),
+      providesTags: [LIST],
+    }),
+    // Staff (7.26): a POST that only reads, so a query.
+    searchTransfers: build.query<Page<Transfer>, TransferSearch>({
+      query: (body) => ({ url: '/api/transfers/search', method: 'POST', body }),
       providesTags: [LIST],
     }),
     getTransfer: build.query<Transfer, number>({
@@ -97,4 +111,4 @@ export const transfersApi = api.injectEndpoints({
   }),
 })
 
-export const { useCreateTransferMutation, useGetMyTransfersQuery, useGetTransferQuery, useCancelTransferMutation } = transfersApi
+export const { useCreateTransferMutation, useGetMyTransfersQuery, useGetTransferQuery, useCancelTransferMutation, useSearchTransfersQuery } = transfersApi

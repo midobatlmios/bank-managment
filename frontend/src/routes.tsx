@@ -25,6 +25,9 @@ import { BackOfficeHomePage } from './pages/BackOfficeHomePage'
 import { KycQueuePage } from './pages/KycQueuePage'
 import { ApprovalsPage, CashOperationLink } from './pages/ApprovalsPage'
 import { CashDeskPage } from './pages/CashDeskPage'
+import { HeldTransfersPage } from './pages/HeldTransfersPage'
+import { StaffAlertPage } from './pages/StaffAlertPage'
+import { StaffAlertsPage } from './pages/StaffAlertsPage'
 import { CustomerPage } from './pages/CustomerPage'
 import { CustomersPage } from './pages/CustomersPage'
 import { NotBuiltPage } from './pages/NotBuiltPage'
@@ -37,6 +40,8 @@ const backOfficePages: Record<string, ReactNode> = {
   '/back-office/customers': <CustomersPage />,
   '/back-office/cash': <CashDeskPage />,
   '/back-office/approvals': <ApprovalsPage />,
+  '/back-office/alerts': <StaffAlertsPage />,
+  '/back-office/held-transfers': <HeldTransfersPage />,
 }
 
 // Pages under an entry, behind the entry's gate (paths relative to the entry's own).
@@ -45,6 +50,8 @@ const backOfficeSubPages: Record<string, RouteObject[]> = {
   '/back-office/customers': [{ path: ':userId', element: <CustomerPage /> }],
   // CASH_APPROVAL_NEEDED links here (§10); it goes to employees only, like the cash desk's gate.
   '/back-office/cash': [{ path: ':reference', element: <CashOperationLink /> }],
+  // FRAUD_ALERT_* staff notifications link here (§10).
+  '/back-office/alerts': [{ path: ':alertId', element: <StaffAlertPage /> }],
 }
 
 // A menu entry becomes a gate with the entry's roles around its page, so who sees the entry

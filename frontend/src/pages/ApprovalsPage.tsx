@@ -20,6 +20,7 @@ import { toApiError } from '../api/errors'
 import { reportError } from '../api/reportError'
 import { useAppDispatch, useAppSelector } from '../app/hooks'
 import { showSnackbar } from '../app/snackbarSlice'
+import { AccountCell } from '../features/accounts/AccountCell'
 import { useGetAccountQuery } from '../features/accounts/accountsApi'
 import { useDecideCashOperationMutation, useGetPendingCashOperationsQuery, type CashDecision, type CashOperation } from '../features/cash/cashApi'
 import { formatAccountNumber, formatDateTime, formatMoney } from '../format/format'
@@ -132,19 +133,6 @@ export function ApprovalsPage() {
           onDecided={(reference) => reference === marked && setParams((p) => (p.delete('ref'), p), { replace: true })}
         />
       )}
-    </>
-  )
-}
-
-/** The account's number and masked owner, from the ledger (staff may read any account). */
-function AccountCell({ accountId }: { accountId: number }) {
-  const { data } = useGetAccountQuery(accountId)
-  if (!data) return <>#{accountId}</>
-  return (
-    <>
-      <span style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{formatAccountNumber(data.accountNumber)}</span>
-      <br />
-      {data.ownerDisplayName}
     </>
   )
 }

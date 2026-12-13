@@ -787,7 +787,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - Pending cash operations; approve or reject (four-eyes).
 - **Done when:** a 60,000 deposit needs a second employee.
 
-### [ ] 7.26 Fraud alerts and held transfers
+### [x] 7.26 Fraud alerts and held transfers
 - Alerts list with filters, details (score, rules), assign (admin), resolve; held transfers.
 - **Refs:** §9
 - **Done when:** resolving FALSE_POSITIVE completes the held transfer (scenario 1 of `fraud.http`, in the browser).
