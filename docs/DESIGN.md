@@ -42,6 +42,9 @@ A personal learning project: a small banking backend built to be **correct under
 | API docs | springdoc-openapi 3.x (the line for Boot 4), Swagger UI per service |
 | Tests | JUnit 5, AssertJ, Mockito, MockMvc, WireMock, Awaitility, real MySQL test schemas |
 | Load tests | k6 |
+| Data (Phase 9, §21) | Python, pandas, pyarrow (Parquet), SciPy, scikit-learn, imbalanced-learn, Jupyter, Prefect (workflow), pytest, ruff; Metabase for the dashboard |
+| Big data and ML (Phase 10, §22) | WSL2 + Ubuntu; Hadoop (HDFS, YARN), Spark (PySpark, Structured Streaming, MLlib), Kafka (KRaft), Redis; XGBoost, MLflow; FastAPI for scoring-service |
+| Deep learning, graphs, cloud (Phase 11, §23) | PyTorch (CPU), SHAP; Neo4j Community + Graph Data Science, MongoDB Community; Docker Desktop, Docker Compose, Caddy, GitHub Container Registry; Azure for Students; Ollama (optional) |
 | Frontend | React + TypeScript + Vite, MUI, RTK Query, React Hook Form + zod |
 | Build | Maven multi-module |
 
@@ -575,6 +578,8 @@ The lookup answers `400` for a number that isn't valid for this bank (format, ch
 | GET | `/api/products` | Public: active products |
 | POST / PUT | `/api/products` · `/api/products/{id}` | ADMIN |
 | PUT | `/api/products/{id}/deactivate` | ADMIN |
+| GET | `/api/products?includeInactive=true` | ADMIN: inactive products too (task 7B.13; without the flag, nothing changes) |
+| PUT | `/api/products/{id}/activate` | ADMIN (task 7B.13) |
 
 **Accounts**
 
@@ -586,6 +591,8 @@ The lookup answers `400` for a number that isn't valid for this bank (format, ch
 | GET | `/api/accounts/{id}` | Owner, EMPLOYEE, ADMIN | Includes `frozen` and the active freezes (staff only) |
 | GET | `/api/accounts/{id}/statement?from&to&page&size` | Owner, staff | Postings with `balanceAfter` |
 | GET | `/api/accounts/{id}/statement/export?from&to` | Owner, staff | CSV, oldest first. `from` and `to` required, at most 366 days. Cells starting with `= + - @` get a leading `'` (formula injection) |
+| GET | `/api/accounts/{id}/balance-history?days=90` | Owner, staff | Task 7B.6. The balance at the end of each bank day, oldest first, 1–366 days; a day with no posting repeats the day before. Computed from the postings (one grouped query), never stored |
+| GET | `/api/accounts/{id}/monthly-summary?months=12` | Owner, staff | Task 7B.7. Per calendar month (Casablanca time): money in, money out, number of postings; 1–24 months, zero-filled |
 | GET | `/api/accounts/lookup?number=` | Logged in | `{ accountNumber, ownerDisplayName, currency }` for ACTIVE accounts only. Rate limited |
 | POST | `/api/accounts/{id}/freezes` | EMPLOYEE | `{ reason }` → MANUAL freeze |
 | POST | `/api/accounts/{id}/freezes/{freezeId}/release` | EMPLOYEE (MANUAL), ADMIN (any) | `{ note }` |
@@ -608,6 +615,7 @@ The lookup answers `400` for a number that isn't valid for this bank (format, ch
 |---|---|---|---|
 | POST | `/api/transfers` | CUSTOMER | Header `Idempotency-Key` (8–64 chars) |
 | GET | `/api/transfers/{id}` | Owner, staff | |
+| GET | `/api/transfers/by-reference/{reference}` | Owner, staff | Task 7B.12: the address the transfer notifications carry. Someone else's reference is a 404, like an unknown one |
 | GET | `/api/transfers/my?status&from&to&page` | CUSTOMER | |
 | POST | `/api/transfers/{id}/cancel` | Owner | Only while ON_HOLD |
 | POST | `/api/transfers/search` | EMPLOYEE, ADMIN | |
@@ -1171,13 +1179,25 @@ React + TypeScript + Vite, MUI, Redux Toolkit + RTK Query, React Hook Form + zod
 - Money is always shown with `Intl.NumberFormat` and the account currency: `en-GB` style, always 2 decimals, never "-0.00" (`src/format/format.ts`). Dates and times are shown in `Africa/Casablanca`, day first, 24-hour clock, whatever the computer's zone. The browser's own time-zone data must know Morocco's permanent UTC+0 from 2026-09-20 (Node 26 and Chrome 156 do); the tests run in a UTC+14 zone to catch any date shown in local time.
 - **Transfers** (task 7.16): `/transfers` lists the customer's transfers (status and dates in the address, like the statement); `/transfers/{id}` shows one, with each status and failure code in plain words (shared with the send result in `transferText.ts`). An `ON_HOLD` transfer has a Cancel button for its owner, behind a confirmation. Its answer (the transfer, now `CANCELLED` with code `CANCELLED`) replaces the cached one, so the page needs no second request. A `409 INVALID_STATE` means the hold ended meanwhile: the page says so and fetches the transfer again to show how it ended. The API returns the sending account only, not the destination, so the pages show the description and reference.
 - **Security alerts** (task 7.17): `/alerts` lists the customer's fraud alerts with "Was this you?" on each one not yet answered or resolved. Each answer is confirmed first, because it is final; "No" warns that the account will be frozen. The list is fetched again after any answer, so it always shows the answer the bank kept. A `409` (answered in another tab, or resolved meanwhile) shows the server's message under that alert. The customer view has no amount (only the transfer reference), so each alert links to the customer's transfers of that bank day.
-- **Profile** (task 7.18): `/profile`, opened from the name in the top bar, shows `GET /api/users/me` read fresh (KYC may have been decided since the login), the national ID masked as the server sends it, and the KYC note only for a rejection. A date of birth is a calendar day, not an instant: `formatDay` shows it as that same day, with no time zone. Editing (`PUT /api/users/me`) is not built yet.
+- **Profile** (task 7.18): `/profile`, opened from the name in the top bar, shows `GET /api/users/me` read fresh (KYC may have been decided since the login), the national ID masked as the server sends it, and the KYC note only for a rejection. A date of birth is a calendar day, not an instant: `formatDay` shows it as that same day, with no time zone. Editing (`PUT /api/users/me`) is not built yet (task 7B.14).
 - **Back office shell** (task 7.21): every staff page lives under `/back-office` (the address the staff notification links already use, §10). One list, `src/menu.tsx`, gives each menu entry its roles, and `routes.tsx` builds each entry's page gate from that same line, so the menu never shows a link the gate refuses. The roles are copied from the API, not from "an admin sees everything": the server has no role hierarchy, so an ADMIN has no Cash desk (deposits and withdrawals are EMPLOYEE only). Employees see Back office; admins also see Administration. A screen not built yet shows "not built yet (task 7.x)". Freezes have no menu entry: the API lists an account's freezes only, so they belong on the account page.
 - **KYC queue** (task 7.22): `/back-office/kyc` lists customers with KYC `PENDING`, oldest signup first (`POST /api/users/search`, page in the address). Review opens `GET /api/users/{id}` in a dialog (`src/features/users/KycReviewDialog.tsx`, for the customer page of 7.23 too). Verify is confirmed first, because `VERIFIED` is final (a later decision is 409); Reject needs a reason (checked in the browser, and the server's 400 on `note` lands under the field), and a rejected customer can still be verified later. A 409 (a colleague decided first) shows the server's message in the dialog. After any answer the queue and the user are fetched again (tag `Users`).
 - **Customers** (task 7.23): `/back-office/customers` searches customers (`POST /api/users/search`, role CUSTOMER, newest first; the text is looked for in email, names and phone; 1 character is refused in the browser, the server needs 2 to 100); the text and page are in the address. `/back-office/customers/{userId}` (the KYC_TO_REVIEW notification link, §10) shows the details from auth-service and the accounts from the ledger (`POST /api/accounts/search` by `ownerUserId`): two services, two calls. "Review KYC" opens the 7.22 dialog while KYC is not VERIFIED. "Open an account" (`POST /api/accounts/for-user/{userId}`) is shown to EMPLOYEE only (the API's role) and only for a VERIFIED, ACTIVE customer; a 409 or `KYC_NOT_VERIFIED` shows the server's message. The statement page sends staff back to the account's owner instead of to "/".
-- **Notifications** (task 7.19): `/notifications` (the bell in the top bar) lists the inbox with the server's unread count; "Mark as read", "Mark all as read" and opening a notification's link (which marks it read) all fetch the list and the count again, so the count shown is never one counted in the browser. `/notifications/settings` sends only the types that changed; a security type's last channel on can't be unticked (the server refuses it too). Known gap: transfer notifications link to `/transfers/{reference}` and fraud ones to `/alerts/{alertId}`, but the transfer page takes the numeric id (the API has no lookup by reference) and there is no single-alert page, so those links open the 404 page.
+- **Notifications** (task 7.19): `/notifications` (the bell in the top bar) lists the inbox with the server's unread count; "Mark as read", "Mark all as read" and opening a notification's link (which marks it read) all fetch the list and the count again, so the count shown is never one counted in the browser. `/notifications/settings` sends only the types that changed; a security type's last channel on can't be unticked (the server refuses it too). Known gap: transfer notifications link to `/transfers/{reference}` and fraud ones to `/alerts/{alertId}`, but the transfer page takes the numeric id (the API has no lookup by reference) and there is no single-alert page, so those links open the 404 page (fixed by task 7B.12).
 - **Live badge** (task 7.20): while someone is logged in, the top bar asks for the unread count once, then takes a stream ticket and opens the stream; each `unread-count` event goes into the same cache entry, so the bell and the notifications page show the same number, and a changed count makes an open inbox fetch its list again. On a drop (or the 30-minute end) the page closes the stream itself, since the browser's own retry would reuse the used ticket and get 401, and takes a new ticket after 1, 2, 5, 10, then every 30 s; one count received resets the waits. The ticket call is a quiet endpoint: no snackbar for a background call that retries by itself. Logout closes the stream.
 - Files (the statement CSV) are fetched through the shared base query, because a plain link can't send the token, and saved from the raw bytes (`src/download/saveFile.ts`): never decoded and rebuilt, so no amount can change on the way. The page adds the UTF-8 mark (BOM) when the file has none, so Excel on Windows shows accents right; the server's file stays plain RFC 4180. The download dates are the applied filter, checked like the server (both needed, at most 366 days).
+
+### Second round: dashboards and design (Phase 7B)
+
+Phase 7 made every feature work in the browser. Phase 7B makes the app pleasant to use and to show, before the README (Phase 8) describes it.
+
+- **Charts**: MUI X Charts (`@mui/x-charts`, the free MIT version): made by the MUI team, so the charts take their colours and fonts from the same theme, including dark mode. Every chart sits in one shared `ChartCard` (title, loading, empty, error) and has a short text summary next to it, because a chart alone says nothing to a screen reader or a test.
+- **Numbers come from the server, already added up.** The browser never adds up hundreds of statement lines to draw a chart: that would be slow (demo account 810 has about 15,500 postings) and the total would depend on how many pages were loaded. Two small ledger endpoints (§8, `balance-history` and `monthly-summary`) answer with one grouped SQL query each. Amounts stay strings in the API like everywhere else; a chart turns them into numbers only to draw (a pixel does not need exact cents), and the text summary shows the exact strings.
+- **Bundle split**: each page is loaded with `React.lazy` when first opened, and the charts library only with the pages that draw charts. The login page must not download the back office.
+- **Design**: one theme file (colours, type scale, spacing, shape), one page layout (`PageHeader` with title, short help line and the page's main action), skeletons while loading instead of a lone spinner, one empty-state style. **Dark mode** follows the computer's setting until the user picks one in the top bar; the choice is kept in `localStorage`, which is fine for a preference (it is not a secret, unlike the token, §15 above).
+- **Phone layout**: below 600 px the side menu becomes a drawer and wide tables become one card per row. The customer pages come first (they are the ones used on a phone).
+- **Dashboards**: the customer home shows the total, each account's balance over 90 days, money in and out per month and the latest transfers; the back-office home shows what is waiting for this person (KYC, approvals, held transfers, open alerts), each tile linked to its page, counted with the existing searches (`totalElements` of a one-row page); the admin home adds `/api/admin/stats`, `/api/fraud/stats`, the last reconciliation run and the services' health. Tiles are fetched again every 30 s (not live: these counts are for orientation, the pages themselves are exact).
+- **Service health** (task 7B.15): the gateway routes `/api/admin/health/{service}` to that service's `/actuator/health`, which answers only `UP` or `DOWN` (no details, so the route gives nothing away). Only the admin dashboard calls it.
 
 ---
 
@@ -1196,6 +1216,10 @@ bank-management/
   notification-service/
   frontend/
   load-tests/                 k6 scripts
+  data/                       Python, not part of the Maven build (Phase 9, §21): bankdata/ package, tests/, notebooks/, out/ (git-ignored); Phase 10 adds spark/, bridge/, replay/ (§22)
+  scoring-service/            Python FastAPI, port 8085 (Phase 10, §22)
+  deploy/                     Dockerfiles, compose.yaml (the bank), compose.data.yaml (Neo4j, MongoDB), Caddyfile (Phase 11, §23)
+  report/                     the PFE report and slides, build_figures.py, figures/, diagrams/ (Phase 12, §24)
   docs/
     DESIGN.md
     adr/                      one short file per decision
@@ -1229,7 +1253,7 @@ CREATE DATABASE notification_db;
 
 **Start order**: MySQL → RabbitMQ → Zipkin → auth → ledger → fraud → notification → gateway → frontend.
 
-**One-click start** (task 6.12): `scripts/start-bank.ps1` (desktop shortcut "Start Bank") does the start order above, and `scripts/stop-bank.ps1` ("Stop Bank") undoes it.
+**One-click start** (task 6.12): `scripts/start-bank.ps1` (desktop shortcut "Start Bank") does the start order above up to the gateway, and `scripts/stop-bank.ps1` ("Stop Bank") undoes it. The frontend is not in the scripts yet: it is started by hand with `npm run dev` in `frontend/` (task 7B.0 adds it, opens the browser and measures the start time: 43–101 s on 2026-12-13, almost all of it the five services booting).
 - MySQL, RabbitMQ, Zipkin and GreenMail are started only if their port is closed, so a broker you started yourself is left alone. Port 3306 must answer as MySQL **8.4**: XAMPP's MariaDB on the same port is refused, not used.
 - The 5 services only need **MySQL** to start: not each other, and not RabbitMQ (`TopologyInitializer` starts anyway, events wait in the outbox, and the queues are declared on the first connection). So they start **in parallel**, while RabbitMQ (~20 s) is still starting; the script waits for RabbitMQ at the end. One after the other they took ~50 s.
 - Services run from **copies** of the jars in `.run/` (git-ignored, with the logs and `pids.txt`). A running service then never locks `target/*.jar`, and `mvn verify` can rebuild while the bank runs.
@@ -1261,7 +1285,12 @@ Go at your own pace. The week counts are only a guide.
 | **5. Fraud** | 1 | fraud-service replaces the fraud stub: pre-check with fail policy, holds, alerts, freeze and release through events | Test: fraud down → small transfers pass, big ones are held, then released by the recheck job |
 | **6. Measure** | 1 | Metrics, Zipkin, k6 scenarios, the 6 experiments, results written down | Results table filled in, reconciliation OK after every run |
 | **7. Frontend** | 3 | React app (TypeScript), 30 small tasks | Full demo: signup → KYC → deposit → transfer → fraud hold → resolve |
+| **7B. Dashboards and design** | 1.5 | Charts, bundle split, design pass, dark mode, phone layout, two ledger summary endpoints, customer / staff / admin dashboards, the gaps left by Phase 7 (notification links, product reactivation, profile editing, service health) | The demo of Phase 7 again, now on the dashboards, on a phone-sized screen too; screenshots in `docs/screenshots/` |
 | **8. Polish** | 0.5 | README with diagram, ADRs, Swagger descriptions, demo video | Someone else can run it from the README |
+| **9. Data foundation** | trimester 1 | Python project, one data contract, open-data calibration, a generator of labelled fraud, pseudonymised export from the bank, a sample through the real bank, exploration notebook, statistical tests, point-in-time features, time-split training sets, cost model, Prefect flow, BPMN of three workflows, Metabase dashboard (§21) | Millions of validated transfers in Parquet, features with no leakage, one command runs the whole flow, `docs/results/phase-9.md` written |
+| **10. Big data and ML** | trimester 2 | WSL2, one-node Hadoop (HDFS, YARN), a lake in three zones, Kafka with a bridge from RabbitMQ and a replayer, Spark batch and streaming features, Redis feature store, rules vs Isolation Forest vs LR / RF / XGBoost vs Spark MLlib, NLP on descriptions, customer segments, MLflow, scoring-service, shadow mode in fraud-service (§22) | The comparison table on the test months (precision, recall, PR-AUC, cost in MAD, time), the shadow run compared, `docs/results/phase-10.md` written |
+| **11. Deep learning, graphs, cloud** | trimester 3 | Docker images and compose, hold-out 2 with adapted fraud, LSTM and autoencoder, Neo4j graph and graph features, MongoDB case files, SHAP reasons on the alert page, drift (PSI), feedback loop with champion / challenger, fairness check, hybrid mode if the shadow run allows it, cloud demo on Azure for Students, optional local assistant (§23) | The second comparison table on hold-out 2, the cloud demo reachable over HTTPS within its budget, `docs/results/phase-11.md` written |
+| **12. The PFE** | end of the year | One script for every figure and table, literature review in Zotero, diagrams, the report (written by the user), slides, a demo with three fallbacks, jury questions and mock defenses (§24) | The report and slides approved by the supervisor, every number matching the results, the defense rehearsed on time |
 
 ---
 
@@ -1305,3 +1334,312 @@ Go at your own pace. The week counts are only a guide.
 - OAuth2 client-credentials for service-to-service calls, JWT key rotation (`kid`)
 - Redis rate limiter, Eureka + Config Server, Testcontainers (if Docker becomes available)
 - Property-based tests with jqwik ("any random sequence of operations keeps the books balanced")
+
+---
+
+## 21. Data Foundation (Phase 9)
+
+Phases 1–8 built the bank. From Phase 9 on, the bank becomes the platform of a master's final project (PFE, AI and Big Data): **fraud detection with machine learning on big data**. Phase 9 follows the first trimester's modules (Python, statistics, pre-processing, data visualisation, BPM, open data) and prepares the data that Phase 10 (Spark and ML) will learn from.
+
+### Why the bank's own data is not enough
+The dev database has a few thousand real transfers and almost no fraud. A model needs **millions** of transfers, with fraud **labelled** (we know which ones are fraud). Real bank data is private, so the data is **generated**, then checked against the real system (a sample goes through the real bank, task 9.8). Reports on fraud detection often use generated data for this reason; the report must say how it was made.
+
+### Everything free (the user's rule)
+Every tool of Phase 9 and later is free, with no trial that ends and no card asked:
+- **Open source, free:** Python, pandas, pyarrow, SciPy, scikit-learn, imbalanced-learn, Jupyter, pytest, ruff, MySQL Community.
+- **Prefect:** the open-source version, run on this PC (`prefect server start`). Prefect Cloud, the paid hosted service, is not used.
+- **Metabase:** the open-source edition (the free jar). The Pro and Enterprise editions are paid and not used.
+- **BPMN:** bpmn.io and Camunda Modeler (desktop), both free.
+- **Power BI** (only if the course uses it): Power BI Desktop is free; sharing reports online needs a paid licence, so reports stay as files.
+- **GitHub Actions:** the repository is public, and public repositories get standard runners free with no minute limit.
+- **Open data:** Bank Al-Maghrib and HCP publish theirs free.
+- **Later phases** follow the same rule: Kafka, Spark, Hadoop, MLflow, FastAPI and Neo4j Community Edition are free; the cloud only through a student offer or an always-free tier that asks no card; an LLM only through a free local model (for example Ollama) or not at all.
+- A tool that is free only for a limited time, or only up to a usage limit we might pass, is not chosen. If nothing free exists for a need, the task says so and the user decides.
+
+### Where it lives
+- A Python project in `data/`, next to the Maven modules but not part of the Maven build. Java stays for the bank; Python is the language of the data courses and of the ML libraries.
+- A virtual environment `data/.venv` (git-ignored) and pinned versions in `data/requirements.txt`. The Python version is the newest one that pandas, pyarrow and scikit-learn publish ready-made wheels for (task 9.1 checks it: a version that is too new makes pip try to compile them).
+- Code in `data/bankdata/` (a package), tests in `data/tests/` (pytest), notebooks in `data/notebooks/`, outputs in `data/out/` (git-ignored: big files never go into git).
+- Check for Python-only tasks: `pytest` and `ruff check` in `data/`, locally and in GitHub Actions (a second job next to Maven's). `mvn verify` only when a task changes Java code or a script of the bank.
+
+### One data contract
+The generator and the export from MySQL write **the same tables, with the same columns** (`bankdata/schema.py`), so every notebook and later every Spark job works on either one. A `validate(frame)` function checks a table against it.
+
+| Table | Main columns |
+|---|---|
+| customers | customer_id, birth_year, city, income_band, signup_at, segment (generated only) |
+| accounts | account_id, customer_id, product (CURRENT / SAVINGS), opened_at |
+| transfers | transfer_id, created_at (UTC), from_account_id, to_account_id, amount (decimal, 2 places), channel, description, status, **is_fraud**, **fraud_pattern** (null when normal), source (`generated` / `bank`) |
+| cash_operations | operation_id, account_id, type (DEPOSIT / WITHDRAWAL), amount, created_at |
+| fraud_checks | transfer_id, decision, score, triggered_rules (real bank data only; Phase 10 adds the rules' answers for generated data) |
+
+- Amounts are **decimals, not floats**, in the files (Parquet `decimal(19,2)`), like `BigDecimal` in the bank. A notebook may turn them into floats to draw or to train; the stored value stays exact.
+- Times are **UTC** in the files, as in MySQL (§17). The bank day (Casablanca) is computed when needed, never stored.
+- Format: **Parquet**, split by month (`transfers/month=2026-01/…`). Parquet is compressed and stores column types, pandas and Spark both read it, and Phase 10 can read one month without the rest.
+
+### The generator
+- **Simulates people, not rows.** Each customer has a segment (student, employee, retiree, small business), an income band and habits: salary on a fixed day, bills, rent, transfers to a few regular contacts, more activity in the day than at night, more at the start of the month. The transfers come out of these habits.
+- **Calibrated with open data** where it exists (Bank Al-Maghrib payment statistics, HCP population and income figures). `data/calibration.yaml` holds every number; `docs/data/SOURCES.md` gives the source and date of each, or says plainly "assumption" when no source was found. The report quotes this file.
+- **Fraud is planted on top**, at a set rate (default 0.5 % of transfers) and labelled with its pattern:
+
+| Pattern | What happens | What should give it away |
+|---|---|---|
+| ACCOUNT_TAKEOVER | someone else gets into an account and empties it: a few large transfers to new recipients, often at night, within an hour | amount far above the customer's usual, new recipient, unusual hour, burst |
+| MONEY_MULE | an account receives many small transfers from different senders, then sends almost all of it on within hours | many different senders in, quick money out, account often new |
+| STRUCTURING | many transfers just under a limit (e.g. under 20,000, under 3,000) in a short time, to stay below the rules | many similar amounts just under the rules' thresholds |
+
+- **Reproducible**: one random seed in the settings; the same seed gives the same files (a test checks it). The report can then say exactly which data it used.
+- **Money is conserved**: every transfer leaves one account and enters another, and no account goes below zero (no overdraft, like the bank's products). The same idea as the ledger's reconciliation, checked by a test.
+- **Generated in chunks** (one month at a time, written to disk before the next), so memory stays small whatever the total size.
+- **Not written into MySQL.** Millions of generated rows in `ledger_db` would slow the bank, fill MySQL's binary log (it keeps a copy of every change, so the disk use doubles) and mix fake data with the demo. Only the small sample of task 9.8 goes through the bank.
+- **Size**: first 100,000 transfers, measured (time, disk, memory). The full run (target 5 million, about 0.5 GB of Parquet) only after the user agrees on the time measured, plugged in, with the bank stopped.
+
+### Export from the bank
+`bankdata/export.py` reads `ledger_db` and `fraud_db` and writes the same tables with `source = bank`. It logs in as a MySQL user `analytics_reader` with **SELECT only** on the tables it needs (password from the environment variable `ANALYTICS_DB_PASSWORD`, listed in `.env.example`). §3 rule 2 says no service reads another service's database: this is not a service, it is an analysis tool that only reads, like `backfill-demo-directory.ps1` (§17). Real fraud labels come from resolved alerts (`CONFIRMED_FRAUD` = fraud, `FALSE_POSITIVE` = not fraud).
+
+### Privacy (pseudonymised export)
+Data that leaves the bank for analysis must not say who a person is. Morocco's law 09-08 on personal data (overseen by the CNDP) asks to collect only what the purpose needs; the same idea is in Europe's GDPR. The export follows it:
+- **Never exported**: names, email addresses, phone numbers, national ID numbers, account numbers, `auth_db` as a whole (the export doesn't read it), free-text notes written by staff. The ledger and fraud tables used don't hold names, so this is mostly a matter of not adding them.
+- **Made coarser**: a date of birth becomes a birth year; a city stays a city (no address).
+- **IDs pseudonymised** with a **keyed hash** (HMAC-SHA256 with the secret `ANALYTICS_PSEUDO_KEY`, from the environment, never in the files). A plain hash would not protect anything: the IDs are small numbers, so anyone could hash 1, 2, 3… and find them back. With a key, the same customer still gets the same pseudonym in every table (joins keep working), but only someone who has the key can link it back.
+- Transfer descriptions are typed by customers and may hold names: they are exported only after names and digits are masked (`[NAME]`, `[NUMBER]`), or dropped if the masking test fails.
+- `docs/data/PRIVACY.md` lists every exported column, why it is needed, and how it was protected. The report quotes it.
+
+Generated data has no real person in it, so this applies to the bank export only.
+
+### Statistical tests
+Charts show a difference; a test says whether it could be chance. The exploration (task 9.9) is followed by tests (task 9.10), each with its question, why that test fits, and the result in words:
+- Fraud vs normal, for numbers (amount, transfers in the last hour): **Mann-Whitney U**, because amounts are far from a bell curve (a t-test assumes one). With millions of rows almost any difference is "significant", so the **effect size** is given too: a tiny but certain difference is useless for a model.
+- Fraud vs normal, for categories (hour band, new recipient, segment): **chi-square** test of independence, with Cramér's V as the effect size.
+- Generated vs real bank data: **Kolmogorov-Smirnov** test on amounts and hours, to see how close the generator is to reality, and where it is not.
+- Tests run on a random sample (e.g. 100,000 rows) with a fixed seed: the conclusions don't change with more rows, and the notebook stays fast.
+
+### Features (point in time)
+A feature describes a transfer **using only what was known before it**. Example: "transfers from this account in the last hour" counts the earlier ones, never this one or later ones. Otherwise the model learns from the future and looks great in tests, then fails in real life (this mistake is called *leakage*). A test checks it for every feature.
+
+First set (Phase 10 may add more): amount; amount ÷ the customer's average over 30 days; transfers from the account in the last 1 h and 24 h; new recipient (never paid before); hour and day of the week (bank time); minutes since the account's last transfer; for the recipient: different senders in the last 24 h and how fast money left again; account age in days; amount just under a rule threshold.
+
+### Training data
+- **Split by time, not at random**: train on the first months, validate on the next, test on the last ones. A random split would put the same fraud burst in both train and test. A time split is also how the model will be used: trained on the past, run on the future.
+- **Imbalance** (fraud is about 0.5 %): three ways are prepared, and Phase 10 compares them: class weights, undersampling the normal transfers, and SMOTE (synthetic fraud examples). Any resampling touches **the training set only**: the test set keeps the real fraud rate, or the results would be too good to be true.
+
+### Workflows (BPM)
+Three of the bank's real workflows are drawn in BPMN 2.0 with bpmn.io or Camunda Modeler: KYC review (§7), cash operation with four-eyes approval (§8), fraud alert review (§9). Files in `docs/bpmn/` (`.bpmn` plus a `.png`). Every task and decision in a diagram is something the API really does: the diagrams describe the bank, they don't add to it.
+
+### Dashboard
+- Metabase (one Java jar, like Zipkin and GreenMail, so Smart App Control has nothing to block) reads a small MySQL schema `analytics_db`. It runs on port 3030 (`MB_JETTY_PORT`): its default 3000 is taken by other projects on this PC.
+- `analytics_db` holds **summaries**, not millions of rows: transfers and fraud per day, per hour, per pattern, per segment; amount bands. They are built from the Parquet files by `bankdata/summaries.py` and fully replaced on each run.
+- If the course uses Power BI, it can read the same Parquet files directly; nothing in the project depends on Metabase.
+
+### The pipeline as a workflow (Prefect)
+Generate → validate → features → training sets → summaries are separate scripts. Run by hand, a step can be forgotten or run on old files. **Prefect** (a Python workflow tool, part of the BPM and workflow module) turns them into one flow:
+- Each step is a Prefect **task**; the flow runs them in order, retries a failed step once, and stops the next ones if a step fails (no features from data that failed validation).
+- A step is skipped when its inputs haven't changed since its last successful run (Prefect's cache, keyed on the input files and settings), so running the whole flow again after a small change is quick.
+- The flow takes the settings (seed, size, months) as parameters; one command runs it: `python -m bankdata.flow`. It also runs with no Prefect server (useful in CI); the local Prefect UI (`prefect server start --port 4201`, SQLite; not the default 4200, which Smart Task Manager's frontend uses on this PC) shows the runs, their times and failures, which the report can show.
+- Why Prefect and not Airflow: Airflow does not run on Windows without Docker or WSL; Prefect is a pip package and runs here as it is. The idea (a graph of steps with retries and a schedule) is the same.
+
+### Money, not only accuracy (cost model)
+"95 % accuracy" means nothing when 99.5 % of transfers are normal: a model that never says "fraud" gets 99.5 %. The project measures every detector (the rules now, the models later) in **money**, on top of precision and recall:
+- A **missed fraud** costs its amount (the money is gone).
+- A **false alarm** costs the staff time to review it, plus a smaller cost for the annoyed customer (a held transfer). Both are numbers in `calibration.yaml` (§ "The generator"), each with its source or marked as an assumption.
+- **Cost of a detector = missed fraud amounts + false alarms × cost of one alarm.** The best detector is the cheapest, not the most accurate. The cost is shown next to precision, recall and PR-AUC, never instead of them.
+- `bankdata/cost.py` computes it, so the rules (task 9.8) and every later model are counted the same way.
+
+### Decided for Phase 10: shadow mode
+When a model is ready, it first runs in **shadow mode**: fraud-service asks the model too, for every live pre-check, and **stores its answer next to the rules' decision, but the rules still decide alone**. Nothing changes for customers. After a while the two are compared on the same real transfers, with the cost model above. This is how banks bring in a new model without risk; only then could the model get a say. Built in Phase 10 (§22); written here so Phase 9's data and cost code are made with it in mind.
+
+### What Phase 9 hands to Phase 10
+Validated Parquet files (generated and pseudonymised bank data), the feature code, the time-split training sets with their resampled versions, the cost model, the Prefect flow, and `docs/results/phase-9.md`: data size, fraud rate per pattern, generation time, the main findings of the exploration and the tests, and the rules' cost on the sample of task 9.8.
+
+---
+
+## 22. Big Data and Machine Learning (Phase 10)
+
+Phase 10 follows the second trimester (Hadoop ecosystem, Spark, machine learning algorithms, data and text mining, NLP). It answers the PFE's main question with numbers: **do machine-learning models catch more fraud than the bank's rules, for less money, fast enough to be used live?** Everything stays free (§21 "Everything free").
+
+### Where the big data tools run: WSL2
+Hadoop and Kafka are built for Linux; on Windows they need workarounds that break often (Hadoop needs extra native files, Kafka is not supported on Windows). So they run in **WSL2** (Windows Subsystem for Linux, free, from Microsoft) with **Ubuntu**, installed the normal Linux way, like on a real server. Not in Docker: Docker on this PC also needs WSL2 first (Docker's client is installed, but its engine can't start without it), uses more memory, and would hide the installs the Hadoop module is about. Docker comes back in Phase 11 for the cloud.
+- **Installing WSL2 is the user's job** (`wsl --install -d Ubuntu`, admin rights, one restart): it changes Windows itself.
+- `%USERPROFILE%\.wslconfig`: `networkingMode=mirrored`, so `localhost` is the same address on both sides (the bank on Windows reaches Kafka in WSL, and Python on Windows reaches HDFS); `memory=12GB` so the Linux side can't take the whole PC (31 GB); `processors=8`.
+- One JDK 17 inside Ubuntu for Hadoop, Kafka and Spark (the same major version as the bank).
+- `scripts/start-data.ps1` / `stop-data.ps1` start and stop them in order (HDFS → YARN → Kafka → Redis), like Start Bank does for the bank (§17). The bank does not need them: Phase 10's pieces are all optional for the bank, which keeps working when they are off.
+
+**Ports** (all checked against the port map; added to it at task 10.1):
+
+| Port | What |
+|---|---|
+| 9000 | HDFS NameNode (`fs.defaultFS = hdfs://localhost:9000`) |
+| 9870 | HDFS web UI |
+| 8088 | YARN ResourceManager UI |
+| 9092 | Kafka broker (KRaft mode, no ZooKeeper); 9093 its controller |
+| 6379 | Redis |
+| 4040 | Spark UI of the running job |
+| 5000 | MLflow UI |
+| 8085 | scoring-service |
+
+### The Hadoop ecosystem: one-node cluster
+- **HDFS** and **YARN** in pseudo-distributed mode: every daemon on one machine, but the real ones, configured as on a cluster. Replication factor 1 (one disk).
+- **The data lake** in HDFS, three zones: `/lake/raw` (files as they arrived: Phase 9 Parquet, bridge output), `/lake/clean` (validated against the §21 contract), `/lake/features` (feature tables). A file moves forward only through a job that checks it, never by hand.
+- **Tables over the lake**: Spark SQL tables (the Hive catalog built into Spark, its metastore in a local Derby database), so the lake can be queried in SQL like the course's Hive examples, without installing Hive separately.
+- **Spark runs on YARN** (`spark-submit --master yarn`) for the jobs that go into the report, and in local mode for tests (fast, no cluster needed). Both on the same code.
+
+### Streams: Kafka
+The bank publishes its events on RabbitMQ (§4, §11). Spark's streaming reads Kafka, not RabbitMQ, and Kafka keeps every event for days so a job can read them again. So events are copied into Kafka:
+- **The bridge** (`data/bridge/`, Python): reads its own queue `data.bridge`, bound to the transfer and fraud events, and writes each event to Kafka. **It acknowledges RabbitMQ only after Kafka confirmed the write**, so a crash in between sends the event again instead of losing it (*at least once*). Duplicates are expected and removed downstream by the envelope's `eventId` (§5.5), the same rule as the services' `processed_events`. There is a ready-made RabbitMQ connector for Kafka Connect, but it is not free (Confluent licence), and the bridge is small.
+- **The replayer** (`data/replay/`): sends generated transfers (Phase 9) into Kafka at a chosen speed (for example a month in 10 minutes), because the bank alone makes far too little traffic for a big data test.
+- **Topics**: `bank.transfers` and `bank.fraud`, 6 partitions each, **keyed by the sending account**, so one account's transfers stay in order (counts over time depend on order). Retention 7 days.
+
+### Features: batch and streaming, the same numbers
+- **Batch features in Spark** (`data/spark/features.py`): Phase 9's features (§21), rewritten with Spark window functions, over the whole history. A test compares them with the pandas version on a sample: **they must be equal**. Two codes for one feature is a common source of silent bugs.
+- **Streaming features** (Spark Structured Streaming): the same per-account and per-recipient windows, updated from Kafka as transfers arrive, written to **Redis** (one key per account; a feature store: the latest values, ready to read in under a millisecond). A watermark of 10 minutes: an event later than that is not counted, and the job counts how many were dropped.
+- **Training/serving skew**: a model trained on one version of a feature and served with another gives worse answers without any error. A test replays known transfers, then compares, for the same transfers, the features read from Redis with the batch features. Differences are measured and written down; the expected one is **freshness**: a transfer from the last few seconds may not be in Redis yet, which matters most for bursts (ACCOUNT_TAKEOVER). The report shows how big that lag is.
+- Redis is free to use (Redis 8 is open source under AGPL; Valkey is an alternative if needed).
+
+### Detectors compared
+All of them are scored on the **same** validation and test months (§21 time split), with the **same** cost model (§21), per fraud pattern and overall:
+1. **The rules** (baseline): the five rules of §9, rewritten in Python (`bankdata/rules.py`) to run on millions of generated transfers. A test proves they give the same decision as the Java rules on the sample of task 9.8.
+2. **Unsupervised**: Isolation Forest (finds unusual transfers without labels). Fraud in real life is often unlabelled, so this answers "how far can we get without labels?"
+3. **Supervised models**: Logistic Regression (simple, explainable baseline), Random Forest, and **XGBoost** (gradient boosting, usually the strongest on tables like these). Each with the three imbalance options of §21 (class weights, undersampling, SMOTE).
+4. **Spark MLlib** (gradient-boosted trees, trained on YARN on the full data): the "big data" way, compared with scikit-learn on time and quality.
+5. **Text**: TF-IDF on transfer descriptions with Logistic Regression, alone and added to the best model, to see whether words add anything.
+6. **Segments** (data mining): K-Means groups customers by behaviour; the segment becomes a feature, and the report shows what each group looks like.
+
+Rules for a fair comparison:
+- Settings (hyperparameters, imbalance option, **threshold**) are chosen on the **validation** months only. The threshold is the score above which a transfer is flagged; it is chosen where the **cost** is lowest, not at 0.5.
+- The **test** months are used **once**, at the end, for every detector at the same time (task 10.15). A result that is looked at and then "improved" is no longer a test.
+- Metrics: precision, recall, **PR-AUC** (better than ROC-AUC when fraud is rare), cost in MAD, and scoring time per transfer.
+- Every run is recorded in **MLflow** (free, local, SQLite, port 5000): settings, metrics, the model file. The best model is registered there with a version number; the scoring service loads a version, never "the latest" by accident.
+
+### Descriptions for NLP
+The generator (§21) gets realistic descriptions in French, English and Moroccan Darija written in Latin letters ("loyer décembre", "salaire", "flouss dyal lkra"). Some fraud has typical words (an urgent fee, a parcel, a prize), **but not all fraud, and some normal transfers use the same words**: otherwise the text would give the answer away and the result would only measure the generator. The report says plainly that the text result depends on how the descriptions were generated.
+
+### Serving: scoring-service
+- `scoring-service/` (Python, **FastAPI**), port 8085. `POST /internal/score` with the pre-check's fields (reference, accounts, amount, time); it reads the account's features from Redis, adds the request's own ones, and answers `{ score (0–1), flagged, modelVersion, featuresFresh }`.
+- Same protection as the other internal calls: the service key (§6.2); only fraud-service may call it.
+- Answers in **under 50 ms at p95** (measured with k6, like §14), so it could one day sit in the live path. If Redis is down it answers with `featuresFresh: false` and the request features only, never an error.
+
+### Shadow mode in fraud-service
+- A setting `fraud.model.mode`: `OFF` (default, nothing changes) or `SHADOW`. There is no `ACTIVE` in Phase 10: letting the model decide is a separate decision, taken after reading the shadow results.
+- In `SHADOW`, fraud-service answers the pre-check **exactly as before**, then asks scoring-service **after** the answer, on a small separate thread pool (queue of 1,000; when full, the score is skipped and counted). So the model never adds time to a transfer and can never change its outcome. A circuit breaker and a 300 ms timeout protect the pool.
+- Answers go into a new table `model_scores` (transfer_reference unique, model_version, score, flagged, features_fresh, latency_ms, created_at), next to `check_requests`. Skipped and failed calls are metrics (`model.shadow{result=scored|skipped|failed}`).
+- **The shadow run**: transfers from generated customers' behaviour (with planted fraud) replayed through the real bank, as in task 9.8 but larger. Then rules and model are compared on the same real transfers with the cost model. This is the closest the project gets to "would it work in a real bank?"
+
+### What Phase 10 hands to Phase 11
+The lake with its tables, the batch and streaming feature code, the Redis feature store, the registered models in MLflow, scoring-service, shadow mode, and `docs/results/phase-10.md`: the comparison table (the PFE's main result), the skew and freshness measurements, Spark vs scikit-learn times, and what each detector misses.
+
+---
+
+## 23. Deep Learning, Graphs, NoSQL and Cloud (Phase 11)
+
+Phase 11 follows the third trimester (deep learning, social networks, NoSQL databases, cloud computing). Phase 10 showed what classic ML does on single transfers; Phase 11 looks at what it can't see: **the order of a customer's transfers** (deep learning), **the network of who pays whom** (graphs), and it makes the whole system **explainable, monitored and deployable**. Everything stays free (§21 "Everything free"). Two modules are left out on purpose: IoT (a bank has no sensors; forcing it would look artificial) and Open Data (already used in Phase 9). Digital transformation frames the report (Phase 12).
+
+### Docker comes in
+WSL2 is installed since task 10.1, so Docker Desktop's engine can run (free for personal and education use). Phase 11 uses it for two reasons: the new databases (Neo4j, MongoDB) start in one line each, and the bank needs images to go to the cloud.
+- **One image per service** (auth, ledger, fraud, notification, gateway, scoring-service), built from the jars with a small Java 17 runtime image; the frontend's production build (`npm run build`) served by **Caddy**, which also sends `/api` and `/auth` to the gateway (one address, so no CORS in production).
+- **`deploy/compose.yaml`**: the whole bank (MySQL, RabbitMQ, the services, Caddy) in one command, `docker compose up`. The same secrets as §17, from a `.env` file that is never committed (`.env.example` lists the names). Locally, the one-click scripts of §17 stay the way to develop; compose is the way to deploy and to start the bank on a new machine.
+- **`deploy/compose.data.yaml`**: Neo4j and MongoDB for Phase 11. Hadoop, Kafka and Spark stay in WSL as in Phase 10.
+- Images are pushed to the **GitHub Container Registry** (free for a public repository) by GitHub Actions.
+
+**New ports** (checked against the port map, added at task 11.1): Neo4j 7474 (browser) and 7687 (Bolt), MongoDB 27017, Caddy 8443 locally (443 in the cloud), Ollama 11434 (optional task).
+
+### New data the models have never seen (hold-out 2)
+Phase 10 used its test months once (task 10.15). Testing Phase 11's models on them again would not be fair: they are no longer unseen. So the generator (§21, same seed rules) produces **three new months after the old ones**, with two changes:
+- **Fraudsters adapt**: the share of each pattern changes, structuring moves its amounts just under the thresholds the models learned, and a new pattern appears (FAKE_INVOICE: a regular recipient's "new account" receives one large payment). Real fraud changes like this, and a good model should degrade gracefully, not collapse.
+- Normal behaviour shifts a little too (a salary raise, a new popular payee).
+These months are **hold-out 2**, opened once, in task 11.17, for every detector of Phases 10 and 11. They also feed the drift monitoring (below).
+
+### Deep learning (PyTorch, on the CPU)
+- **Sequences**: each transfer is described by the last 20 transfers of its sending account (amount, time gap, new recipient or not, hour…), oldest first. The sequence ends **before** the transfer being judged (same leakage rule as §21).
+- **LSTM**: reads the sequence and the current transfer and gives a fraud score. It can learn "three small tests, then a big one" without anyone writing that rule.
+- **Autoencoder**: trained on normal transfers only, it learns to rebuild them; a transfer it rebuilds badly is unusual. Unsupervised, compared with Isolation Forest (§22).
+- **CPU only**: this PC has no NVIDIA GPU, and the free cloud GPUs have usage limits (§21 rule). So the networks stay small, train on a sample measured first (time per epoch), and the report gives the training times. PyTorch is free (BSD licence).
+- Same rules as §22: chosen on validation months, tracked in MLflow, scored with the cost model.
+
+### Graphs: the network of who pays whom (social network analysis)
+- **Neo4j Community** (free) with its **Graph Data Science** library (the free community edition). Accounts are nodes; `PAID` relationships between them carry the number of transfers, the total and the first and last date. Built from the lake's clean zone, month by month.
+- Algorithms from the social networks course:
+  - **Weakly connected components** and **Louvain communities**: groups of accounts that pay each other a lot; a mule ring is a small, dense group with money flowing out quickly.
+  - **PageRank** and **degree**: accounts that collect from many others (a mule collects from many victims).
+  - **Fan-in / fan-out over short windows**: many senders → one account → one exit account within hours.
+- **Graph features** (community size, PageRank, number of distinct senders in 7 days, share of the community already confirmed as fraud) are computed **as of the end of the previous day**, so they never use the future, and are added to the best Phase 10 model. The report shows whether the network helps, and on which pattern (expected: MONEY_MULE).
+- A Neo4j Browser picture of one planted mule ring goes into the report.
+
+### NoSQL: three families, each where it fits
+The course covers several kinds of NoSQL database. The project uses three, each for the job it is good at, and the report compares them:
+
+| Family | Database | Used for | Why not MySQL |
+|---|---|---|---|
+| Key-value | Redis (Phase 10) | the latest features per account, read in under a millisecond | a scoring call can't wait for SQL joins |
+| Graph | Neo4j | who pays whom, rings, paths | "accounts within 3 payments of this one" is a single query in a graph, many self-joins in SQL |
+| Document | **MongoDB Community** (free) | one **case file** per flagged transfer: the transfer, its features, the model's reasons, the account's graph neighbourhood, the rules' answer | the content differs from case to case and is read as a whole; a fixed table would be half empty |
+
+MySQL stays the bank's source of truth: money is never stored in NoSQL.
+
+### Explanations (SHAP)
+- scoring-service also returns the **top 3 reasons** of a score, from SHAP values (how much each feature pushed the score up or down), in plain words: "amount 8× the usual", "new recipient", "03:00 at night".
+- Stored with the score in `model_scores` (a JSON column `reasons`) and in the MongoDB case file.
+- The staff alert page (task 7.26) gets a "Model's view" panel: score, model version and the three reasons, from a new endpoint `GET /api/fraud/alerts/{id}/model-view` (EMPLOYEE, ADMIN; 404 when the transfer had no model score). Staff see why, without reading code.
+
+### Monitoring and the feedback loop (MLOps)
+- **Drift**: a Prefect job compares each new month with the training months: **PSI** (population stability index) per feature and for the score itself. PSI over 0.2 is a warning in the run and in the report. Run on hold-out 2's months it should notice that fraudsters adapted.
+- **Feedback loop**: staff decisions (CONFIRMED_FRAUD, FALSE_POSITIVE) from the bank export (§21, pseudonymised) and new generated labels are added to the training data; a flow retrains the best model as a **challenger**.
+- **Champion / challenger**: the challenger replaces the current model (the champion) only if it costs less on the latest validation month, **and the user agrees** (a model change is a decision, not a side effect). The old version stays in MLflow, so going back is one setting.
+
+### Fairness check
+A fraud model may flag one group much more often without a reason linked to fraud. With the data the project has (birth year → age band, city, customer segment), the check compares per group: flag rate, false-positive rate and recall. A large gap is explained or fixed (for example a feature that stands in for age) and written down. A check, not a full fairness study: the report says what it covers and what it doesn't.
+
+### Hybrid mode: only if the shadow run says so
+Phase 10 had only `OFF` and `SHADOW`. If the shadow run (task 10.18) showed the model to be cheaper than the rules, Phase 11 adds `fraud.model.mode = HYBRID`: **the rules decide as before, and the model may only raise an ALLOW to REVIEW** (a person looks), never block and never lower the rules' answer. That keeps the risk small: the worst a wrong model does is extra reviews. The model call then is in the live path, so it gets a 100 ms budget inside the pre-check's 300 ms (§9); past that, the rules' answer alone is used. If the shadow run did not show a gain, this task is skipped and the report says why.
+
+### Cloud: a demo that costs nothing
+- **Azure for Students**: credit for students with no card, through the school's email (the user creates the account; §21 allows student offers). One Linux VM runs `deploy/compose.yaml` (the bank, scoring-service, Caddy); Hadoop, Kafka, Neo4j and the training stay on the PC, which is where the big data work happens. The cloud copy is the demo the jury can open.
+- **The credit is limited**, so: an Azure **budget alert** (email at 25 % and 75 % of the credit), **auto-shutdown** every night, and the VM **deallocated** (stopped and not billed for compute) between demos. A start script brings it back in a few minutes. The report gives the measured cost per day running.
+- **HTTPS** by Caddy with a free Let's Encrypt certificate on the VM's free Azure DNS name (`<name>.<region>.cloudapp.azure.com`); only ports 443 and 80 (for the certificate) open to everyone, SSH by key only.
+- **Demo data only**: the cloud bank holds generated customers, never a real person's data.
+
+### Local assistant (optional, last)
+If time is left: **Ollama** (free) with a small open model (free licence, chosen at the task) on this PC writes a short summary of a case file for staff ("3 transfers to new recipients within 20 minutes, 8× the usual amount, the receiving account belongs to a 5-account ring"). Only facts from the case file go in, and the summary is shown as a draft next to the facts, never as a decision. On a CPU it takes some seconds: fine for a summary, not for the pre-check. Skipped if the PC is too slow or time is short; nothing else depends on it.
+
+### What Phase 11 hands to Phase 12
+The second comparison table (on hold-out 2: rules, Phase 10's best, LSTM, autoencoder, graph-enhanced model, hybrid if built), the drift results, the fairness check, the NoSQL comparison, the cloud demo address and its cost, and `docs/results/phase-11.md`.
+
+---
+
+## 24. The PFE: Report, Slides and Defense (Phase 12)
+
+Phases 1–11 built the work; Phase 12 turns it into a master's final project the jury can read, see and question. Everything stays free (§21 "Everything free").
+
+### The report is the user's own writing
+A PFE certifies what the **student** can do. So the report's text, its reasoning and its conclusions are written by the user. Claude's part: explaining, checking numbers against the results, reviewing drafts (clarity, structure, missing steps), making figures from the result files, and playing the jury. **Before writing starts, the user reads the school's rules on AI tools** and follows them, including any required statement of how AI was used. If the rules say nothing, the report says plainly in its introduction which tools helped and how.
+
+### One source for every number
+Every number, table and chart in the report and the slides comes from **one script** (`report/build_figures.py`) that reads `docs/results/` and MLflow and writes `report/figures/` (PNG/PDF charts and LaTeX tables). Nothing is copied by hand. If a result changes, the script runs again and the report follows. A check lists every number in the report's text and compares it with the script's output.
+
+### Tools (all free)
+- **The school's template first**, in whatever format it gives. If there is none: **LaTeX** with MiKTeX on this PC (free; not Overleaf's free plan, whose compile time limit a long report can pass), in `report/`.
+- **Zotero** (free) for references; BibTeX export into the report.
+- **draw.io** (diagrams.net desktop, free) for architecture diagrams, saved as `.drawio` plus PDF in `report/diagrams/`.
+- **Slides**: LaTeX Beamer, or LibreOffice Impress if the school prefers PowerPoint-like files (it reads and writes `.pptx`).
+- **Language**: the one the school asks for (usually French for the report), with the abstracts the school requires (often French, English and Arabic).
+
+### Report outline (to adapt to the school's template)
+1. **General introduction**: digital transformation in banking (the module), fraud as a cost, the question of the PFE, the contributions, the plan.
+2. **Context and objectives**: card and transfer fraud in Morocco and in general, what a bank needs (catch fraud, few false alarms, fast answers, explain decisions, protect personal data), the method and the planning (a Gantt chart of the real phases and dates, from `git log`).
+3. **State of the art**: rule-based detection, classic ML on tables, imbalance, deep learning on sequences, graph-based detection, streaming architectures, explainability. Each part ends with what the project takes from it.
+4. **The banking platform** (Phases 1–8), short: architecture, double-entry ledger, the fraud service and its rules, events, tests and load results. It shows the models run on a real system, not on a CSV file.
+5. **The data**: why generated data, calibration from open data, the fraud patterns, privacy, exploration and statistical tests (Phase 9).
+6. **The big data architecture**: WSL2, HDFS lake, Kafka bridge and replayer, Spark batch and streaming features, the feature store, training/serving skew (Phase 10).
+7. **Models and experiments**: the detectors, the fair-comparison rules, the cost model, results on the test months, then on hold-out 2 with adapted fraud, deep learning, graphs (Phases 10–11).
+8. **Production**: scoring-service, shadow mode (and hybrid if built), explanations, drift, feedback loop, fairness, cloud demo (Phases 10–11).
+9. **Conclusion and perspectives**: the answer to the question with its numbers, the limits (generated data above all), what a real bank would do next.
+- Annexes: the data contract, the feature list, the full result tables, the BPMN diagrams, the privacy table.
+
+### State of the art: only real, read sources
+Every reference in the report is one the user found and read (at least its abstract, method and results), and is in Zotero with a link or DOI. Claude may suggest where to search (Google Scholar, arXiv, publishers' sites) and explain a paper the user brings, but **never adds a reference from memory**: a reference that doesn't exist, or doesn't say what the report claims, is one of the worst things a jury can find.
+
+### The defense
+- **Length**: the school's (often 20 minutes of talk, then questions). About one slide per minute.
+- **Slides**: the problem, the platform in one picture, the data, the architecture, the main result tables, one live demo, the limits, the conclusion. Numbers from `report/figures/`.
+- **Demo with three safety nets**: the cloud demo (§23) started that morning; the bank on the laptop with compose as the first fallback; the 5-minute video (task 8.5, updated) as the last. The demo follows a written script and is timed.
+- **Questions**: a list of likely jury questions with short answers (why generated data, why these metrics, leakage, imbalance, why not deep learning everywhere, cost model choices, privacy, what if fraudsters adapt, scalability, ethics). Mock defenses with Claude as the jury.
+- After the defense, the cloud VM is deallocated (§23) and the repository gets a `v1.0` tag.

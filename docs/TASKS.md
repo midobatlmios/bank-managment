@@ -24,7 +24,12 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 | 5. Fraud | 5.1 – 5.11 | ☑ |
 | 6. Measure | 6.1 – 6.12 | ☑ |
 | 7. Frontend | 7.1 – 7.30 | ☑ |
+| 7B. Dashboards and design | 7B.0 – 7B.16 | ☐ |
 | 8. Polish | 8.1 – 8.5 | ☐ |
+| 9. Data foundation | 9.1 – 9.17 | ☐ |
+| 10. Big data and ML | 10.1 – 10.19 | ☐ |
+| 11. Deep learning, graphs, cloud | 11.1 – 11.21 | ☐ |
+| 12. The PFE | 12.1 – 12.13 | ☐ |
 
 ---
 
@@ -811,6 +816,107 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 
 ---
 
+# Phase 7B — Dashboards and design
+
+Phase 7 made every feature work; this phase makes the app pleasant to use and to show (§15 "Second round"). Same rules as Phase 7: one screen or one piece of plumbing per task, tests with every task, `npm run check` in `frontend/`. Tasks that change a backend file or a script (7B.0, 7B.6, 7B.7, 7B.12, 7B.13, 7B.15) also need `mvn verify`. Every page task is checked live in the browser too.
+
+## Foundation
+
+### [ ] 7B.0 The whole app in one click
+- `start-bank.ps1` ("Start Bank") also starts the frontend (Vite on 5173, hidden, its pid remembered; `npm install` first only when `node_modules` is missing or older than `package-lock.json`) and opens the browser on the login page once the gateway answers. `stop-bank.ps1` ("Stop Bank") stops it too, with its child processes (npm starts node under it).
+- Faster start: measure it first (nothing running, plugged in, 3 runs). Then try class data sharing for the five services (AppCDS: a cache of loaded classes, made once after each build) and keep it only if it saves at least 20 %.
+- **Refs:** §17
+- **Done when:** with nothing running, one double-click on "Start Bank" ends with the login page open in the browser and a login works; one double-click on "Stop Bank" leaves ports 3306, 5672, 8080–8084, 9411, 1025 and 5173 all closed; the start times before and after are written in §17.
+
+### [ ] 7B.1 Charts
+- Add `@mui/x-charts`. A shared `ChartCard` (title, loading skeleton, empty text, error text) and a text summary next to each chart. Chart colours come from the theme.
+- **Refs:** §15 "Second round"
+- **Done when:** tests show a `ChartCard` in its four states (loading, empty, error, data), the data one drawing a small line chart from an MSW answer.
+
+### [ ] 7B.2 Split the bundle
+- Load each page with `React.lazy` + `Suspense` (one shared page skeleton while it loads); the charts library only with the pages that use it.
+- **Refs:** §15 "Second round"
+- **Done when:** `npm run build` prints no chunk-size warning, and the login page loads no back-office or chart code (checked in the browser's network list).
+
+### [ ] 7B.3 Design pass
+- One theme file (colours, type scale, spacing, shape). A `PageHeader` (title, help line, main action), skeleton loading, one empty-state style, used on every page.
+- **Refs:** §15 "Second round"
+- **Done when:** every page uses `PageHeader` and the shared loading and empty states (a test lists the routes and checks each one), and the demo checklist still passes by eye.
+
+### [ ] 7B.4 Dark mode
+- Follows the computer's setting; a switch in the top bar overrides it, kept in `localStorage`. Charts and status colours stay readable in both.
+- **Refs:** §15 "Second round"
+- **Done when:** tests: the system setting is followed, the switch wins, and the choice survives a reload; checked live on the dashboard and a statement.
+
+### [ ] 7B.5 Phone layout
+- Below 600 px: the side menu becomes a drawer, wide tables become one card per row (customer pages first, then the back office).
+- **Refs:** §15 "Second round"
+- **Done when:** steps 4 and 6 of `docs/DEMO.md` work at 375 px wide in the browser with no sideways scrolling.
+
+## Numbers from the server
+
+### [ ] 7B.6 Balance history endpoint
+- `GET /api/accounts/{id}/balance-history?days=90` in ledger-service: the balance at the end of each bank day, from the postings with one grouped query (§8 Accounts). Owner or staff; anyone else gets a 404 like an unknown account.
+- **Refs:** §8 Accounts, §3 Core rules (rule 7, time)
+- **Done when:** integration tests: each day's value equals the statement's last `balanceAfter` of that day; empty days repeat the day before; a day around midnight lands on the right bank day; another customer gets a 404. Timed on demo account 810 (about 15,500 postings) and the time written in the task's commit message.
+
+### [ ] 7B.7 Monthly summary endpoint
+- `GET /api/accounts/{id}/monthly-summary?months=12`: money in, money out and number of postings per calendar month, zero-filled (§8 Accounts).
+- **Refs:** §8 Accounts
+- **Done when:** integration tests: the totals equal the sums of the statement for each month (credits and debits apart, reversals included), months with nothing are 0, and 0 or 25 months is a 400.
+
+## Dashboards
+
+### [ ] 7B.8 Customer dashboard: balances
+- On the customer home: the total of all accounts at the top, and on each account card its balance over 90 days (7B.6). The statement page shows the same chart for its account.
+- **Refs:** §15 "Second round"
+- **Done when:** for demo customer 0796, the chart's last point equals the card's balance and three days picked by hand match MySQL.
+
+### [ ] 7B.9 Customer dashboard: activity
+- Money in and out per month (7B.7, bar chart), the latest 5 transfers with their status, and a banner when an alert waits for "Was this you?".
+- **Refs:** §15 "Second round"
+- **Done when:** in the browser, a new transfer appears in the latest five and in this month's bar after a reload; the banner shows for an open alert and is gone once it is answered.
+
+### [ ] 7B.10 Staff dashboard
+- The back-office home shows tiles for what waits for this person: KYC to review, cash approvals (not your own requests), held transfers, open alerts by severity. Each tile links to its page; a tile shows only if the person's role may open that page (§15 menu rule). Fetched again every 30 s.
+- **Refs:** §15 "Second round", §15 back-office shell
+- **Done when:** live, each tile's count equals the number on its page; a new KYC signup shows on the tile within 30 s.
+
+### [ ] 7B.11 Admin dashboard
+- Charts from `/api/admin/stats` (completed volume per day for 30 days, transfers by status, accounts per product) and `/api/fraud/stats` (alerts by severity and status, false-positive rate, top rules); the last reconciliation run with a link to the list.
+- **Refs:** §8 Journal and admin, §9 (fraud stats)
+- **Done when:** in the browser, the volume of three days picked by hand matches MySQL and the alert counts match the Fraud alerts page.
+
+## Gaps left by Phase 7
+
+### [ ] 7B.12 Notification links
+- `GET /api/transfers/by-reference/{reference}` in ledger-service, and the route `/transfers/ref/{reference}` that uses it; `/alerts/{alertId}` opens the customer's alerts page with that alert marked. The notification links (§10) point to these.
+- **Refs:** §8 Transfers, §10, §15 Notifications
+- **Done when:** opening each kind of customer notification from the inbox lands on a real page (no 404), checked live; another customer's reference is a 404 (test).
+
+### [ ] 7B.13 Reactivate a product
+- `GET /api/products?includeInactive=true` and `PUT /api/products/{id}/activate` (ADMIN); the products admin page lists inactive products and has Reactivate.
+- **Refs:** §8 Products
+- **Done when:** in the browser, a deactivated product is reactivated and shows again on the public products list.
+
+### [ ] 7B.14 Edit my profile
+- An Edit form on `/profile` for `PUT /api/users/me`: after KYC is VERIFIED, name and date of birth are read-only (the form says why); field errors from the server land under their fields.
+- **Refs:** §7 (users API), §15 Profile
+- **Done when:** in the browser, a changed phone number shows after a reload and in MySQL; a verified customer can't change their name (test).
+
+### [ ] 7B.15 Service health
+- Gateway route `/api/admin/health/{service}` → that service's `/actuator/health` (status only, §15 "Second round"); a health panel on the admin dashboard (UP / DOWN per service, asked every 30 s).
+- **Refs:** §15 "Second round", §3 (gateway)
+- **Done when:** with the bank running all five show UP; stop the notification service and its tile turns DOWN within 30 s while the others stay UP.
+
+## Finish
+
+### [ ] 7B.16 Demo again, with screenshots
+- Update `docs/DEMO.md` for the dashboards and run it again, once at 375 px wide too. Save screenshots of the main screens (light and dark) in `docs/screenshots/` for the README (8.1).
+- **Done when:** the demo passes on both sizes and the screenshots exist.
+
+---
+
 # Phase 8 — Polish
 
 ### [ ] 8.1 README
@@ -832,3 +938,436 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 ### [ ] 8.5 Demo
 - Script and record a 5-minute demo video (signup → KYC → deposit → transfer → fraud hold → resolve → reconciliation → load-test numbers).
 - **Done when:** the video exists and is linked in the README.
+
+---
+
+# Phase 9 — Data foundation
+
+The first phase of the master's project (PFE): the data that Phase 10's models will learn from (§21). It follows trimester 1: Python, statistics, pre-processing, data visualisation, BPM, open data.
+
+Rules for this phase:
+- Python-only tasks are checked with `pytest` and `ruff check` in `data/` (locally and in CI); `mvn verify` only when a task changes Java code or a bank script (9.7, 9.8).
+- Tasks marked **(you lead)** are yours to write: they are what the jury will question you on. Claude explains, reviews and helps, but doesn't write them for you.
+- Nothing big runs without a measurement first: a small run, its time, disk and memory, then the user's OK.
+
+## Setup
+
+### [ ] 9.1 Python project
+- `data/` with the `bankdata` package, `tests/`, `notebooks/`, `out/`; `data/.venv` and `data/out/` git-ignored; `requirements.txt` with pinned versions (pandas, pyarrow, numpy, scipy, scikit-learn, imbalanced-learn, prefect, matplotlib, seaborn, jupyter, SQLAlchemy + PyMySQL, PyYAML, pytest, ruff); `data/README.md` (how to create the venv and run the checks). Pick the Python version first (§21: the newest one the libraries ship wheels for). A second GitHub Actions job runs `pytest` and `ruff check`.
+- **Refs:** §21 "Where it lives", §13 (CI)
+- **Done when:** `pip install -r requirements.txt` installs with no compiling; a smoke test writes and reads back a small Parquet file with a `decimal(19,2)` column; both checks pass locally and in GitHub Actions.
+
+### [ ] 9.2 Data contract
+- `bankdata/schema.py`: the five tables of §21 (columns, types, which can be null, allowed values) and `validate(frame, table)`.
+- **Refs:** §21 "One data contract"
+- **Done when:** tests: a valid table passes; a missing column, a float amount, a negative amount, an unknown status, a time without a zone, and `is_fraud` true with no pattern each fail with a clear message.
+
+### [ ] 9.3 Open data calibration (you lead)
+- Find usable figures (Bank Al-Maghrib payment statistics, HCP population and income) and write them into `data/calibration.yaml` (segments, income bands, transfers per month, amount ranges, hours, and the cost model's numbers: staff cost of one alarm, cost of a held good transfer) with `docs/data/SOURCES.md` (link, date read, which number it gave).
+- **Refs:** §21 "The generator", "Money, not only accuracy"
+- **Done when:** every number in `calibration.yaml` has a line in `SOURCES.md`, either a source or the word "assumption" with a reason; a test loads the file and checks it is complete.
+
+## The data
+
+### [ ] 9.4 Generator: normal customers
+- `bankdata/generate.py`: customers, accounts and a year of normal activity from `calibration.yaml` (salary, bills, rent, regular contacts, cash deposits and withdrawals, daily and monthly rhythm), one month at a time to Parquet, one seed.
+- **Refs:** §21 "The generator", "One data contract"
+- **Done when:** tests: output passes `validate`; same seed → identical files; no account below zero; money in = money out across all accounts. A run of 100,000 transfers is measured (time, disk, peak memory) and written in `docs/results/phase-9.md`.
+
+### [ ] 9.5 Generator: fraud patterns
+- ACCOUNT_TAKEOVER, MONEY_MULE and STRUCTURING planted on top of normal activity (§21 table), labelled with `is_fraud` and `fraud_pattern`; rate set in the calibration (default 0.5 %).
+- **Refs:** §21 "The generator"
+- **Done when:** tests: each pattern on its own shows its signs (takeover: large amounts to new recipients within an hour; mule: many senders in, money out within hours; structuring: amounts just under a threshold); the overall fraud rate is within 10 % of the setting; the rules of 9.4 still hold.
+
+### [ ] 9.6 The full run
+- Use the 100,000 measurement to estimate the full run (target 5 million transfers) and tell the user the time and disk use; run it only after their OK, plugged in, with the bank stopped.
+- **Refs:** §21 "The generator" (size)
+- **Done when:** the files exist in `data/out/generated/`, every month passes `validate`, and the real time, disk use and peak memory are in `docs/results/phase-9.md`.
+
+### [ ] 9.7 Export from the bank, pseudonymised
+- MySQL user `analytics_reader` (SELECT only on the needed tables of `ledger_db` and `fraud_db`; the SQL in `scripts/`, password from `ANALYTICS_DB_PASSWORD`, added to `.env.example`); `bankdata/export.py` writes the same tables with `source = bank`, labels from resolved alerts, pseudonymised as §21 says (keyed hash with `ANALYTICS_PSEUDO_KEY`, also added to `.env.example`; birth year only; descriptions masked or dropped). `docs/data/PRIVACY.md` lists every exported column, why it is needed and how it is protected.
+- **Refs:** §21 "Export from the bank", "Privacy (pseudonymised export)", §17
+- **Done when:** the export of the dev database passes `validate`; tests: no column outside `PRIVACY.md` is written, the same customer gets the same pseudonym in every table, a different key gives different pseudonyms, and a description with a name and a phone number comes out masked; its transfer count and total amount per status equal MySQL's (checked by a query written in the task); the user cannot write (an INSERT is refused); `mvn verify` passes.
+
+### [ ] 9.8 A sample through the real bank
+- A script replays about 5,000 generated transfers (some fraud of each pattern) through the gateway with demo customers (§17 Demo data), then exports them (9.7). `bankdata/cost.py` (§21 cost model) counts what the current rules cost on that sample.
+- **Refs:** §21 "Why the bank's own data is not enough", "Money, not only accuracy", §17 (Demo data)
+- **Done when:** every replayed transfer ends in a final status; reconciliation is OK afterwards; the exported rows match the generated ones (accounts mapped, amounts, order); tests of `cost.py` on small hand-made cases (worked out by hand); how many planted frauds the current rules held or blocked, their precision and recall, and their cost in MAD (missed fraud amounts + false alarms) are written in `docs/results/phase-9.md` (a first look at the rules' weak spots, and the baseline every model will be compared to).
+
+## Understanding it
+
+### [ ] 9.9 Exploration notebook (you lead)
+- `notebooks/01-exploration.ipynb` on the generated data and the bank export: descriptive statistics, distributions (amounts, hours, days), fraud vs normal, each pattern, outliers, correlations, with a short written conclusion under each chart.
+- **Refs:** §21 (statistics and data visualisation modules)
+- **Done when:** the notebook runs from top to bottom with `jupyter nbconvert --execute`, and it answers in words: the fraud rate per pattern, which signs separate fraud from normal, and how the generated data differs from the bank's real data.
+
+### [ ] 9.10 Statistical tests (you lead)
+- `notebooks/02-statistical-tests.ipynb`: fraud vs normal (Mann-Whitney U with effect size for numbers, chi-square with Cramér's V for categories), generated vs real bank data (Kolmogorov-Smirnov on amounts and hours), on a fixed-seed sample of 100,000 rows.
+- **Refs:** §21 "Statistical tests"
+- **Done when:** each test has its question, why this test fits, the result and its meaning in one or two sentences (including "significant but too small to matter" where that is the case); the notebook runs from top to bottom.
+
+### [ ] 9.11 BPMN of three workflows (you lead)
+- KYC review, cash operation with four-eyes approval, fraud alert review, in `docs/bpmn/` (`.bpmn` + `.png`).
+- **Refs:** §21 "Workflows (BPM)", §7, §8, §9
+- **Done when:** the three diagrams exist; each task, gateway and end state is checked against DESIGN together (nothing the API doesn't do, nothing it does missing).
+
+## Ready for Phase 10
+
+### [ ] 9.12 Features
+- `bankdata/features.py`: the first feature set of §21, computed point in time.
+- **Refs:** §21 "Features (point in time)"
+- **Done when:** tests on small hand-made tables: each feature equals the value worked out by hand; a leakage test changes a later transfer and checks that no earlier transfer's features change; features for the 5 million rows are computed and their time written in `docs/results/phase-9.md`.
+
+### [ ] 9.13 Pre-processing choices (you lead)
+- In `notebooks/03-preprocessing.ipynb`: missing values, outliers, scaling, encoding, which features to keep and why. The chosen steps go into `bankdata/preprocess.py`.
+- **Refs:** §21 "Features (point in time)", "Training data"
+- **Done when:** each choice has a sentence of reason in the notebook; `preprocess.py` has a test per step; the notebook runs from top to bottom.
+
+### [ ] 9.14 Training sets
+- `bankdata/datasets.py`: split by time (train / validation / test months), then the three imbalance options on the training set only (class weights, undersampling, SMOTE), saved to `data/out/datasets/`.
+- **Refs:** §21 "Training data"
+- **Done when:** tests: no test month in train; every test row is later than every train row; the validation and test fraud rates are untouched; resampling never touches validation or test.
+
+### [ ] 9.15 Dashboard
+- `analytics_db` (its own MySQL user), `bankdata/summaries.py` filling the summary tables from the Parquet files, Metabase with one dashboard: volume per day, fraud rate per pattern, per hour and per segment, amount bands. How to start Metabase is in `data/README.md`.
+- **Refs:** §21 "Dashboard"
+- **Done when:** the dashboard shows the generated data; three numbers picked by hand equal the same numbers computed in pandas; running `summaries.py` twice gives the same tables.
+
+### [ ] 9.16 The whole pipeline as one Prefect flow
+- `bankdata/flow.py`: generate → validate → features → training sets → summaries as Prefect tasks, with the settings as flow parameters, one retry per step, later steps stopped when a step fails, and steps skipped when their inputs haven't changed. `data/README.md` says how to run it and how to open the Prefect UI (port checked against the port map first).
+- **Refs:** §21 "The pipeline as a workflow (Prefect)"
+- **Done when:** `python -m bankdata.flow` on a small size runs every step without a Prefect server (also in CI); a test makes validation fail and checks that features and training sets are not written; a second run with nothing changed skips every step; one full run is shown in the Prefect UI and a screenshot saved in `docs/screenshots/`.
+
+### [ ] 9.17 Phase summary
+- Finish `docs/results/phase-9.md`: data sizes, fraud rate per pattern, generation and feature times, the main findings of 9.9 and 9.10, what 9.8 showed about the rules (with their cost in MAD), the privacy choices of 9.7, and the open questions for Phase 10.
+- **Done when:** someone who did not follow Phase 9 understands from this file what data exists, how it was made and what it shows.
+
+---
+
+# Phase 10 — Big data and machine learning
+
+The heart of the PFE: rules vs machine learning, on big data, with a model running live in shadow mode (§22). It follows trimester 2: Hadoop ecosystem, Spark, ML algorithms, data and text mining, NLP.
+
+Rules for this phase:
+- Same as Phase 9: `pytest` and `ruff check` in `data/` (and in `scoring-service/`); `mvn verify` only for tasks that change Java code or a bank script (10.17, 10.18). Tasks marked **(you lead)** are yours to write.
+- Spark jobs have tests in local mode; the runs that go into the report are on YARN.
+- **The test months are touched once**, in task 10.15. Before that, every choice uses the validation months.
+- Nothing big runs without a small measured run first and the user's OK.
+
+## Platform
+
+### [ ] 10.1 WSL2 and Ubuntu
+- The user installs WSL2 with Ubuntu (`wsl --install -d Ubuntu`, admin, restart). Then `.wslconfig` (mirrored networking, 12 GB, 8 processors), JDK 17 and Python inside Ubuntu, the new ports added to the port map, and a "Data platform" part in §17 (what is installed where, how to start it).
+- **Refs:** §22 "Where the big data tools run: WSL2"
+- **Done when:** a small web server started in Ubuntu answers on `localhost` from Windows, and the bank's gateway (8080) answers from Ubuntu; `wsl --shutdown` then a new start keeps the settings.
+
+### [ ] 10.2 Hadoop: HDFS and YARN
+- Hadoop 3 in pseudo-distributed mode (replication 1), `scripts/start-data.ps1` / `stop-data.ps1` (started only if their port is closed, like Start Bank).
+- **Refs:** §22 "The Hadoop ecosystem", ports table
+- **Done when:** a Parquet file from Phase 9 is put into HDFS from Windows and read back identical (same checksum); YARN runs Hadoop's example `pi` job and it shows in the 8088 UI; Stop leaves ports 9000, 9870 and 8088 closed.
+
+### [ ] 10.3 Kafka and Redis
+- Kafka in KRaft mode (one broker) and Redis in Ubuntu, added to the start/stop scripts; topics `bank.transfers` and `bank.fraud` (6 partitions, keyed by sending account, 7 days).
+- **Refs:** §22 "Streams: Kafka", "Features: batch and streaming"
+- **Done when:** a Python script on Windows writes 1,000 keyed messages and reads them back, each account's messages in order; Redis answers `PING` from Windows; Stop leaves 9092, 9093 and 6379 closed.
+
+### [ ] 10.4 Spark
+- Spark with PySpark in Ubuntu, the Kafka connector, `spark-submit` to YARN; one test setup for local mode in `data/spark/tests/`.
+- **Refs:** §22 "The Hadoop ecosystem"
+- **Done when:** one job counts the Phase 9 transfers in HDFS on YARN, and the count equals the pandas count; the same job passes as a local-mode test.
+
+## The lake
+
+### [ ] 10.5 Lake zones and tables
+- `/lake/raw`, `/lake/clean`, `/lake/features`; a job loads Phase 9 output into raw, validates it into clean (the §21 contract in Spark), and declares Spark SQL tables over clean.
+- **Refs:** §22 "The Hadoop ecosystem", §21 "One data contract"
+- **Done when:** a broken file stays in raw with the reason logged and never reaches clean (test); SQL on the tables gives the same totals per month as pandas; the load time of the full data on YARN is written in `docs/results/phase-10.md`.
+
+### [ ] 10.6 Batch features in Spark
+- `data/spark/features.py`: Phase 9's features with window functions, written to `/lake/features`.
+- **Refs:** §22 "Features: batch and streaming", §21 "Features (point in time)"
+- **Done when:** on a sample, every feature equals the pandas one from 9.12 (test); the leakage test of 9.12 passes on the Spark code too; the full run's time on YARN is written down next to the pandas time.
+
+## Streams
+
+### [ ] 10.7 RabbitMQ → Kafka bridge
+- `data/bridge/`: queue `data.bridge` bound to the transfer and fraud events, written to Kafka, RabbitMQ acknowledged only after Kafka confirmed; duplicates removed downstream by `eventId`.
+- **Refs:** §22 "Streams: Kafka", §5.5, §11
+- **Done when:** with the bank running, 100 transfers all arrive in `bank.transfers`; stopping Kafka in the middle, then starting it again, loses none of them (some may arrive twice, and the downstream count without duplicates is exactly 100).
+
+### [ ] 10.8 Replayer
+- `data/replay/`: generated transfers from the lake into Kafka at a chosen speed, keyed by account, in time order per account.
+- **Refs:** §22 "Streams: Kafka"
+- **Done when:** one generated month replayed at a set speed arrives complete (count equal), each account's transfers in order (test); the highest rate reached on this PC is written down.
+
+### [ ] 10.9 Streaming features into Redis
+- Spark Structured Streaming from Kafka: the per-account and per-recipient windows of 10.6, 10-minute watermark, written to Redis; late events counted.
+- **Refs:** §22 "Features: batch and streaming"
+- **Done when:** after a replayed month, the Redis features of 100 random accounts equal the batch features at the same moment (skew test); the delay between a transfer entering Kafka and its effect in Redis is measured (p50, p95) and written down.
+
+## Detection
+
+### [ ] 10.10 Rules baseline at scale
+- `bankdata/rules.py`: the five rules of §9 in Python, run on the validation months, scored with the cost model.
+- **Refs:** §22 "Detectors compared" (1), §9 Rules, §21 cost model
+- **Done when:** on the sample of 9.8, every Python decision equals the Java one (test); the rules' precision, recall, PR-AUC and cost on the validation months, per pattern, are in `docs/results/phase-10.md`.
+
+### [ ] 10.11 Descriptions and NLP (you lead)
+- The generator adds descriptions (French, English, Darija in Latin letters) with a noisy fraud signal (§22); a notebook builds TF-IDF + Logistic Regression and tests whether words add to the other features.
+- **Refs:** §22 "Descriptions for NLP", "Detectors compared" (5)
+- **Done when:** a test checks the noise (fraud words appear in some normal transfers, and some fraud has none); the notebook shows the text model alone and added to the features, on validation months, with a written conclusion.
+
+### [ ] 10.12 Segments and anomalies (you lead)
+- K-Means customer segments (choice of k explained), the segment as a feature; Isolation Forest as an unsupervised detector.
+- **Refs:** §22 "Detectors compared" (2, 6)
+- **Done when:** the notebook describes each segment in words, compares the found segments with the generator's real ones, and gives Isolation Forest's precision, recall, PR-AUC and cost on validation months.
+
+### [ ] 10.13 Supervised models (you lead)
+- MLflow set up (local, SQLite, 5000); Logistic Regression, Random Forest and XGBoost, each with the three imbalance options; settings and threshold chosen on validation months by cost.
+- **Refs:** §22 "Detectors compared" (3), "Rules for a fair comparison"
+- **Done when:** every run is in MLflow with its settings, metrics and model; the notebook explains each choice in a sentence; the best model of each kind is registered with a version; no code reads the test months (a test checks the loader refuses them before 10.15).
+
+### [ ] 10.14 Spark MLlib at scale
+- Gradient-boosted trees in Spark MLlib on the full training months, on YARN; compared with XGBoost from 10.13.
+- **Refs:** §22 "Detectors compared" (4)
+- **Done when:** the MLlib model is in MLflow; training time and validation results of MLlib and scikit-learn/XGBoost are side by side in `docs/results/phase-10.md`, with a sentence on when each is the better choice.
+
+### [ ] 10.15 The final comparison
+- Unlock the test months once and score every detector (rules, Isolation Forest, LR, RF, XGBoost, MLlib, best + text) with the settings fixed on validation.
+- **Refs:** §22 "Rules for a fair comparison"
+- **Done when:** the comparison table (precision, recall, PR-AUC, cost in MAD, time per transfer; overall and per pattern) is in `docs/results/phase-10.md`, produced by one script that can be run again and gives the same numbers; the date the test months were unlocked is written down.
+
+## Live
+
+### [ ] 10.16 scoring-service
+- `scoring-service/` (FastAPI, 8085): `POST /internal/score`, service key, model version from MLflow, features from Redis plus the request; `featuresFresh: false` when Redis is down. A k6 script for its speed.
+- **Refs:** §22 "Serving: scoring-service", §6.2
+- **Done when:** tests: a call without the key is 401; the score equals the model's score on the same features computed offline; Redis down still gives an answer; k6 shows p95 under 50 ms (number written down).
+
+### [ ] 10.17 Shadow mode in fraud-service
+- `fraud.model.mode` (`OFF` default, `SHADOW`), the scoring call after the pre-check's answer on its own small pool (queue 1,000, 300 ms timeout, circuit breaker), Flyway migration for `model_scores`, metrics `model.shadow{result}`.
+- **Refs:** §22 "Shadow mode in fraud-service", §9
+- **Done when:** tests: in `OFF` scoring-service is never called; in `SHADOW` the pre-check's answer and timing are the same as in `OFF` with scoring-service slow (2 s) or down; a full queue skips and counts; each scored check has one `model_scores` row; `mvn verify` passes.
+
+### [ ] 10.18 The shadow run
+- With the bank, the bridge, streaming features, Redis and scoring-service running in `SHADOW`: replay generated behaviour (with planted fraud) through the real bank. Size measured on 1,000 first, then agreed with the user.
+- **Refs:** §22 "Shadow mode in fraud-service", task 9.8
+- **Done when:** reconciliation is OK; nearly every check has a model score (skipped ones counted); rules and model are compared on the same transfers with the cost model, and the effect of features that were not fresh yet is shown; written in `docs/results/phase-10.md`; `mvn verify` passes if any script of the bank changed.
+
+## Finish
+
+### [ ] 10.19 Flow and phase summary
+- The Prefect flow of 9.16 extended: load the lake, batch features, train, evaluate on validation. `docs/results/phase-10.md` finished.
+- **Refs:** §22 "What Phase 10 hands to Phase 11", §21 "The pipeline as a workflow (Prefect)"
+- **Done when:** one command runs the flow on a small size without errors (also in CI, local mode); someone who did not follow Phase 10 understands from `phase-10.md` the main result, how it was measured, its limits, and what Phase 11 should try.
+
+---
+
+# Phase 11 — Deep learning, graphs, NoSQL and cloud
+
+What classic ML can't see (the order of transfers, the network of payments), plus explanations, monitoring and a cloud demo (§23). It follows trimester 3: deep learning, social networks, NoSQL, cloud computing.
+
+Rules for this phase:
+- Same as Phases 9–10: `pytest` and `ruff check` for Python; `mvn verify` for tasks that change Java code, a bank script or the frontend's API use (11.1, 11.2, 11.11, 11.12, 11.16), and `npm run check` for the frontend task (11.12). Tasks marked **(you lead)** are yours to write.
+- **Hold-out 2 is opened once**, in task 11.17. Before that, every choice uses validation months.
+- Anything that costs cloud credit is started only with the user's OK, and stopped after.
+
+## Docker
+
+### [ ] 11.1 Images
+- Docker Desktop (WSL2 backend; the user installs it if it isn't working yet). One image per service and for scoring-service, the frontend build served by Caddy (`/api` and `/auth` to the gateway); GitHub Actions builds them and pushes to the GitHub Container Registry. New ports added to the port map.
+- **Refs:** §23 "Docker comes in"
+- **Done when:** every image builds in CI and is under the size written in the task (measured on the first build); each starts and answers its health check; `mvn verify` passes.
+
+### [ ] 11.2 The whole bank in compose
+- `deploy/compose.yaml` (MySQL, RabbitMQ, the five services, scoring-service, Caddy), secrets from `.env`; `deploy/compose.data.yaml` (Neo4j, MongoDB). The README (8.1) gets the compose way next to the one-click scripts.
+- **Refs:** §23 "Docker comes in", §17
+- **Done when:** on a machine state with nothing running, `docker compose up` gives a working bank on `https://localhost:8443`; the e2e `.http` files pass against it; `docker compose down` then `up` keeps the data (volumes); `mvn verify` passes.
+
+## Deep learning
+
+### [ ] 11.3 Hold-out 2: adapted fraud
+- The generator makes three months after the old ones: changed pattern shares, structuring under the learned thresholds, the new FAKE_INVOICE pattern, a small shift in normal behaviour. Loaded into the lake; locked like the test months.
+- **Refs:** §23 "New data the models have never seen"
+- **Done when:** tests: the new months pass `validate`, FAKE_INVOICE shows its signs, the pattern shares differ as configured; the loader refuses hold-out 2 before task 11.17.
+
+### [ ] 11.4 Sequence dataset
+- PyTorch `Dataset` of the last 20 transfers per sending account before each transfer (padded when shorter), from the lake's features.
+- **Refs:** §23 "Deep learning"
+- **Done when:** tests on hand-made accounts: the sequence is the 20 earlier transfers in order, never the current or a later one (leakage test), and short histories are padded and masked; one epoch's time on the sample is measured and written down.
+
+### [ ] 11.5 LSTM (you lead)
+- An LSTM fraud scorer; architecture, sequence length and imbalance handling chosen on validation months; tracked in MLflow; scored with the cost model.
+- **Refs:** §23 "Deep learning", §22 "Rules for a fair comparison"
+- **Done when:** the notebook explains each choice and shows the learning curves (train vs validation loss); validation results per pattern are next to XGBoost's in `docs/results/phase-11.md`.
+
+### [ ] 11.6 Autoencoder (you lead)
+- Trained on normal transfers only; reconstruction error as the score; threshold by cost on validation; compared with Isolation Forest.
+- **Refs:** §23 "Deep learning"
+- **Done when:** the notebook shows the error for normal vs fraud and per pattern, and the comparison with Isolation Forest, with a written conclusion.
+
+## Graphs
+
+### [ ] 11.7 The payment graph in Neo4j
+- Neo4j Community + Graph Data Science from `compose.data.yaml`; a job builds accounts and `PAID` relationships (count, total, first and last date) from the lake, month by month.
+- **Refs:** §23 "Graphs"
+- **Done when:** the number of accounts and the total paid in Neo4j equal the lake's for each month (test); loading the full data is timed and written down.
+
+### [ ] 11.8 Rings and key accounts (you lead)
+- Weakly connected components, Louvain, PageRank, degree, short-window fan-in / fan-out; a notebook shows what they find.
+- **Refs:** §23 "Graphs"
+- **Done when:** the notebook reports how many planted mule rings are found (and how many false ones), shows one ring as a picture from Neo4j Browser, and explains each algorithm in two sentences.
+
+### [ ] 11.9 Graph features in the model
+- Graph features as of the end of the previous day, added to the best Phase 10 model; compared with and without them, per pattern.
+- **Refs:** §23 "Graphs"
+- **Done when:** a test checks that a transfer's graph features use only the days before it; validation results with and without graph features are in `docs/results/phase-11.md`, with a sentence on which pattern gained.
+
+## NoSQL and explanations
+
+### [ ] 11.10 MongoDB case files
+- MongoDB Community from `compose.data.yaml`; one document per flagged transfer (transfer, features, model reasons, graph neighbourhood, rules' answer) written by a flow step; indexes for the staff questions (by account, by date, by pattern).
+- **Refs:** §23 "NoSQL: three families"
+- **Done when:** every flagged transfer of a validation month has exactly one case file (count test); the three staff questions are answered by indexed queries (checked with `explain`); running the step twice doesn't duplicate.
+
+### [ ] 11.11 SHAP reasons in scoring-service
+- scoring-service returns the top 3 reasons in plain words; `model_scores.reasons` (JSON, Flyway migration in fraud-service).
+- **Refs:** §23 "Explanations (SHAP)"
+- **Done when:** tests: the three reasons are the three largest SHAP values; each feature has its wording; p95 time still under 50 ms with reasons (k6); reasons are saved with the score; `mvn verify` passes.
+
+### [ ] 11.12 "Model's view" on the alert page
+- `GET /api/fraud/alerts/{id}/model-view` in fraud-service (EMPLOYEE, ADMIN; 404 without a score); a panel on the staff alert page with score, version and reasons.
+- **Refs:** §23 "Explanations (SHAP)", §15 (task 7.26)
+- **Done when:** tests for the endpoint (roles, 404) and the panel (score, reasons, no-score state); checked live on an alert from the shadow run; `mvn verify` and `npm run check` pass.
+
+## MLOps
+
+### [ ] 11.13 Drift monitoring
+- A Prefect step computing PSI per feature and for the score, each month against the training months, with warnings over 0.2.
+- **Refs:** §23 "Monitoring and the feedback loop"
+- **Done when:** tests: PSI of identical data is 0 and of a known shift equals the value worked out by hand; run on the validation months and then on hold-out 2's **features only** (no labels read), it flags the shifted features; results in `docs/results/phase-11.md`.
+
+### [ ] 11.14 Feedback loop, champion / challenger
+- A flow that adds staff decisions (pseudonymised bank export) and new labels to the training data, retrains the challenger, compares it with the champion on the latest validation month, and asks the user before promoting.
+- **Refs:** §23 "Monitoring and the feedback loop"
+- **Done when:** one full loop runs; the challenger is registered in MLflow; promotion needs an explicit yes (test: the flow stops and waits without it); going back to the old version is one setting, tried once.
+
+### [ ] 11.15 Fairness check (you lead)
+- Flag rate, false-positive rate and recall per age band, city and segment for the best model, on validation months.
+- **Refs:** §23 "Fairness check"
+- **Done when:** the notebook shows the table, explains every large gap or fixes its cause, and says what the check does not cover.
+
+## Decision and final result
+
+### [ ] 11.16 Hybrid mode (only if the shadow run showed a gain)
+- `fraud.model.mode = HYBRID`: the model may only raise ALLOW to REVIEW, within 100 ms inside the pre-check; past that, the rules alone. Skipped, with the reason written, if task 10.18 showed no gain.
+- **Refs:** §23 "Hybrid mode", §9
+- **Done when:** tests: the model never lowers or blocks; a slow or down scoring-service gives the rules' answer within the pre-check's 300 ms; `OFF` and `SHADOW` behave as before; `mvn verify` passes.
+
+### [ ] 11.17 The second comparison
+- Open hold-out 2 once and score every detector with its settings fixed: rules, Phase 10's best, LSTM, autoencoder, graph-enhanced model, hybrid (if built).
+- **Refs:** §23 "New data the models have never seen", §22 "Rules for a fair comparison"
+- **Done when:** the table (precision, recall, PR-AUC, cost in MAD, time; overall, per pattern, FAKE_INVOICE apart) is in `docs/results/phase-11.md` from one script that gives the same numbers when run again; how much each detector lost between the old test months and hold-out 2 is shown; the opening date is written down.
+
+## Cloud
+
+### [ ] 11.18 Cloud demo
+- The user creates the Azure for Students account. One Linux VM with `compose.yaml` from the registry images; Caddy with Let's Encrypt on the free Azure DNS name; only 80 and 443 open, SSH by key; budget alert at 25 % and 75 %, nightly auto-shutdown; `scripts/cloud-start.ps1` / `cloud-stop.ps1` (start, deallocate). Generated demo customers only.
+- **Refs:** §23 "Cloud: a demo that costs nothing"
+- **Done when:** the demo checklist (`docs/DEMO.md`) passes on the HTTPS address; a port scan from the PC finds only 80 and 443 (and 22 for this IP only, if kept); after `cloud-stop.ps1` the VM shows "deallocated"; the cost of one day running is read from Azure and written down.
+
+## Optional and finish
+
+### [ ] 11.19 Local assistant (optional)
+- Ollama with a small free-licence model writes a draft summary of a MongoDB case file for staff; facts only from the case file; shown as a draft next to them.
+- **Refs:** §23 "Local assistant (optional, last)"
+- **Done when:** for 20 case files, every fact in the summary is in the case file (checked by hand and listed); the time per summary on this PC is written down; or the task is marked skipped with the reason.
+
+### [ ] 11.20 Flow update
+- The Prefect flow covers the Phase 11 steps (sequences, graph build, graph features, case files, drift, challenger).
+- **Refs:** §21 "The pipeline as a workflow (Prefect)"
+- **Done when:** one command runs the flow on a small size without errors (also in CI where it doesn't need Neo4j or MongoDB, with those steps skipped and said so).
+
+### [ ] 11.21 Phase summary
+- Finish `docs/results/phase-11.md`: the second comparison, deep learning and graph findings, the NoSQL comparison, drift, fairness, hybrid decision, cloud address and cost.
+- **Done when:** someone who did not follow Phase 11 understands from this file what was tried, what worked, what didn't, and why.
+
+---
+
+# Phase 12 — The PFE: report, slides and defense
+
+The finish line (§24). Little code: the work is writing, checking and rehearsing.
+
+Rules for this phase:
+- **The report is the user's writing** (every writing task is **(you lead)**). Claude explains, checks numbers, reviews drafts, makes figures and plays the jury.
+- No number is typed by hand: it comes from `report/build_figures.py`.
+- No reference is added that the user hasn't found and read.
+- Check: `pytest` for `build_figures.py`; the report compiles with no errors or missing references.
+
+## Preparation
+
+### [ ] 12.1 Rules, template and plan
+- The user gets the school's rules (length, language, abstracts, template, AI-use policy, defense length) and shares them; `report/` set up from the template (or LaTeX with MiKTeX if none); the outline of §24 adapted; a Gantt chart of the real phases from `git log`.
+- **Refs:** §24 "The report is the user's own writing", "Tools", "Report outline"
+- **Done when:** the report compiles with every chapter title and the Gantt chart; the outline is sent to the supervisor and their answer noted.
+
+### [ ] 12.2 Figures and tables from one script
+- `report/build_figures.py`: every chart and table of the report from `docs/results/` and MLflow, into `report/figures/`, same style everywhere (the dataviz module).
+- **Refs:** §24 "One source for every number"
+- **Done when:** one command rebuilds every figure; tests: each table's numbers equal the result files; running it twice gives identical files.
+
+### [ ] 12.3 Literature review (you lead)
+- Search Google Scholar, arXiv and publishers' sites; read and file each source in Zotero (notes: method, data, results, what the project takes); BibTeX into `report/`.
+- **Refs:** §24 "State of the art: only real, read sources"
+- **Done when:** every topic of chapter 3 has its sources (the count the supervisor expects, or at least 25 in total); each has a link or DOI that opens, and a note in Zotero.
+
+### [ ] 12.4 Diagrams
+- draw.io diagrams: the whole system, the bank's services, the data platform (lake, Kafka, Spark, Redis), the ML life cycle (train, register, serve, shadow, monitor, retrain).
+- **Refs:** §24 "Tools", §3, §22, §23
+- **Done when:** the four diagrams are in `report/diagrams/` (`.drawio` and PDF) and each box matches something that exists in the repository (checked together).
+
+## Writing (you lead)
+
+### [ ] 12.5 Chapters 1–3: introduction, context, state of the art
+- **Refs:** §24 "Report outline" (1–3)
+- **Done when:** the draft is complete; Claude's review comments are answered; every claim about others' work has a reference.
+
+### [ ] 12.6 Chapters 4–5: the platform and the data
+- **Refs:** §24 "Report outline" (4–5), Phase 9 results
+- **Done when:** the draft is complete and reviewed; the platform chapter stays short (the bank is the stage, not the subject); every number comes from `report/figures/`.
+
+### [ ] 12.7 Chapters 6–8: architecture, experiments, production
+- **Refs:** §24 "Report outline" (6–8), Phase 10 and 11 results
+- **Done when:** the draft is complete and reviewed; each result table says how it was measured (which months, which settings) and what it means; the limits are said where they apply, not only at the end.
+
+### [ ] 12.8 Conclusion, abstracts, annexes
+- Conclusion and perspectives; the abstracts in the languages the school asks; annexes of §24.
+- **Refs:** §24 "Report outline" (9, annexes)
+- **Done when:** the conclusion answers the PFE's question with its numbers; each abstract fits its length limit; the annexes are complete.
+
+### [ ] 12.9 Full review and the supervisor
+- A check that lists every number in the text and compares it with `build_figures.py`'s output; every figure and table cited in the text; spelling and grammar pass; the supervisor's review and the changes it brings.
+- **Refs:** §24 "One source for every number"
+- **Done when:** the number check finds no difference; no unresolved reference; the supervisor's comments are all answered; the final PDF exists.
+
+## Defense
+
+### [ ] 12.10 Slides (you lead)
+- About one slide per minute of the school's time; the story of §24 "The defense"; figures from `report/figures/`.
+- **Refs:** §24 "The defense"
+- **Done when:** the slides are timed once out loud within the limit; the supervisor has seen them.
+
+### [ ] 12.11 Demo and fallbacks
+- A written demo script (what to click, what to say, how long); the cloud demo, the local compose bank and the updated video all ready and tried.
+- **Refs:** §24 "The defense", §23 "Cloud", task 8.5
+- **Done when:** the demo runs within its time on the cloud and on the laptop; the video plays offline from the laptop; a checklist for the morning of the defense exists.
+
+### [ ] 12.12 Jury questions and mock defenses (you lead)
+- A list of at least 40 likely questions with short answers in the user's words; two mock defenses with Claude as the jury, one in the report's language.
+- **Refs:** §24 "The defense"
+- **Done when:** both mock defenses are done; every question the user struggled with has a better answer written down.
+
+### [ ] 12.13 After the defense
+- Cloud VM deallocated (or deleted, with the user's OK); README points to the report and the video; tag `v1.0`.
+- **Refs:** §24 "The defense", §23 "Cloud"
+- **Done when:** Azure shows no running cost; the tag exists; the README alone lets a reader find the report, the demo video and how to run everything.
