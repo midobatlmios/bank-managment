@@ -27,6 +27,9 @@ import { ApprovalsPage, CashOperationLink } from './pages/ApprovalsPage'
 import { CashDeskPage } from './pages/CashDeskPage'
 import { HeldTransfersPage } from './pages/HeldTransfersPage'
 import { UsersPage } from './pages/UsersPage'
+import { ProductsAdminPage } from './pages/ProductsAdminPage'
+import { FraudRulesPage } from './pages/FraudRulesPage'
+import { ReconciliationPage } from './pages/ReconciliationPage'
 import { StaffAlertPage } from './pages/StaffAlertPage'
 import { StaffAlertsPage } from './pages/StaffAlertsPage'
 import { CustomerPage } from './pages/CustomerPage'
@@ -44,6 +47,9 @@ const backOfficePages: Record<string, ReactNode> = {
   '/back-office/alerts': <StaffAlertsPage />,
   '/back-office/held-transfers': <HeldTransfersPage />,
   '/back-office/users': <UsersPage />,
+  '/back-office/products': <ProductsAdminPage />,
+  '/back-office/fraud-rules': <FraudRulesPage />,
+  '/back-office/reconciliation': <ReconciliationPage />,
 }
 
 // Pages under an entry, behind the entry's gate (paths relative to the entry's own).

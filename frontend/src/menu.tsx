@@ -74,9 +74,9 @@ export const menuSections: MenuSection[] = [
     title: 'Administration',
     items: [
       { label: 'Users and staff', path: '/back-office/users', icon: <BadgeOutlined />, roles: ADMIN },
-      { label: 'Manage products', path: '/back-office/products', icon: <AccountBalanceOutlined />, roles: ADMIN, task: '7.29' },
-      { label: 'Fraud rules', path: '/back-office/fraud-rules', icon: <RuleOutlined />, roles: ADMIN, task: '7.29' },
-      { label: 'Reconciliation', path: '/back-office/reconciliation', icon: <BalanceOutlined />, roles: ADMIN, task: '7.29' },
+      { label: 'Manage products', path: '/back-office/products', icon: <AccountBalanceOutlined />, roles: ADMIN },
+      { label: 'Fraud rules', path: '/back-office/fraud-rules', icon: <RuleOutlined />, roles: ADMIN },
+      { label: 'Reconciliation', path: '/back-office/reconciliation', icon: <BalanceOutlined />, roles: ADMIN },
     ],
   },
 ]

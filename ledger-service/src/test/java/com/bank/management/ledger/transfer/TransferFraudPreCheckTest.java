@@ -42,7 +42,11 @@ class TransferFraudPreCheckTest extends TransferTestSupport {
     @BeforeEach
     void useTheRealClient() {
         // Reset to the stub after each test by TransferTestSupport.
-        fraudClient.forwardTo(RealFraudClients.pointingAt(FRAUD.baseUrl()));
+        // 5 s, not the real 800 ms: these tests are about what an answer does, and the first call
+        // to a fresh WireMock can take longer than 800 ms on a slow machine (on battery it did, three
+        // runs in a row on 2026-12-13: ALLOW came back as UNCHECKED). The two slow tests below put
+        // the real 800 ms client back, because the limit is what they test.
+        fraudClient.forwardTo(RealFraudClients.pointingAt(FRAUD.baseUrl(), Duration.ofSeconds(5)));
         deposit(alice, "3000.00");
     }
 
@@ -99,6 +103,7 @@ class TransferFraudPreCheckTest extends TransferTestSupport {
     /** Fraud too slow, amount under 2,000: the money goes, marked UNCHECKED, without waiting 3 s. */
     @Test
     void slowFraudAndSmallAmountGoesAheadUnchecked() throws Exception {
+        fraudClient.forwardTo(RealFraudClients.pointingAt(FRAUD.baseUrl()));
         fraudAnswers(okJson(answer("BLOCK", 100)).withFixedDelay(SLOW_MS));
 
         long start = System.nanoTime();
@@ -118,6 +123,7 @@ class TransferFraudPreCheckTest extends TransferTestSupport {
     /** Fraud too slow, amount of 2,000 or more: the transfer waits ON_HOLD, no money moves. */
     @Test
     void slowFraudAndBigAmountIsHeld() throws Exception {
+        fraudClient.forwardTo(RealFraudClients.pointingAt(FRAUD.baseUrl()));
         fraudAnswers(okJson(answer("ALLOW", 0)).withFixedDelay(SLOW_MS));
 
         JsonNode body = read(transfer(aliceId, key(), alice, bob, "2000.00")

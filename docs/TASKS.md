@@ -801,7 +801,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - Account limits, close an account, create staff, lock and unlock users.
 - **Done when:** an admin creates an employee and sees the temporary password once.
 
-### [ ] 7.29 Admin: products, rules and reconciliation
+### [x] 7.29 Admin: products, rules and reconciliation
 - Products, fraud rules and stats, reconciliation runs.
 - **Done when:** a reconciliation run started in the browser shows OK.
 

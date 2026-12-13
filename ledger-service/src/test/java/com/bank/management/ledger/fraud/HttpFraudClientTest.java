@@ -53,7 +53,11 @@ class HttpFraudClientTest {
     @BeforeEach
     void createClient() {
         circuitBreaker = FraudClientConfiguration.newCircuitBreaker();
-        client = client(FRAUD.baseUrl());
+        // 5 s to answer, not the real 800 ms: most tests here are about what is sent or what an
+        // answer does, and the first call to a fresh WireMock can take longer than 800 ms on a slow
+        // machine (on battery, 2026-12-13: a correct ALLOW came back as "unavailable"). The one test
+        // about the 800 ms limit builds its own client with it.
+        client = client(FRAUD.baseUrl(), Duration.ofSeconds(5));
         reference = UUID.randomUUID().toString();
     }
 
@@ -94,6 +98,7 @@ class HttpFraudClientTest {
     /** Over 800 ms: the client hangs up and the fail policy decides, well before fraud would answer. */
     @Test
     void slowAnswerIsCutOffAfter800Milliseconds() {
+        client = client(FRAUD.baseUrl(), Duration.ofMillis(800));
         fraudAnswers(okJson(answer("ALLOW", 0)).withFixedDelay(3_000));
 
         long start = System.nanoTime();
@@ -126,7 +131,7 @@ class HttpFraudClientTest {
     /** Nothing listening at all (fraud-service not started): refused at once, no 800 ms wait. */
     @Test
     void fraudServiceNotRunningIsUnavailableAtOnce() {
-        client = client("http://127.0.0.1:1");
+        client = client("http://127.0.0.1:1", Duration.ofMillis(800));
 
         long start = System.nanoTime();
         assertUnavailable();
@@ -208,10 +213,11 @@ class HttpFraudClientTest {
         FRAUD.stubFor(post(urlEqualTo(PATH)).willReturn(response));
     }
 
-    private FraudClient client(String baseUrl) {
+    /** 200 ms to connect, as in application.yml; the time to answer is the test's choice. */
+    private FraudClient client(String baseUrl, Duration readTimeout) {
         return FraudClientConfiguration.create(
                 RestClient.builder(),
-                new FraudClientProperties(baseUrl, KEY, Duration.ofMillis(200), Duration.ofMillis(800)),
+                new FraudClientProperties(baseUrl, KEY, Duration.ofMillis(200), readTimeout),
                 circuitBreaker);
     }
 }
