@@ -792,7 +792,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - **Refs:** §9
 - **Done when:** resolving FALSE_POSITIVE completes the held transfer (scenario 1 of `fraud.http`, in the browser).
 
-### [ ] 7.27 Freezes
+### [x] 7.27 Freezes
 - Active freezes on an account; add and release.
 - **Refs:** §5.3
 - **Done when:** a FRAUD freeze shows, and is gone after its alert is resolved (scenario 2 of `fraud.http`).

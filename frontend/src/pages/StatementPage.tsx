@@ -1,3 +1,4 @@
+import { AccountFreezes } from '../features/accounts/AccountFreezes'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -59,8 +60,10 @@ function Statement({ accountId }: { accountId: number }) {
   const from = params.get('from') ?? ''
   const to = params.get('to') ?? ''
 
-  const { data: account } = useGetAccountQuery(accountId)
   const staff = useAppSelector((state) => state.auth.user?.role !== 'CUSTOMER')
+  // Staff: asked again each time the page opens. Freezes change by themselves (an alert resolved
+  // elsewhere releases its FRAUD freeze), and a cached copy up to a minute old would still show it.
+  const { data: account } = useGetAccountQuery(accountId, { refetchOnMountOrArgChange: staff })
   const { data, isFetching, isError } = useGetStatementQuery({ accountId, page: page - 1, size: STATEMENT_PAGE_SIZE, from, to })
 
   // A page past the end (an old link, or fewer lines after filtering): go to the last page.
@@ -103,6 +106,8 @@ function Statement({ accountId }: { accountId: number }) {
           {formatMoney(account.balance, account.currency)}
         </Typography>
       )}
+      {/* Staff only (7.27): the account's freezes. The server sends them to staff only, too. */}
+      {staff && account && <AccountFreezes account={account} />}
 
       <DateFilter key={`${from}|${to}`} from={from} to={to} onApply={(f, t) => setParams(filterParams(f, t))} />
       <DownloadCsv accountId={accountId} from={from} to={to} />

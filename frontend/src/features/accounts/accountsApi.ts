@@ -21,6 +21,23 @@ export interface Account {
   openedAt: string
   closedAt: string | null
   frozen: boolean
+  /** Staff only (§8.3): the account's unreleased freezes. Empty, or left out, for its owner. */
+  activeFreezes?: AccountFreeze[]
+}
+
+// A debit block (DESIGN §5.3, AccountFreezeResponse). An account is frozen while it has at least
+// one active freeze; each is released on its own. FRAUD: externalRef is the alert's id.
+export interface AccountFreeze {
+  id: number
+  accountId: number
+  type: 'MANUAL' | 'FRAUD' | 'NEGATIVE_BALANCE'
+  reason: string
+  externalRef: string | null
+  createdBy: number | null
+  createdAt: string
+  releasedAt: string | null
+  releasedBy: number | null
+  releaseNote: string | null
 }
 
 // One line of the staff account search (AccountSearchResult in the ledger): no limits.
@@ -105,6 +122,16 @@ export const accountsApi = api.injectEndpoints({
       query: (id) => `/api/accounts/${id}`,
       providesTags: ['Accounts'],
     }),
+    // EMPLOYEE only: a MANUAL freeze (§8.3). Blocks money going out; money still comes in.
+    freezeAccount: build.mutation<AccountFreeze, { accountId: number; reason: string }>({
+      query: ({ accountId, reason }) => ({ url: `/api/accounts/${accountId}/freezes`, method: 'POST', body: { reason } }),
+      invalidatesTags: ['Accounts'],
+    }),
+    // EMPLOYEE: MANUAL freezes only (else 403); ADMIN: any. 409: already released.
+    releaseFreeze: build.mutation<AccountFreeze, { accountId: number; freezeId: number; note: string }>({
+      query: ({ accountId, freezeId, note }) => ({ url: `/api/accounts/${accountId}/freezes/${freezeId}/release`, method: 'POST', body: { note } }),
+      invalidatesTags: ['Accounts'],
+    }),
     // 400: not a valid number of this bank. 404: no ACTIVE account has it, an answer the form
     // shows itself (SCREEN_404_ENDPOINTS keeps the central snackbar quiet).
     lookupAccount: build.query<AccountLookup, string>({
@@ -170,4 +197,6 @@ export const {
   useLookupAccountQuery,
   useSearchAccountsQuery,
   useOpenAccountForUserMutation,
+  useFreezeAccountMutation,
+  useReleaseFreezeMutation,
 } = accountsApi
