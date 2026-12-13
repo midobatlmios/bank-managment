@@ -797,7 +797,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - **Refs:** §5.3
 - **Done when:** a FRAUD freeze shows, and is gone after its alert is resolved (scenario 2 of `fraud.http`).
 
-### [ ] 7.28 Admin: accounts and staff
+### [x] 7.28 Admin: accounts and staff
 - Account limits, close an account, create staff, lock and unlock users.
 - **Done when:** an admin creates an employee and sees the temporary password once.
 

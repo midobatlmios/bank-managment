@@ -56,7 +56,7 @@ export function CustomersPage() {
       </Typography>
       {/* The search runs on Search (or Enter), not on every key. key={q}: when the address
           changes (Back, a link), the box shows that search again. */}
-      <SearchForm key={q} initial={q} onSearch={(text) => setParams(text ? { q: text } : {})} />
+      <SearchForm key={q} initial={q} who="customer" onSearch={(text) => setParams(text ? { q: text } : {})} />
 
       {isError && (
         <Alert severity="info" role="status">
@@ -115,7 +115,8 @@ export function CustomersPage() {
   )
 }
 
-function SearchForm({ initial, onSearch }: { initial: string; onSearch: (text: string) => void }) {
+/** The search box of a list of people (customers here, all users on /back-office/users). */
+export function SearchForm({ initial, who, onSearch }: { initial: string; who: string; onSearch: (text: string) => void }) {
   const [text, setText] = useState(initial)
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -124,7 +125,7 @@ function SearchForm({ initial, onSearch }: { initial: string; onSearch: (text: s
     const trimmed = text.trim()
     // The server's rule, checked first so a one-letter search is not a 400.
     if (trimmed.length > 0 && trimmed.length < QUERY_MIN) {
-      setProblem(`Type at least ${QUERY_MIN} characters, or nothing to see every customer.`)
+      setProblem(`Type at least ${QUERY_MIN} characters, or nothing to see every ${who}.`)
       return
     }
     setProblem(null)
@@ -132,7 +133,7 @@ function SearchForm({ initial, onSearch }: { initial: string; onSearch: (text: s
   }
 
   return (
-    <Box component="form" role="search" aria-label="Find a customer" onSubmit={onSubmit} noValidate sx={{ mb: 2, maxWidth: 640 }}>
+    <Box component="form" role="search" aria-label={`Find a ${who}`} onSubmit={onSubmit} noValidate sx={{ mb: 2, maxWidth: 640 }}>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'flex-start' } }}>
         <TextField
           label="Email, name or phone"

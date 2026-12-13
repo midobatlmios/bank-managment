@@ -26,6 +26,7 @@ import { KycQueuePage } from './pages/KycQueuePage'
 import { ApprovalsPage, CashOperationLink } from './pages/ApprovalsPage'
 import { CashDeskPage } from './pages/CashDeskPage'
 import { HeldTransfersPage } from './pages/HeldTransfersPage'
+import { UsersPage } from './pages/UsersPage'
 import { StaffAlertPage } from './pages/StaffAlertPage'
 import { StaffAlertsPage } from './pages/StaffAlertsPage'
 import { CustomerPage } from './pages/CustomerPage'
@@ -42,6 +43,7 @@ const backOfficePages: Record<string, ReactNode> = {
   '/back-office/approvals': <ApprovalsPage />,
   '/back-office/alerts': <StaffAlertsPage />,
   '/back-office/held-transfers': <HeldTransfersPage />,
+  '/back-office/users': <UsersPage />,
 }
 
 // Pages under an entry, behind the entry's gate (paths relative to the entry's own).

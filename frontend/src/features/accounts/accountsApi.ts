@@ -122,6 +122,18 @@ export const accountsApi = api.injectEndpoints({
       query: (id) => `/api/accounts/${id}`,
       providesTags: ['Accounts'],
     }),
+    // ADMIN only (§8.4). Amounts are sent as typed strings ("8000.00"), never through a JS
+    // number. 400 with a field error when perTransferLimit is above dailyTransferLimit.
+    changeLimits: build.mutation<Account, { accountId: number; dailyTransferLimit: string; perTransferLimit: string; overdraftLimit: string }>({
+      query: ({ accountId, ...limits }) => ({ url: `/api/accounts/${accountId}/limits`, method: 'PUT', body: limits }),
+      invalidatesTags: ['Accounts'],
+    }),
+    // The owner or an EMPLOYEE (not an ADMIN: the API's role). Only at balance 0, with no held
+    // transfer and no cash operation waiting: else 409 INVALID_STATE saying which (§8.4).
+    closeAccount: build.mutation<Account, number>({
+      query: (accountId) => ({ url: `/api/accounts/${accountId}/close`, method: 'POST' }),
+      invalidatesTags: ['Accounts'],
+    }),
     // EMPLOYEE only: a MANUAL freeze (§8.3). Blocks money going out; money still comes in.
     freezeAccount: build.mutation<AccountFreeze, { accountId: number; reason: string }>({
       query: ({ accountId, reason }) => ({ url: `/api/accounts/${accountId}/freezes`, method: 'POST', body: { reason } }),
@@ -198,5 +210,7 @@ export const {
   useSearchAccountsQuery,
   useOpenAccountForUserMutation,
   useFreezeAccountMutation,
+  useChangeLimitsMutation,
+  useCloseAccountMutation,
   useReleaseFreezeMutation,
 } = accountsApi

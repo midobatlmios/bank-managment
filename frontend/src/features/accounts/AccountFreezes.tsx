@@ -49,7 +49,9 @@ export function AccountFreezes({ account }: { account: Account }) {
         Freezes
       </Typography>
       {freezes.length === 0 ? (
-        <Typography sx={{ mb: role === 'EMPLOYEE' ? 2 : 0 }}>Not frozen: money can go in and out.</Typography>
+        <Typography sx={{ mb: role === 'EMPLOYEE' && account.status === 'ACTIVE' ? 2 : 0 }}>
+          {account.status === 'CLOSED' ? 'Not frozen, but closed: no money can go in or out.' : 'Not frozen: money can go in and out.'}
+        </Typography>
       ) : (
         <>
           <Typography sx={{ mb: 1 }}>

@@ -60,6 +60,23 @@ export interface StaffUser {
 
 export type KycDecision = 'VERIFIED' | 'REJECTED'
 
+// POST /api/staff (CreateStaffRequest). Only EMPLOYEE or ADMIN: customers sign up themselves.
+export interface NewStaff {
+  email: string
+  firstName: string
+  lastName: string
+  role: 'EMPLOYEE' | 'ADMIN'
+  language: 'FR' | 'EN'
+}
+
+// The answer: the new user and a temporary password made by the server. It is in this answer
+// only (the database keeps its hash), so the screen shows it once. The new employee must
+// change it at their first login (§6.1, the pwdChange claim).
+export interface CreatedStaff {
+  user: StaffUser
+  temporaryPassword: string
+}
+
 // Tag 'Users': any change to a user fetches the lists and the open user details again.
 const api = baseApi.enhanceEndpoints({ addTagTypes: ['Users'] })
 
@@ -83,7 +100,19 @@ export const usersApi = api.injectEndpoints({
       query: ({ id, decision, note }) => ({ url: `/api/users/${id}/kyc`, method: 'PUT', body: { decision, note } }),
       invalidatesTags: ['Users'],
     }),
+    // ADMIN only, never on yourself (403). Lock also signs the user out everywhere: their
+    // refresh tokens are revoked, so they are out within 10 minutes (one access token's life).
+    // Unlock also ends a lockout after too many wrong passwords.
+    setUserLocked: build.mutation<StaffUser, { id: number; locked: boolean }>({
+      query: ({ id, locked }) => ({ url: `/api/users/${id}/${locked ? 'lock' : 'unlock'}`, method: 'PUT' }),
+      invalidatesTags: ['Users'],
+    }),
+    // ADMIN only. 409 with a field error on "email" when the address is already registered.
+    createStaff: build.mutation<CreatedStaff, NewStaff>({
+      query: (body) => ({ url: '/api/staff', method: 'POST', body }),
+      invalidatesTags: ['Users'],
+    }),
   }),
 })
 
-export const { useSearchUsersQuery, useGetUserQuery, useDecideKycMutation } = usersApi
+export const { useSearchUsersQuery, useGetUserQuery, useDecideKycMutation, useSetUserLockedMutation, useCreateStaffMutation } = usersApi

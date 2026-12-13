@@ -1,4 +1,5 @@
 import { AccountFreezes } from '../features/accounts/AccountFreezes'
+import { AccountSettings } from '../features/accounts/AccountSettings'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -28,7 +29,7 @@ import {
   useGetStatementQuery,
   type StatementLine,
 } from '../features/accounts/accountsApi'
-import { formatAccountNumber, formatDateTime, formatMoney } from '../format/format'
+import { formatAccountNumber, formatDate, formatDateTime, formatMoney } from '../format/format'
 import { DateFilter } from './DateFilter'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -104,10 +105,13 @@ function Statement({ accountId }: { accountId: number }) {
           </Box>
           {' · Balance '}
           {formatMoney(account.balance, account.currency)}
+          {account.status === 'CLOSED' && account.closedAt && ` · Closed on ${formatDate(account.closedAt)}`}
         </Typography>
       )}
       {/* Staff only (7.27): the account's freezes. The server sends them to staff only, too. */}
       {staff && account && <AccountFreezes account={account} />}
+      {/* Staff only (7.28): limits (ADMIN changes them) and closing (EMPLOYEE). */}
+      {staff && account && <AccountSettings account={account} />}
 
       <DateFilter key={`${from}|${to}`} from={from} to={to} onApply={(f, t) => setParams(filterParams(f, t))} />
       <DownloadCsv accountId={accountId} from={from} to={to} />
