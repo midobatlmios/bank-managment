@@ -23,7 +23,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 | 4. Events | 4.1 – 4.15 | ☑ |
 | 5. Fraud | 5.1 – 5.11 | ☑ |
 | 6. Measure | 6.1 – 6.12 | ☑ |
-| 7. Frontend | 7.1 – 7.30 | ☐ |
+| 7. Frontend | 7.1 – 7.30 | ☑ |
 | 8. Polish | 8.1 – 8.5 | ☐ |
 
 ---
@@ -805,7 +805,7 @@ React + TypeScript in `frontend/`, talking only to the gateway (§15). Each task
 - Products, fraud rules and stats, reconciliation runs.
 - **Done when:** a reconciliation run started in the browser shows OK.
 
-### [ ] 7.30 Full demo in the browser
+### [x] 7.30 Full demo in the browser
 - The §18 Phase 7 demo written as a checklist in `docs/`.
 - **Done when:** signup → KYC → deposit → transfer → fraud hold → resolve works in the browser.
 
