@@ -822,13 +822,13 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 
 ## Foundation
 
-### [ ] 7B.0 The whole app in one click
+### [x] 7B.0 The whole app in one click
 - `start-bank.ps1` ("Start Bank") also starts the frontend (Vite on 5173, hidden, its pid remembered; `npm install` first only when `node_modules` is missing or older than `package-lock.json`) and opens the browser on the login page once the gateway answers. `stop-bank.ps1` ("Stop Bank") stops it too, with its child processes (npm starts node under it).
 - Faster start: measure it first (nothing running, plugged in, 3 runs). Then try class data sharing for the five services (AppCDS: a cache of loaded classes, made once after each build) and keep it only if it saves at least 20 %.
 - **Refs:** §17
 - **Done when:** with nothing running, one double-click on "Start Bank" ends with the login page open in the browser and a login works; one double-click on "Stop Bank" leaves ports 3306, 5672, 8080–8084, 9411, 1025 and 5173 all closed; the start times before and after are written in §17.
 
-### [ ] 7B.1 Charts
+### [x] 7B.1 Charts
 - Add `@mui/x-charts`. A shared `ChartCard` (title, loading skeleton, empty text, error text) and a text summary next to each chart. Chart colours come from the theme.
 - **Refs:** §15 "Second round"
 - **Done when:** tests show a `ChartCard` in its four states (loading, empty, error, data), the data one drawing a small line chart from an MSW answer.

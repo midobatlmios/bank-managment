@@ -27,7 +27,18 @@ $entries = Get-Content $pidFile | Where-Object { $_ -match '=' } | ForEach-Objec
     [pscustomobject]@{ Name = $name; Value = $value }
 }
 
-# Services first (the gateway first: no new requests), then Zipkin and GreenMail, RabbitMQ, MySQL last.
+# The frontend first (no new clicks), with every process under it: taskkill /T stops the whole
+# tree, so nothing Vite started is left holding port 5173.
+foreach ($e in $entries | Where-Object Name -eq 'frontend') {
+    $proc = Get-Process -Id ([int]$e.Value) -ErrorAction SilentlyContinue
+    # Check it's still node: Windows reuses PIDs.
+    if ($proc -and $proc.ProcessName -eq 'node') {
+        & taskkill.exe /PID $proc.Id /T /F *> $null
+        Write-Host "Stopped frontend (pid $($proc.Id))"
+    }
+}
+
+# Services next (the gateway first: no new requests), then Zipkin and GreenMail, RabbitMQ, MySQL last.
 $order = 'gateway', 'auth-service', 'ledger-service', 'fraud-service', 'notification-service', 'zipkin', 'greenmail'
 foreach ($name in $order) {
     foreach ($e in $entries | Where-Object Name -eq $name) {

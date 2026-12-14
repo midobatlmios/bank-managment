@@ -7,17 +7,21 @@
 #                                 for: emails wait in the database and are retried
 #   jars                          rebuilt only if the code changed since this script last built them
 #   5 services                    started in parallel from copies in .run\jars, then waited for
-#   RabbitMQ                      waited for at the end
+#   frontend                      Vite on 5173 (npm install first only when needed), started while
+#                                 the services boot
+#   browser                       opened on the login page once Vite and the gateway answer
+#   RabbitMQ                      waited for at the end (login doesn't need it)
 #
-# Usage:  .\scripts\start-bank.ps1 [-Build] [-Demo] [-NoPause]
-#   -Build    rebuild the jars even if they look up to date
-#   -Demo     start auth and ledger with the "demo" profile too (1,000 demo customers)
-#   -NoPause  don't wait for Enter at the end (the desktop shortcut waits, so you can read it)
+# Usage:  .\scripts\start-bank.ps1 [-Build] [-Demo] [-NoPause] [-NoBrowser]
+#   -Build      rebuild the jars even if they look up to date
+#   -Demo       start auth and ledger with the "demo" profile too (1,000 demo customers)
+#   -NoPause    don't wait for Enter at the end (the desktop shortcut waits, so you can read it)
+#   -NoBrowser  don't open the browser (for timing runs)
 #
 # Passwords come from your User environment variables, never from this file.
 # Stop everything it started with .\scripts\stop-bank.ps1.
 
-param([switch]$Build, [switch]$Demo, [switch]$NoPause)
+param([switch]$Build, [switch]$Demo, [switch]$NoPause, [switch]$NoBrowser)
 
 $ErrorActionPreference = 'Stop'
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -27,6 +31,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $run = Join-Path $repo '.run'
 $jars = Join-Path $run 'jars'
 $logs = Join-Path $run 'logs'
+$frontend = Join-Path $repo 'frontend'
 $pidFile = Join-Path $run 'pids.txt'
 
 $mysqlBin = 'C:\Program Files\MySQL\MySQL Server 8.4\bin'
@@ -182,6 +187,9 @@ if ($toStart.Count -gt 0) {
     }
 
     # --- 5. Services, in parallel, from copies (a running service never locks target\*.jar) ----
+    # Tried in task 7B.0 and dropped: class data sharing (AppCDS). It saved ~12 % (40.6 s against
+    # 46.4 s, 3 runs each), under the 20 % asked for, and each new build would cost a ~2.5 min
+    # training run. Numbers in DESIGN section 17.
     $profiles = 'dev'
     foreach ($s in $toStart) {
         $copy = Join-Path $jars "$($s.Name).jar"
@@ -196,8 +204,42 @@ if ($toStart.Count -gt 0) {
         $s.Process = $proc
         Remember $s.Name $proc.Id
     }
-    Say "Started $($toStart.Count) service(s), waiting for them..."
+    Say "Started $($toStart.Count) service(s)"
+}
 
+# --- 6. Frontend (Vite dev server on 5173), while the services boot ------------------------------
+$viteStarted = $false
+if (Test-Port 5173) {
+    Say 'Frontend already running on port 5173'
+} elseif (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Host 'WARNING: node is not on PATH, so the frontend was not started. Install Node 22 or newer.' -ForegroundColor Yellow
+} else {
+    # npm writes node_modules\.package-lock.json at the end of each install. If package-lock.json
+    # is newer, someone changed the dependencies since: install again. Otherwise skip (it takes ~1 min).
+    $installed = Join-Path $frontend 'node_modules\.package-lock.json'
+    $lock = Join-Path $frontend 'package-lock.json'
+    if (-not (Test-Path $installed) -or (Get-Item $lock).LastWriteTime -gt (Get-Item $installed).LastWriteTime) {
+        Say 'Installing the frontend libraries (npm install, about 1 min)...'
+        Push-Location $frontend
+        try { & npm.cmd install --no-audit --no-fund *> "$logs\npm-install.log" }
+        finally { Pop-Location }
+        if ($LASTEXITCODE -ne 0) { Fail "npm install failed, see $logs\npm-install.log" }
+        Say 'Frontend libraries installed'
+    }
+    # node runs Vite itself, not "npm run dev": npm would be a parent process that starts node
+    # under it, and the pid written down would be npm's, not the server's. (stop-bank.ps1 still
+    # stops the whole process tree, in case Vite starts helpers of its own.)
+    Remove-Item "$logs\frontend.log", "$logs\frontend.err" -ErrorAction SilentlyContinue
+    $vite = Start-Process node -WorkingDirectory $frontend -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput "$logs\frontend.log" -RedirectStandardError "$logs\frontend.err" `
+        -ArgumentList @('node_modules\vite\bin\vite.js')
+    Remember 'frontend' $vite.Id
+    $viteStarted = $true
+    Say 'Frontend starting'
+}
+
+# --- 7. Wait for the services --------------------------------------------------------------------
+if ($toStart.Count -gt 0) {
     $deadline = (Get-Date).AddSeconds(180)
     $waiting = [Collections.ArrayList]@($toStart)
     while ($waiting.Count -gt 0) {
@@ -216,14 +258,36 @@ if ($toStart.Count -gt 0) {
     }
 }
 
+# --- 8. The login page ---------------------------------------------------------------------------
+# One real call through the whole chain the browser will use: Vite's proxy, the gateway, the
+# ledger. /api/products is public, so it needs no login. When it answers, the login page works.
+$loginUrl = 'http://localhost:5173/login'
+if ($viteStarted -or (Test-Port 5173)) {
+    $deadline = (Get-Date).AddSeconds(60)
+    while ($true) {
+        try {
+            $answer = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 'http://localhost:5173/api/products'
+            if ($answer.StatusCode -eq 200) { break }
+        } catch { }
+        if ($viteStarted -and $vite.HasExited) { Fail "the frontend stopped, see $logs\frontend.log and frontend.err" }
+        if ((Get-Date) -gt $deadline) { Fail "no answer from http://localhost:5173/api/products within 60 s; see $logs\frontend.log" }
+        Start-Sleep -Milliseconds 300
+    }
+    $readyIn = $clock.Elapsed.TotalSeconds
+    Say 'Login page ready'
+    if (-not $NoBrowser) { Start-Process $loginUrl }
+}
+
 if ($waitForRabbit) {
     Wait-Port 5672 'RabbitMQ' 90
     Say 'RabbitMQ up'
 }
 
 Write-Host ''
+if ($readyIn) { Write-Host ("Login page ready in {0:N1} s." -f $readyIn) -ForegroundColor Green }
 Write-Host ("The bank is up in {0:N0} s." -f $clock.Elapsed.TotalSeconds) -ForegroundColor Green
-Write-Host '  Gateway (use this):  http://127.0.0.1:8080'
+Write-Host "  The app (use this):  $loginUrl"
+Write-Host '  Gateway (API):       http://127.0.0.1:8080'
 Write-Host '  RabbitMQ console:    http://127.0.0.1:15672'
 Write-Host '  Zipkin traces:       http://127.0.0.1:9411'
 Write-Host '  Emails (GreenMail):  .\scripts\show-emails.ps1  (API: http://127.0.0.1:8025)'
