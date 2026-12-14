@@ -843,7 +843,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 - **Refs:** §15 "Second round"
 - **Done when:** every page uses `PageHeader` and the shared loading and empty states (a test lists the routes and checks each one), and the demo checklist still passes by eye.
 
-### [ ] 7B.4 Dark mode
+### [x] 7B.4 Dark mode
 - Follows the computer's setting; a switch in the top bar overrides it, kept in `localStorage`. Charts and status colours stay readable in both.
 - **Refs:** §15 "Second round"
 - **Done when:** tests: the system setting is followed, the switch wins, and the choice survives a reload; checked live on the dashboard and a statement.

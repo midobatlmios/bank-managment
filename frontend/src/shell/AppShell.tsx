@@ -12,6 +12,7 @@ import { Outlet } from 'react-router'
 import { useAppDispatch } from '../app/hooks'
 import { sessionChecked } from '../features/auth/authSlice'
 import { refreshSession } from '../features/auth/session'
+import { ColourModeSwitch } from './ColourModeSwitch'
 import { GlobalSnackbar } from './GlobalSnackbar'
 import { PageSkeleton } from './PageSkeleton'
 import { SideMenu } from './SideMenu'
@@ -49,6 +50,7 @@ export function AppShell() {
           <Typography variant="h6" component="span" sx={{ fontWeight: 600, flexGrow: 1 }}>
             Bank
           </Typography>
+          <ColourModeSwitch />
           <UserArea />
         </Toolbar>
       </AppBar>

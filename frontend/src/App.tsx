@@ -6,7 +6,7 @@ import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { makeStore } from './app/store'
 import { routes } from './routes'
-import { theme } from './theme'
+import { colourModeOptions, theme } from './theme'
 
 // Created once, outside the component, so a re-render never builds a new router or store.
 const router = createBrowserRouter(routes)
@@ -15,7 +15,7 @@ const store = makeStore()
 function App() {
   return (
     <Provider store={store}>
-      <ThemeProvider theme={theme}>
+      <ThemeProvider theme={theme} {...colourModeOptions}>
         <CssBaseline /> {/* same starting styles in every browser */}
         <RouterProvider router={router} />
       </ThemeProvider>

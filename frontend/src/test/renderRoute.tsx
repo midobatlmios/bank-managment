@@ -7,7 +7,7 @@ import { RouterProvider } from 'react-router/dom'
 import { vi } from 'vitest'
 import { makeStore } from '../app/store'
 import { lazyPages, routes } from '../routes'
-import { theme } from '../theme'
+import { colourModeOptions, theme } from '../theme'
 
 // The app downloads each page's code when it is first opened (task 7B.2). A test wants the
 // page itself, not the loading skeleton, so every page is loaded once here, before the file's
@@ -23,7 +23,7 @@ export function renderRoute(path: InitialEntry) {
   const store = makeStore() // fresh for every test: no cached answers from another test
   const view = render(
     <Provider store={store}>
-      <ThemeProvider theme={theme}>
+      <ThemeProvider theme={theme} {...colourModeOptions}>
         <CssBaseline />
         <RouterProvider router={router} />
       </ThemeProvider>
@@ -34,9 +34,10 @@ export function renderRoute(path: InitialEntry) {
 
 // jsdom has no screen, so it has no window.matchMedia and MUI's useMediaQuery says "no".
 // A test picks the screen it wants: 'wide' answers yes to every min-width question.
-export function useScreen(size: 'wide' | 'phone') {
+// `colours` is the computer's light / dark setting (prefers-color-scheme, task 7B.4).
+export function useScreen(size: 'wide' | 'phone', colours: 'light' | 'dark' = 'light') {
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: size === 'wide',
+    matches: query.includes('prefers-color-scheme') ? query.includes(colours) : size === 'wide' && query.includes('min-width'),
     media: query,
     onchange: null,
     addEventListener: () => {},

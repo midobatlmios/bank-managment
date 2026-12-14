@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { baseApi } from '../api/baseApi'
 import { makeStore } from '../app/store'
 import { server } from '../test/server'
-import { chartColors, theme } from '../theme'
+import { chartColors, colourModeOptions, darkChartColors, theme } from '../theme'
 import { ChartCard } from './ChartCard'
 
 // A chart made only for these tests: the real ones come with the dashboards (7B.8–7B.11),
@@ -51,7 +51,7 @@ function TestChart() {
 function renderChart() {
   return render(
     <Provider store={makeStore()}>
-      <ThemeProvider theme={theme}>
+      <ThemeProvider theme={theme} {...colourModeOptions}>
         <TestChart />
       </ThemeProvider>
     </Provider>,
@@ -110,5 +110,17 @@ describe('ChartCard', () => {
     expect(line?.getAttribute('d')).toMatch(/^M/)
     // The first series takes the first theme chart colour, not MUI X's default palette.
     expect(line?.getAttribute('stroke')).toBe(chartColors[0])
+  })
+
+  it('in dark mode the line takes the brighter dark chart colour, readable on a dark card', async () => {
+    localStorage.setItem(colourModeOptions.modeStorageKey, 'dark') // as if chosen before a reload
+    answer([
+      { day: '2026-12-01', balance: '100.00' },
+      { day: '2026-12-02', balance: '250.00' },
+    ])
+    const { container } = renderChart()
+
+    expect(await screen.findByText('From 100.00 to 250.00.')).toBeInTheDocument()
+    expect(container.querySelector('svg .MuiLineChart-line')?.getAttribute('stroke')).toBe(darkChartColors[0])
   })
 })

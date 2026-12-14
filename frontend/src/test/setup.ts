@@ -15,5 +15,6 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers() // the routes one test added do not leak into the next one
   cleanup() // remove what the test rendered
+  localStorage.clear() // e.g. the colour mode a test chose (task 7B.4)
 })
 afterAll(() => server.close())
