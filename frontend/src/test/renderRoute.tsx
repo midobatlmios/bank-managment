@@ -6,8 +6,13 @@ import { createMemoryRouter, type InitialEntry } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { vi } from 'vitest'
 import { makeStore } from '../app/store'
-import { routes } from '../routes'
+import { lazyPages, routes } from '../routes'
 import { theme } from '../theme'
+
+// The app downloads each page's code when it is first opened (task 7B.2). A test wants the
+// page itself, not the loading skeleton, so every page is loaded once here, before the file's
+// tests run; lazyPage then hands it to React at once. (The skeleton has its own test.)
+await Promise.all(lazyPages.map((page) => page.preload()))
 
 // Renders the real routes at an address, like typing it in the browser. A memory router
 // keeps the address in memory (there is no address bar in a test), and the test can read

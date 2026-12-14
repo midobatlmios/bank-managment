@@ -7,12 +7,13 @@ import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Outlet } from 'react-router'
 import { useAppDispatch } from '../app/hooks'
 import { sessionChecked } from '../features/auth/authSlice'
 import { refreshSession } from '../features/auth/session'
 import { GlobalSnackbar } from './GlobalSnackbar'
+import { PageSkeleton } from './PageSkeleton'
 import { SideMenu } from './SideMenu'
 import { UserArea } from './UserArea'
 
@@ -64,7 +65,12 @@ export function AppShell() {
 
       <Box component="main" sx={{ flexGrow: 1, minWidth: 0, p: { xs: 2, md: 3 } }}>
         <Toolbar />
-        <Outlet />
+        {/* Pages are downloaded when first opened (routes.tsx): until a page's code has
+            arrived, this one boundary shows the shared skeleton. The top bar and the menu
+            stay where they are. */}
+        <Suspense fallback={<PageSkeleton />}>
+          <Outlet />
+        </Suspense>
       </Box>
 
       <GlobalSnackbar />

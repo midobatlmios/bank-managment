@@ -19,6 +19,25 @@ export default defineConfig({
       '/auth': 'http://localhost:8080',
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Pages are already split (React.lazy in routes.tsx, task 7B.2). What every page
+        // needs, the shell's libraries, goes into a few files of its own: they change only
+        // when a library is upgraded, so the browser keeps them cached while our code
+        // changes, and none is over Vite's 500 kB warning. Only libraries the shell uses
+        // in full are grouped: grouping all of MUI would make the login page download the
+        // parts only the back office uses.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'router', test: /node_modules[\\/](react-router|cookie|set-cookie-parser)[\\/]/ },
+            { name: 'redux', test: /node_modules[\\/](@reduxjs|redux|react-redux|immer|reselect|redux-thunk)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   test: {
     // jsdom: a fake browser in Node, so components can render without a real browser.
     environment: 'jsdom',

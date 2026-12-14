@@ -2,39 +2,56 @@ import type { ReactNode } from 'react'
 import type { RouteObject } from 'react-router'
 import { PasswordChangeGate } from './features/auth/PasswordChangeGate'
 import { RequireAuth } from './features/auth/RequireAuth'
-import { AlertsPage } from './pages/AlertsPage'
-import { ChangePasswordPage } from './pages/ChangePasswordPage'
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
-import { HomePage } from './pages/HomePage'
-import { KycPendingPage } from './pages/KycPendingPage'
-import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { NotificationSettingsPage } from './pages/NotificationSettingsPage'
-import { NotificationsPage } from './pages/NotificationsPage'
-import { ProductsPage } from './pages/ProductsPage'
-import { ProfilePage } from './pages/ProfilePage'
-import { ResetPasswordPage } from './pages/ResetPasswordPage'
-import { SignupPage } from './pages/SignupPage'
-import { StatementPage } from './pages/StatementPage'
-import { TransferDetailsPage } from './pages/TransferDetailsPage'
-import { TransferPage } from './pages/TransferPage'
-import { TransfersPage } from './pages/TransfersPage'
 import { AppShell } from './shell/AppShell'
+import { lazyPage } from './shell/lazyPage'
 import { backOfficeItems, type MenuItem } from './menu'
-import { BackOfficeHomePage } from './pages/BackOfficeHomePage'
-import { KycQueuePage } from './pages/KycQueuePage'
-import { ApprovalsPage, CashOperationLink } from './pages/ApprovalsPage'
-import { CashDeskPage } from './pages/CashDeskPage'
-import { HeldTransfersPage } from './pages/HeldTransfersPage'
-import { UsersPage } from './pages/UsersPage'
-import { ProductsAdminPage } from './pages/ProductsAdminPage'
-import { FraudRulesPage } from './pages/FraudRulesPage'
-import { ReconciliationPage } from './pages/ReconciliationPage'
-import { StaffAlertPage } from './pages/StaffAlertPage'
-import { StaffAlertsPage } from './pages/StaffAlertsPage'
-import { CustomerPage } from './pages/CustomerPage'
-import { CustomersPage } from './pages/CustomersPage'
 import { NotBuiltPage } from './pages/NotBuiltPage'
+
+// Each page is its own file, downloaded the first time it is opened (task 7B.2, DESIGN §15
+// "Second round"): the login page doesn't download the back office, and the charts library
+// comes only with the pages that draw charts. Until the file has arrived, the shell shows the
+// shared PageSkeleton (AppShell's Suspense). The 404 and "not built yet" pages are tiny and
+// stay in the main file.
+const AlertsPage = lazyPage(() => import('./pages/AlertsPage'), 'AlertsPage')
+const ChangePasswordPage = lazyPage(() => import('./pages/ChangePasswordPage'), 'ChangePasswordPage')
+const ForgotPasswordPage = lazyPage(() => import('./pages/ForgotPasswordPage'), 'ForgotPasswordPage')
+const HomePage = lazyPage(() => import('./pages/HomePage'), 'HomePage')
+const KycPendingPage = lazyPage(() => import('./pages/KycPendingPage'), 'KycPendingPage')
+const LoginPage = lazyPage(() => import('./pages/LoginPage'), 'LoginPage')
+const NotificationSettingsPage = lazyPage(() => import('./pages/NotificationSettingsPage'), 'NotificationSettingsPage')
+const NotificationsPage = lazyPage(() => import('./pages/NotificationsPage'), 'NotificationsPage')
+const ProductsPage = lazyPage(() => import('./pages/ProductsPage'), 'ProductsPage')
+const ProfilePage = lazyPage(() => import('./pages/ProfilePage'), 'ProfilePage')
+const ResetPasswordPage = lazyPage(() => import('./pages/ResetPasswordPage'), 'ResetPasswordPage')
+const SignupPage = lazyPage(() => import('./pages/SignupPage'), 'SignupPage')
+const StatementPage = lazyPage(() => import('./pages/StatementPage'), 'StatementPage')
+const TransferDetailsPage = lazyPage(() => import('./pages/TransferDetailsPage'), 'TransferDetailsPage')
+const TransferPage = lazyPage(() => import('./pages/TransferPage'), 'TransferPage')
+const TransfersPage = lazyPage(() => import('./pages/TransfersPage'), 'TransfersPage')
+const BackOfficeHomePage = lazyPage(() => import('./pages/BackOfficeHomePage'), 'BackOfficeHomePage')
+const KycQueuePage = lazyPage(() => import('./pages/KycQueuePage'), 'KycQueuePage')
+const ApprovalsPage = lazyPage(() => import('./pages/ApprovalsPage'), 'ApprovalsPage')
+const CashOperationLink = lazyPage(() => import('./pages/ApprovalsPage'), 'CashOperationLink')
+const CashDeskPage = lazyPage(() => import('./pages/CashDeskPage'), 'CashDeskPage')
+const HeldTransfersPage = lazyPage(() => import('./pages/HeldTransfersPage'), 'HeldTransfersPage')
+const UsersPage = lazyPage(() => import('./pages/UsersPage'), 'UsersPage')
+const ProductsAdminPage = lazyPage(() => import('./pages/ProductsAdminPage'), 'ProductsAdminPage')
+const FraudRulesPage = lazyPage(() => import('./pages/FraudRulesPage'), 'FraudRulesPage')
+const ReconciliationPage = lazyPage(() => import('./pages/ReconciliationPage'), 'ReconciliationPage')
+const StaffAlertPage = lazyPage(() => import('./pages/StaffAlertPage'), 'StaffAlertPage')
+const StaffAlertsPage = lazyPage(() => import('./pages/StaffAlertsPage'), 'StaffAlertsPage')
+const CustomerPage = lazyPage(() => import('./pages/CustomerPage'), 'CustomerPage')
+const CustomersPage = lazyPage(() => import('./pages/CustomersPage'), 'CustomersPage')
+
+// Every lazy page, so the tests can download them all before they start (test/setup.ts).
+export const lazyPages = [
+  AlertsPage, ChangePasswordPage, ForgotPasswordPage, HomePage, KycPendingPage, LoginPage,
+  NotificationSettingsPage, NotificationsPage, ProductsPage, ProfilePage, ResetPasswordPage, SignupPage,
+  StatementPage, TransferDetailsPage, TransferPage, TransfersPage, BackOfficeHomePage, KycQueuePage,
+  ApprovalsPage, CashOperationLink, CashDeskPage, HeldTransfersPage, UsersPage, ProductsAdminPage,
+  FraudRulesPage, ReconciliationPage, StaffAlertPage, StaffAlertsPage, CustomerPage, CustomersPage,
+]
 
 // The page each back-office entry opens. A task that builds a screen adds it here; until
 // then the entry shows the "not built yet" page.

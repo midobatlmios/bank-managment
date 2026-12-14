@@ -833,7 +833,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 - **Refs:** §15 "Second round"
 - **Done when:** tests show a `ChartCard` in its four states (loading, empty, error, data), the data one drawing a small line chart from an MSW answer.
 
-### [ ] 7B.2 Split the bundle
+### [x] 7B.2 Split the bundle
 - Load each page with `React.lazy` + `Suspense` (one shared page skeleton while it loads); the charts library only with the pages that use it.
 - **Refs:** §15 "Second round"
 - **Done when:** `npm run build` prints no chunk-size warning, and the login page loads no back-office or chart code (checked in the browser's network list).
