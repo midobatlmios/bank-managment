@@ -838,7 +838,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 - **Refs:** §15 "Second round"
 - **Done when:** `npm run build` prints no chunk-size warning, and the login page loads no back-office or chart code (checked in the browser's network list).
 
-### [ ] 7B.3 Design pass
+### [x] 7B.3 Design pass
 - One theme file (colours, type scale, spacing, shape). A `PageHeader` (title, help line, main action), skeleton loading, one empty-state style, used on every page.
 - **Refs:** §15 "Second round"
 - **Done when:** every page uses `PageHeader` and the shared loading and empty states (a test lists the routes and checks each one), and the demo checklist still passes by eye.

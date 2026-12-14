@@ -2,7 +2,6 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
@@ -29,6 +28,8 @@ import { STATUS_COLORS, STATUS_LABELS } from '../features/transfers/transferText
 import { transfersApi, useSearchTransfersQuery } from '../features/transfers/transfersApi'
 import { useGetUserQuery, useSearchUsersQuery } from '../features/users/usersApi'
 import { formatDateTime, formatMoney } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
 
 /** Notes are required and kept (§9): the next reader, or an auditor, must see why. */
 const MAX_NOTES = 1000
@@ -47,33 +48,32 @@ export function StaffAlertPage() {
   const valid = Number.isInteger(alertId) && alertId > 0
   const { data: alert, isError, isFetching } = useGetAlertQuery(alertId, { skip: !valid })
 
-  const back = (
-    <Link component={RouterLink} to="/back-office/alerts" variant="body2">
-      ← Fraud alerts
-    </Link>
-  )
+  const back = { to: '/back-office/alerts', label: 'Fraud alerts' }
   if (!valid || isError) {
+    return <PageHeader title="Alert not found" back={back} help="No fraud alert has this number." />
+  }
+  if (!alert) {
     return (
       <>
-        {back}
-        <Typography variant="h1" sx={{ mt: 1 }} gutterBottom>
-          Alert not found
-        </Typography>
-        <Typography>No fraud alert has this number.</Typography>
+        <PageHeader title="Alert" back={back} />
+        {isFetching && <LoadingState label="Loading the alert" rows={2} rowHeight={160} />}
       </>
     )
   }
-  if (!alert) return isFetching ? <CircularProgress aria-label="Loading the alert" /> : null
 
   const status = ALERT_STATUS_TEXT[alert.status]
   return (
     <>
-      {back}
-      <Stack direction="row" spacing={1} sx={{ mt: 1, mb: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Typography variant="h1">Alert #{alert.id}</Typography>
-        <Chip label={severityWord(alert.severity)} color={SEVERITY_COLORS[alert.severity]} />
-        <Chip label={status.label} color={status.color} variant="outlined" />
-      </Stack>
+      <PageHeader
+        title={`Alert #${alert.id}`}
+        back={back}
+        help={
+          <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
+            <Chip label={severityWord(alert.severity)} color={SEVERITY_COLORS[alert.severity]} />
+            <Chip label={status.label} color={status.color} variant="outlined" />
+          </Stack>
+        }
+      />
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ alignItems: 'flex-start' }}>
         <Stack spacing={3} sx={{ flex: 1, width: '100%', maxWidth: 640 }}>
@@ -176,7 +176,7 @@ function HeldTransfer({ alert }: { alert: StaffAlert }) {
         Transfer
       </Typography>
       {isError && <Typography>The transfer could not be loaded.</Typography>}
-      {!data && !isError && <CircularProgress size={24} aria-label="Loading the transfer" />}
+      {!data && !isError && <LoadingState label="Loading the transfer" rows={3} rowHeight={20} />}
       {data && !transfer && <Typography color="text.secondary">Reference {alert.transferReference}: not among this account's latest transfers.</Typography>}
       {transfer && (
         <Facts>

@@ -1,7 +1,7 @@
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
 import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Pagination from '@mui/material/Pagination'
@@ -22,6 +22,9 @@ import { STATUS_COLORS, STATUS_LABELS } from '../features/transfers/transferText
 import { useGetMyTransfersQuery, type Transfer, type TransferStatus } from '../features/transfers/transfersApi'
 import { formatAccountNumber, formatDateTime, formatMoney } from '../format/format'
 import { DateFilter } from './DateFilter'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 export const TRANSFERS_PAGE_SIZE = 20
 
@@ -75,12 +78,7 @@ export function TransfersPage() {
 
   return (
     <>
-      <Link component={RouterLink} to="/" variant="body2">
-        ← My accounts
-      </Link>
-      <Typography variant="h1" sx={{ mt: 1 }}>
-        My transfers
-      </Typography>
+      <PageHeader title="My transfers" back={{ to: '/', label: 'My accounts' }} help="Every transfer you sent, newest first." />
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={{ md: 2 }} sx={{ alignItems: { md: 'flex-start' } }}>
         <TextField
@@ -106,8 +104,19 @@ export function TransfersPage() {
           Your transfers could not be loaded.
         </Alert>
       )}
-      {!data && isFetching && <CircularProgress aria-label="Loading your transfers" />}
-      {data && data.totalElements === 0 && <Typography>{filtered ? 'No transfers match these filters.' : 'No transfers yet.'}</Typography>}
+      {!data && isFetching && <LoadingState label="Loading your transfers" rows={5} rowHeight={40} />}
+      {data && data.totalElements === 0 && (
+        <EmptyState
+          text={filtered ? 'No transfers match these filters.' : 'No transfers yet.'}
+          action={
+            filtered ? undefined : (
+              <Button component={RouterLink} to="/transfer" variant="contained">
+                Send money
+              </Button>
+            )
+          }
+        />
+      )}
       {data && data.totalElements > 0 && (
         <>
           <TableContainer component={Paper} variant="outlined" sx={{ opacity: isFetching ? 0.6 : 1 }}>

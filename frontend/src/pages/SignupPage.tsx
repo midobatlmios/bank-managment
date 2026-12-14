@@ -13,6 +13,7 @@ import { useAppDispatch } from '../app/hooks'
 import { useSignupMutation } from '../features/auth/authApi'
 import { signupSchema, signupServerFields, type SignupForm } from '../features/auth/signupSchema'
 import { bankToday } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
 
 export function SignupPage() {
   const dispatch = useAppDispatch()
@@ -44,12 +45,7 @@ export function SignupPage() {
 
   return (
     <Paper variant="outlined" sx={{ maxWidth: 560, mx: 'auto', mt: { xs: 2, md: 4 }, p: { xs: 2, sm: 4 } }}>
-      <Typography variant="h1" gutterBottom>
-        Open an account
-      </Typography>
-      <Typography color="text.secondary" gutterBottom>
-        We check your identity before you can open accounts. This usually takes a working day.
-      </Typography>
+      <PageHeader title="Open an account" help="We check your identity before you can open accounts. This usually takes a working day." />
       <form onSubmit={onSubmit} noValidate aria-label="Sign up">
         <Stack spacing={2} sx={{ mt: 2 }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>

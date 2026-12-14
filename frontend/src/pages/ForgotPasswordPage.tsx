@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
 import { useForgotPasswordMutation } from '../features/auth/authApi'
+import { PageHeader } from '../ui/PageHeader'
 
 const schema = z.object({
   email: z.string().trim().min(1, 'Enter your email.').max(150, 'At most 150 characters.').pipe(z.email('Enter a valid email.')),
@@ -38,9 +39,7 @@ export function ForgotPasswordPage() {
 
   return (
     <Paper variant="outlined" sx={{ maxWidth: 420, mx: 'auto', mt: { xs: 2, md: 6 }, p: { xs: 2, sm: 4 } }}>
-      <Typography variant="h1" gutterBottom>
-        Forgot your password?
-      </Typography>
+      <PageHeader title="Forgot your password?" />
       {sentMessage ? (
         <Stack spacing={2}>
           <Alert severity="success">{sentMessage}</Alert>

@@ -1,9 +1,7 @@
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import CircularProgress from '@mui/material/CircularProgress'
 import FormControlLabel from '@mui/material/FormControlLabel'
-import Link from '@mui/material/Link'
 import Pagination from '@mui/material/Pagination'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
@@ -21,6 +19,9 @@ import {
   type AppNotification,
 } from '../features/notifications/notificationsApi'
 import { formatDateTime } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 export const NOTIFICATIONS_PAGE_SIZE = 20
 
@@ -54,12 +55,14 @@ export function NotificationsPage() {
 
   return (
     <>
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', mb: 1 }}>
-        <Typography variant="h1">Notifications</Typography>
-        <Link component={RouterLink} to="/notifications/settings" variant="body2">
-          Notification settings
-        </Link>
-      </Stack>
+      <PageHeader
+        title="Notifications"
+        action={
+          <Button component={RouterLink} to="/notifications/settings">
+            Notification settings
+          </Button>
+        }
+      />
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' }, mb: 2 }}>
         <Typography role="status" aria-label="Unread notifications">
@@ -90,8 +93,13 @@ export function NotificationsPage() {
           Your notifications could not be loaded.
         </Alert>
       )}
-      {!data && isFetching && <CircularProgress aria-label="Loading your notifications" />}
-      {data && data.totalElements === 0 && <Typography>{unreadOnly ? 'No unread notifications.' : 'No notifications yet.'}</Typography>}
+      {!data && isFetching && <LoadingState label="Loading your notifications" rows={4} rowHeight={72} />}
+      {data && data.totalElements === 0 && (
+        <EmptyState
+          text={unreadOnly ? 'No unread notifications.' : 'No notifications yet.'}
+          hint={unreadOnly ? 'You have read everything.' : 'Messages about your account and transfers will show here.'}
+        />
+      )}
       {data && data.totalElements > 0 && (
         <>
           <Stack component="ul" spacing={1} aria-label="Notifications" sx={{ listStyle: 'none', p: 0, m: 0, maxWidth: 720, opacity: isFetching ? 0.6 : 1 }}>

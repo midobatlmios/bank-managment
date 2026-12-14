@@ -2,10 +2,12 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
-import CircularProgress from '@mui/material/CircularProgress'
 import Typography from '@mui/material/Typography'
 import { useGetProductsQuery, type Product } from '../features/products/productsApi'
 import { formatMoney } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 // The account types a customer can open. Public: no login needed.
 export function ProductsPage() {
@@ -13,10 +15,8 @@ export function ProductsPage() {
 
   return (
     <>
-      <Typography variant="h1" gutterBottom>
-        Products
-      </Typography>
-      {isLoading && <CircularProgress aria-label="Loading products" />}
+      <PageHeader title="Products" help="The accounts you can open with the bank, and what each costs." />
+      {isLoading && <LoadingState label="Loading products" rows={2} rowHeight={120} />}
       {/* What went wrong is in the snackbar (shown by errorMiddleware); this only says why
           the page is empty. role="status": a quiet note, not a second alarm. */}
       {isError && (
@@ -24,7 +24,7 @@ export function ProductsPage() {
           The products could not be loaded.
         </Alert>
       )}
-      {products && products.length === 0 && <Typography>No products are offered right now.</Typography>}
+      {products && products.length === 0 && <EmptyState text="No products are offered right now." />}
       {products && products.length > 0 && (
         <Box
           component="ul"

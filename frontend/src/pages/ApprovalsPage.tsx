@@ -1,6 +1,5 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
-import CircularProgress from '@mui/material/CircularProgress'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
@@ -24,6 +23,9 @@ import { AccountCell } from '../features/accounts/AccountCell'
 import { useGetAccountQuery } from '../features/accounts/accountsApi'
 import { useDecideCashOperationMutation, useGetPendingCashOperationsQuery, type CashDecision, type CashOperation } from '../features/cash/cashApi'
 import { formatAccountNumber, formatDateTime, formatMoney } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 /** A pending operation can be decided for 24 h after it was asked (DESIGN §8.4). */
 const APPROVAL_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -48,20 +50,18 @@ export function ApprovalsPage() {
 
   return (
     <>
-      <Typography variant="h1" gutterBottom>
-        Approvals
-      </Typography>
-      <Typography color="text.secondary" sx={{ mb: 2 }}>
-        Cash operations of 50,000 or more wait for a second person. No money moves until one is approved; after 24 hours it expires.
-      </Typography>
+      <PageHeader
+        title="Approvals"
+        help="Cash operations of 50,000 or more wait for a second person. No money moves until one is approved; after 24 hours it expires."
+      />
 
       {isError && (
         <Alert severity="info" role="status">
           The list could not be loaded.
         </Alert>
       )}
-      {!data && isFetching && <CircularProgress aria-label="Loading the operations" />}
-      {data && data.length === 0 && <Typography>Nothing is waiting for approval.</Typography>}
+      {!data && isFetching && <LoadingState label="Loading the operations" />}
+      {data && data.length === 0 && <EmptyState text="Nothing is waiting for approval." />}
       {data && marked && !data.some((o) => o.reference === marked) && (
         <Alert severity="info" sx={{ mb: 2 }}>
           The operation from your notification is no longer waiting: someone decided it, or it expired.

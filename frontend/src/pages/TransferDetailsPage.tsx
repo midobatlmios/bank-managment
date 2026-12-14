@@ -2,18 +2,16 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
-import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { useState, type ReactNode } from 'react'
-import { Link as RouterLink, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { toApiError } from '../api/errors'
 import { reportError } from '../api/reportError'
 import { useAppDispatch, useAppSelector } from '../app/hooks'
@@ -22,6 +20,8 @@ import { FAILURE_TEXT, holdExplanation, STATUS_COLORS, STATUS_LABELS } from '../
 import { useCancelTransferMutation, useGetTransferQuery, type Transfer } from '../features/transfers/transfersApi'
 import { formatAccountNumber, formatDateTime, formatMoney } from '../format/format'
 import { NotFoundPage } from './NotFoundPage'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
 
 // One transfer: its status and why, and (for its owner, while it is on hold) a Cancel button.
 export function TransferDetailsPage() {
@@ -36,13 +36,8 @@ function Details({ transferId }: { transferId: number }) {
   const { data: transfer, isLoading, isError } = useGetTransferQuery(transferId)
   return (
     <>
-      <Link component={RouterLink} to="/transfers" variant="body2">
-        ← My transfers
-      </Link>
-      <Typography variant="h1" sx={{ mt: 1 }} gutterBottom>
-        Transfer
-      </Typography>
-      {isLoading && <CircularProgress aria-label="Loading the transfer" />}
+      <PageHeader title="Transfer" back={{ to: '/transfers', label: 'My transfers' }} />
+      {isLoading && <LoadingState label="Loading the transfer" rows={1} rowHeight={240} />}
       {isError && !transfer && (
         <Alert severity="info" role="status">
           This transfer could not be loaded.

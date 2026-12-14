@@ -7,7 +7,7 @@ quotes are what the screens say (checked in the run of 2026-12-13, below).
 ## Before you start
 
 - [ ] MySQL 8.4 and RabbitMQ are running, then the bank: `.\scripts\start-bank.ps1` (all five services "up").
-- [ ] The frontend: `npm run dev` in `frontend/` (port 5173).
+- [ ] The frontend (port 5173): Start Bank starts it too since task 7B.0, and opens the login page.
 - [ ] You know the passwords of one **employee** and one **admin** (in dev: the `E2E_PASSWORD` user
       environment variable; never write them here).
 - [ ] Two ACTIVE customer accounts, owned by someone else, that the new customer has never paid. Write

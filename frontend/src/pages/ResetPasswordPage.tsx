@@ -5,7 +5,6 @@ import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
-import Typography from '@mui/material/Typography'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router'
@@ -18,6 +17,7 @@ import { showSnackbar } from '../app/snackbarSlice'
 import { useResetPasswordMutation } from '../features/auth/authApi'
 import { loggedOut } from '../features/auth/authSlice'
 import { newPasswordRule } from '../features/auth/passwordRules'
+import { PageHeader } from '../ui/PageHeader'
 
 const schema = z
   .object({ newPassword: newPasswordRule, confirmPassword: z.string() })
@@ -71,9 +71,7 @@ export function ResetPasswordPage() {
 
   return (
     <Paper variant="outlined" sx={{ maxWidth: 460, mx: 'auto', mt: { xs: 2, md: 6 }, p: { xs: 2, sm: 4 } }}>
-      <Typography variant="h1" gutterBottom>
-        Choose a new password
-      </Typography>
+      <PageHeader title="Choose a new password" />
       {linkBroken ? (
         <Stack spacing={2}>
           <Alert severity="error">This link is invalid or has expired. A link works once, for 30 minutes.</Alert>

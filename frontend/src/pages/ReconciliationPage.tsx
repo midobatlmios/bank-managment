@@ -2,7 +2,6 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
 import Collapse from '@mui/material/Collapse'
 import Pagination from '@mui/material/Pagination'
 import Paper from '@mui/material/Paper'
@@ -13,7 +12,6 @@ import TableCell from '@mui/material/TableCell'
 import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
-import Typography from '@mui/material/Typography'
 import { Fragment, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { reportError } from '../api/reportError'
@@ -21,6 +19,9 @@ import { useAppDispatch } from '../app/hooks'
 import { showSnackbar } from '../app/snackbarSlice'
 import { useGetRunsQuery, useStartRunMutation, type ReconciliationRun, type RunStatus } from '../features/reconciliation/reconciliationApi'
 import { formatDateTime, formatMoney } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 export const RUNS_PAGE_SIZE = 20
 /** How often the list is asked again while a run is going (a run took 21–31 s in tasks 6.5–6.7). */
@@ -68,18 +69,18 @@ export function ReconciliationPage() {
 
   return (
     <>
-      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}>
-        <Typography variant="h1">Reconciliation</Typography>
-        <Button variant="contained" onClick={runNow} disabled={starting || anyRunning}>
-          {anyRunning ? 'Running…' : 'Run now'}
-        </Button>
-      </Stack>
-      <Typography color="text.secondary" sx={{ mb: 2, maxWidth: 720 }}>
-        Checks that every entry is balanced, that every account’s balance equals its postings, and that the trial balance is even. It runs every night at 03:00. It never changes anything: it only reports.
-      </Typography>
-      {isLoading && <CircularProgress aria-label="Loading the runs" />}
+      <PageHeader
+        title="Reconciliation"
+        help="Checks that every entry is balanced, that every account’s balance equals its postings, and that the trial balance is even. It runs every night at 03:00. It never changes anything: it only reports."
+        action={
+          <Button variant="contained" onClick={runNow} disabled={starting || anyRunning}>
+            {anyRunning ? 'Running…' : 'Run now'}
+          </Button>
+        }
+      />
+      {isLoading && <LoadingState label="Loading the runs" />}
       {isError && <Alert severity="info">The runs could not be loaded.</Alert>}
-      {data && data.totalElements === 0 && <Typography>No run yet.</Typography>}
+      {data && data.totalElements === 0 && <EmptyState text="No run yet." hint="Run now checks the books at once; otherwise the first run is tonight at 03:00." />}
       {data && data.totalElements > 0 && (
         <>
           <TableContainer component={Paper} variant="outlined">

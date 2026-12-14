@@ -1,6 +1,5 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
-import CircularProgress from '@mui/material/CircularProgress'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
@@ -36,6 +35,8 @@ import {
   type FraudRule,
   type RuleType,
 } from '../features/fraud/rulesApi'
+import { LoadingState } from '../ui/LoadingState'
+import { PageHeader } from '../ui/PageHeader'
 
 const RULE_TYPES = Object.keys(RULE_PARAMETERS) as RuleType[]
 
@@ -48,12 +49,15 @@ export function FraudRulesPage() {
 
   return (
     <>
-      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}>
-        <Typography variant="h1">Fraud rules</Typography>
-        <Button variant="contained" onClick={() => setEditing('new')}>
-          New rule
-        </Button>
-      </Stack>
+      <PageHeader
+        title="Fraud rules"
+        help="How the rules score transfers, and how well they do."
+        action={
+          <Button variant="contained" onClick={() => setEditing('new')}>
+            New rule
+          </Button>
+        }
+      />
       <Stats />
       <Typography variant="h6" component="h2" sx={{ mt: 3, mb: 1 }}>
         Rules
@@ -61,7 +65,7 @@ export function FraudRulesPage() {
       <Typography color="text.secondary" sx={{ mb: 2, maxWidth: 720 }}>
         Each rule that fires adds its weight to the transfer’s score. A change applies to the next transfer. Rules are never deleted, because old alerts still name them: switch one off instead.
       </Typography>
-      {isLoading && <CircularProgress aria-label="Loading the rules" />}
+      {isLoading && <LoadingState label="Loading the rules" />}
       {isError && <Alert severity="info">The rules could not be loaded.</Alert>}
       {rules && (
         <TableContainer component={Paper} variant="outlined">
@@ -102,8 +106,8 @@ function Stats() {
           <Typography color="text.secondary">The stats could not be loaded. The rules below still work.</Typography>
         ) : (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <CircularProgress size={18} aria-label="Counting the alerts" />
             <Typography color="text.secondary">Counting the alerts…</Typography>
+            <LoadingState label="Counting the alerts" inline />
           </Stack>
         )}
       </Paper>

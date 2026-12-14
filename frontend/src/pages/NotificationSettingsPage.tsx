@@ -1,8 +1,6 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
-import CircularProgress from '@mui/material/CircularProgress'
-import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
@@ -13,10 +11,11 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useState, type FormEvent } from 'react'
-import { Link as RouterLink } from 'react-router'
 import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
 import { TYPE_LABELS, useGetPreferencesQuery, useUpdatePreferencesMutation, type Preference } from '../features/notifications/notificationsApi'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
 
 // Which notifications arrive in the app and by email, per type (§10). Changes apply to new
 // notifications only: the server decides when each event arrives.
@@ -26,16 +25,12 @@ export function NotificationSettingsPage() {
   const [justSaved, setJustSaved] = useState(false)
   return (
     <>
-      <Link component={RouterLink} to="/notifications" variant="body2">
-        ← Notifications
-      </Link>
-      <Typography variant="h1" sx={{ mt: 1 }} gutterBottom>
-        Notification settings
-      </Typography>
-      <Typography color="text.secondary" sx={{ mb: 2, maxWidth: 640 }}>
-        Choose how each kind of message reaches you. Changes apply to new messages.
-      </Typography>
-      {isLoading && <CircularProgress aria-label="Loading your settings" />}
+      <PageHeader
+        title="Notification settings"
+        back={{ to: '/notifications', label: 'Notifications' }}
+        help="Choose how each kind of message reaches you. Changes apply to new messages."
+      />
+      {isLoading && <LoadingState label="Loading your settings" rows={5} />}
       {isError && !data && (
         <Alert severity="info" role="status">
           Your settings could not be loaded.

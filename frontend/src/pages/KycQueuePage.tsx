@@ -1,6 +1,5 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
-import CircularProgress from '@mui/material/CircularProgress'
 import Pagination from '@mui/material/Pagination'
 import Paper from '@mui/material/Paper'
 import Table from '@mui/material/Table'
@@ -15,6 +14,9 @@ import { useSearchParams } from 'react-router'
 import { KycReviewDialog } from '../features/users/KycReviewDialog'
 import { useSearchUsersQuery } from '../features/users/usersApi'
 import { formatDateTime } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 export const KYC_PAGE_SIZE = 20
 
@@ -45,20 +47,18 @@ export function KycQueuePage() {
 
   return (
     <>
-      <Typography variant="h1" gutterBottom>
-        KYC queue
-      </Typography>
-      <Typography color="text.secondary" sx={{ mb: 2 }}>
-        New customers waiting for their identity check, oldest first. Until they are verified they cannot open an account.
-      </Typography>
+      <PageHeader
+        title="KYC queue"
+        help="New customers waiting for their identity check, oldest first. Until they are verified they cannot open an account."
+      />
 
       {isError && (
         <Alert severity="info" role="status">
           The queue could not be loaded.
         </Alert>
       )}
-      {!data && isFetching && <CircularProgress aria-label="Loading the queue" />}
-      {data && data.totalElements === 0 && <Typography>No customer is waiting. The queue is empty.</Typography>}
+      {!data && isFetching && <LoadingState label="Loading the queue" />}
+      {data && data.totalElements === 0 && <EmptyState text="No customer is waiting. The queue is empty." />}
       {data && data.totalElements > 0 && (
         <>
           <Typography sx={{ mb: 1 }} role="status">

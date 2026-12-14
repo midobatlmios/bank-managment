@@ -2,7 +2,6 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
 import Link from '@mui/material/Link'
 import Pagination from '@mui/material/Pagination'
 import Paper from '@mui/material/Paper'
@@ -20,6 +19,9 @@ import { Link as RouterLink, useSearchParams } from 'react-router'
 import { KYC_TEXT } from '../features/users/userText'
 import { useSearchUsersQuery } from '../features/users/usersApi'
 import { formatDate } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 export const CUSTOMERS_PAGE_SIZE = 20
 // UserSearchRequest: query 2 to 100 characters, or none at all.
@@ -51,9 +53,7 @@ export function CustomersPage() {
 
   return (
     <>
-      <Typography variant="h1" gutterBottom>
-        Customers
-      </Typography>
+      <PageHeader title="Customers" help="Find a customer by name, email or phone to see their details and accounts." />
       {/* The search runs on Search (or Enter), not on every key. key={q}: when the address
           changes (Back, a link), the box shows that search again. */}
       <SearchForm key={q} initial={q} who="customer" onSearch={(text) => setParams(text ? { q: text } : {})} />
@@ -63,8 +63,10 @@ export function CustomersPage() {
           The search could not be done.
         </Alert>
       )}
-      {!data && isFetching && <CircularProgress aria-label="Searching" />}
-      {data && data.totalElements === 0 && <Typography>{q ? `No customer matches "${q}".` : 'No customers yet.'}</Typography>}
+      {!data && isFetching && <LoadingState label="Searching" />}
+      {data && data.totalElements === 0 && (
+        <EmptyState text={q ? `No customer matches "${q}".` : 'No customers yet.'} hint={q ? 'Check the spelling, or search by email or phone instead.' : undefined} />
+      )}
       {data && data.totalElements > 0 && (
         <>
           <Typography sx={{ mb: 1 }} role="status">

@@ -1,9 +1,8 @@
-import Box from '@mui/material/Box'
-import CircularProgress from '@mui/material/CircularProgress'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { useAppSelector } from '../../app/hooks'
 import type { User } from './authSlice'
 import { ForbiddenPage } from '../../pages/ForbiddenPage'
+import { LoadingState } from '../../ui/LoadingState'
 
 interface Props {
   /** Who may open these pages. Left out: anyone who is logged in. */
@@ -20,11 +19,7 @@ export function RequireAuth({ roles }: Props) {
   if (!sessionChecked) {
     // A reload on a protected page: wait for the startup refresh instead of sending a
     // logged-in user to the login page for nothing.
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}>
-        <CircularProgress aria-label="Checking your session" />
-      </Box>
-    )
+    return <LoadingState label="Checking your session" rows={4} />
   }
   if (!user) {
     // Remember where they wanted to go: the login page sends them back there (7.6).

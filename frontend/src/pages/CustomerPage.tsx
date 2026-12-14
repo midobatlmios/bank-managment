@@ -1,7 +1,7 @@
 import Alert from '@mui/material/Alert'
+import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
 import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Paper from '@mui/material/Paper'
@@ -26,6 +26,9 @@ import { KycReviewDialog } from '../features/users/KycReviewDialog'
 import { UserDetails } from '../features/users/UserDetails'
 import { useGetUserQuery, type StaffUser } from '../features/users/usersApi'
 import { formatAccountNumber, formatDate, formatMoney } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 // /back-office/customers/:userId (task 7.23): one customer for staff. Their details (from
 // auth-service), their accounts (from the ledger: two services, two calls), the KYC review
@@ -37,34 +40,25 @@ export function CustomerPage() {
   const { data: user, isError, isFetching } = useGetUserQuery(userId, { skip: !valid })
   const [reviewing, setReviewing] = useState(false)
 
-  const back = (
-    <Link component={RouterLink} to="/back-office/customers" variant="body2">
-      ← Customers
-    </Link>
-  )
+  const back = { to: '/back-office/customers', label: 'Customers' }
   if (!valid || isError) {
-    return (
-      <>
-        {back}
-        <Typography variant="h1" sx={{ mt: 1 }} gutterBottom>
-          Customer not found
-        </Typography>
-        <Typography>No user has this number.</Typography>
-      </>
-    )
+    return <PageHeader title="Customer not found" back={back} help="No user has this number." />
   }
   if (!user) {
-    return isFetching ? <CircularProgress aria-label="Loading the customer" /> : null
+    // The header first, with a plain title until the name has arrived: the page keeps its shape.
+    return (
+      <>
+        <PageHeader title="Customer" back={back} />
+        {isFetching && <LoadingState label="Loading the customer" rows={1} rowHeight={200} />}
+      </>
+    )
   }
   const name = `${user.firstName} ${user.lastName}`
   const isCustomer = user.role === 'CUSTOMER'
 
   return (
     <>
-      {back}
-      <Typography variant="h1" sx={{ mt: 1 }} gutterBottom>
-        {name}
-      </Typography>
+      <PageHeader title={name} back={back} />
 
       <Paper variant="outlined" component="section" aria-labelledby="details-title" sx={{ p: 2, mb: 3, maxWidth: 640 }}>
         <Typography id="details-title" variant="h6" component="h2" gutterBottom>
@@ -98,8 +92,12 @@ function Accounts({ user }: { user: StaffUser }) {
         Accounts
       </Typography>
       {isError && <Alert severity="info">The accounts could not be loaded.</Alert>}
-      {!data && !isError && <CircularProgress aria-label="Loading the accounts" />}
-      {data && data.totalElements === 0 && <Typography sx={{ mb: 2 }}>No account yet.</Typography>}
+      {!data && !isError && <LoadingState label="Loading the accounts" rows={2} />}
+      {data && data.totalElements === 0 && (
+        <Box sx={{ mb: 2 }}>
+          <EmptyState text="No account yet." hint={canOpen ? 'Open one below.' : undefined} />
+        </Box>
+      )}
       {data && data.totalElements > 0 && (
         <TableContainer component={Paper} variant="outlined" sx={{ mb: 3, maxWidth: 900 }}>
           <Table size="small" aria-label={`Accounts of ${user.firstName} ${user.lastName}`}>

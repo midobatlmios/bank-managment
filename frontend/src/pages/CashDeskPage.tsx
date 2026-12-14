@@ -22,6 +22,7 @@ import { checkCashAmount, needsApproval } from '../features/cash/cashAmount'
 import { useCreateCashOperationMutation, useFindAccountByNumberQuery, type CashOperation, type CashOperationType } from '../features/cash/cashApi'
 import { hasValidCheckKey, normalizeAccountNumber } from '../features/transfers/accountNumber'
 import { formatAccountNumber, formatMoney } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
 
 /** What the employee checked and confirmed: one operation, with its own Idempotency-Key. */
 interface Reviewed {
@@ -120,9 +121,7 @@ export function CashDeskPage() {
 
   return (
     <>
-      <Typography variant="h1" gutterBottom>
-        Cash desk
-      </Typography>
+      <PageHeader title="Cash desk" help="Deposits and withdrawals at the counter. 50,000 or more waits for a second person's approval." />
 
       {outcome && reviewed ? (
         <CashOutcome outcome={outcome} reviewed={reviewed} sending={sending} onRetry={() => onConfirm(reviewed)} onNew={startOver} />

@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography'
 import { Link } from 'react-router'
 import { useAppSelector } from '../app/hooks'
 import { menuFor } from '../menu'
+import { PageHeader } from '../ui/PageHeader'
 
 // /back-office: the staff's start page. It lists the same tools as the menu, for this role
 // only, so a phone (where the menu is hidden) still has them one tap away.
@@ -15,12 +16,7 @@ export function BackOfficeHomePage() {
 
   return (
     <>
-      <Typography variant="h1" gutterBottom>
-        Back office
-      </Typography>
-      <Typography gutterBottom>
-        Logged in as {user?.role === 'ADMIN' ? 'an administrator' : 'an employee'}. Choose a tool:
-      </Typography>
+      <PageHeader title="Back office" help={`Logged in as ${user?.role === 'ADMIN' ? 'an administrator' : 'an employee'}. Choose a tool:`} />
       {sections.map((section) => (
         <section key={section.title} aria-label={section.title}>
           <Typography variant="h6" component="h2" sx={{ mt: 2 }}>

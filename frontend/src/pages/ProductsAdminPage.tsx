@@ -1,6 +1,5 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
-import CircularProgress from '@mui/material/CircularProgress'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
@@ -30,6 +29,8 @@ import {
 } from '../features/products/productsApi'
 import { AMOUNT_PATTERN, normalizeAmount, toCents } from '../features/transfers/amount'
 import { formatMoney } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
 
 /** The form keeps every box as typed text; maxAccountsPerUser too, until it is sent. */
 type ProductForm = Omit<ProductInput, 'maxAccountsPerUser' | 'active'> & { maxAccountsPerUser: string }
@@ -54,16 +55,16 @@ export function ProductsAdminPage() {
 
   return (
     <>
-      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}>
-        <Typography variant="h1">Products</Typography>
-        <Button variant="contained" onClick={() => setEditing('new')}>
-          New product
-        </Button>
-      </Stack>
-      <Typography color="text.secondary" sx={{ mb: 2, maxWidth: 720 }}>
-        The products customers can open. Limits here are the starting limits of new accounts; an account already open keeps its own.
-      </Typography>
-      {isLoading && <CircularProgress aria-label="Loading the products" />}
+      <PageHeader
+        title="Products"
+        help="The products customers can open. Limits here are the starting limits of new accounts; an account already open keeps its own."
+        action={
+          <Button variant="contained" onClick={() => setEditing('new')}>
+            New product
+          </Button>
+        }
+      />
+      {isLoading && <LoadingState label="Loading the products" />}
       {isError && <Alert severity="info">The products could not be loaded.</Alert>}
       {products && (
         <TableContainer component={Paper} variant="outlined">

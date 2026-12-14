@@ -1,13 +1,14 @@
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import type { ReactNode } from 'react'
 import { useGetMyProfileQuery, type KycStatus, type Profile } from '../features/profile/profileApi'
 import { formatDate, formatDay } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
 
 const KYC: Record<KycStatus, { label: string; color: 'success' | 'warning' | 'error'; text: string }> = {
   VERIFIED: { label: 'Verified', color: 'success', text: 'The bank has checked your identity. You can open accounts and send money.' },
@@ -22,10 +23,8 @@ export function ProfilePage() {
   const { data: profile, isLoading, isError } = useGetMyProfileQuery()
   return (
     <>
-      <Typography variant="h1" gutterBottom>
-        My profile
-      </Typography>
-      {isLoading && <CircularProgress aria-label="Loading your profile" />}
+      <PageHeader title="My profile" help="Your details as the bank has them, and where your identity check stands." />
+      {isLoading && <LoadingState label="Loading your profile" rows={1} rowHeight={240} />}
       {isError && !profile && (
         <Alert severity="info" role="status">
           Your profile could not be loaded.

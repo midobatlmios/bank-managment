@@ -2,7 +2,6 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
@@ -20,6 +19,9 @@ import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
 import { useAnswerAlertMutation, useGetMyAlertsQuery, type AlertStatus, type CustomerAlert, type CustomerResponse } from '../features/fraud/alertsApi'
 import { bankToday, formatDateTime } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 export const ALERTS_PAGE_SIZE = 20
 
@@ -53,23 +55,19 @@ export function AlertsPage() {
 
   return (
     <>
-      <Link component={RouterLink} to="/" variant="body2">
-        ← My accounts
-      </Link>
-      <Typography variant="h1" sx={{ mt: 1 }} gutterBottom>
-        Security alerts
-      </Typography>
-      <Typography color="text.secondary" sx={{ mb: 2, maxWidth: 640 }}>
-        When one of your transfers looks unusual, the bank asks you here whether you made it.
-      </Typography>
+      <PageHeader
+        title="Security alerts"
+        back={{ to: '/', label: 'My accounts' }}
+        help="When one of your transfers looks unusual, the bank asks you here whether you made it."
+      />
 
       {isError && (
         <Alert severity="info" role="status">
           Your alerts could not be loaded.
         </Alert>
       )}
-      {!data && isFetching && <CircularProgress aria-label="Loading your alerts" />}
-      {data && data.totalElements === 0 && <Typography>No alerts. Nothing needs your attention.</Typography>}
+      {!data && isFetching && <LoadingState label="Loading your alerts" rowHeight={120} />}
+      {data && data.totalElements === 0 && <EmptyState text="No alerts. Nothing needs your attention." />}
       {data && data.totalElements > 0 && (
         <>
           <Stack component="ul" spacing={2} sx={{ listStyle: 'none', p: 0, m: 0, maxWidth: 640, opacity: isFetching ? 0.6 : 1 }}>

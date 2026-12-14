@@ -1,7 +1,6 @@
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import CircularProgress from '@mui/material/CircularProgress'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
@@ -15,6 +14,7 @@ import { useAppDispatch } from '../../app/hooks'
 import { showSnackbar } from '../../app/snackbarSlice'
 import { UserDetails } from './UserDetails'
 import { useDecideKycMutation, useGetUserQuery } from './usersApi'
+import { LoadingState } from '../../ui/LoadingState'
 
 export const KYC_NOTE_MAX = 500 // KycDecisionRequest: @Size(max = 500)
 
@@ -70,7 +70,7 @@ export function KycReviewDialog({ userId, onClose }: Props) {
       <DialogTitle id="kyc-review-title">{user ? `KYC review: ${name}` : 'KYC review'}</DialogTitle>
       <DialogContent>
         {isError && <Alert severity="info">This customer could not be loaded.</Alert>}
-        {!user && !isError && <CircularProgress aria-label="Loading the customer" />}
+        {!user && !isError && <LoadingState label="Loading the customer" rows={4} rowHeight={24} />}
         {user && <UserDetails user={user} />}
 
         {refusal && (

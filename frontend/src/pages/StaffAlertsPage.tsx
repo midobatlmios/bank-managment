@@ -1,6 +1,5 @@
 import Alert from '@mui/material/Alert'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
 import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Pagination from '@mui/material/Pagination'
@@ -18,6 +17,9 @@ import { Link as RouterLink, useSearchParams } from 'react-router'
 import { useSearchAlertsQuery } from '../features/fraud/alertsApi'
 import { ALERT_STATUSES, ALERT_STATUS_TEXT, ruleName, SEVERITIES, SEVERITY_COLORS, severityWord } from '../features/fraud/alertText'
 import { formatDateTime } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 export const STAFF_ALERTS_PAGE_SIZE = 20
 
@@ -44,9 +46,7 @@ export function StaffAlertsPage() {
 
   return (
     <>
-      <Typography variant="h1" gutterBottom>
-        Fraud alerts
-      </Typography>
+      <PageHeader title="Fraud alerts" help="Transfers the fraud rules found unusual. Take one, look at it, and decide." />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }}>
         <TextField select label="Status" value={status ?? ''} onChange={(e) => setFilter('status', e.target.value)} sx={{ minWidth: 200 }}>
           <MenuItem value="">Any status</MenuItem>
@@ -71,8 +71,8 @@ export function StaffAlertsPage() {
           The alerts could not be loaded.
         </Alert>
       )}
-      {!data && isFetching && <CircularProgress aria-label="Loading the alerts" />}
-      {data && data.totalElements === 0 && <Typography>No alert matches these filters.</Typography>}
+      {!data && isFetching && <LoadingState label="Loading the alerts" />}
+      {data && data.totalElements === 0 && <EmptyState text="No alert matches these filters." hint="Change the status or severity to see others." />}
       {data && data.totalElements > 0 && (
         <>
           <Typography sx={{ mb: 1 }} role="status">

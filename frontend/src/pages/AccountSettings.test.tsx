@@ -113,9 +113,10 @@ describe('account limits and closing (staff)', () => {
 
     expect(sent).toEqual(['close'])
     expect(await screen.findByText('Account closed.')).toBeInTheDocument()
-    // A closed account: nothing left to do on it.
-    expect(within(await limits()).queryByRole('button', { name: 'Close account' })).not.toBeInTheDocument()
+    // A closed account: nothing left to do on it. The account is fetched again after the
+    // close, so wait for its new answer (the date) before checking the button is gone.
     expect(await screen.findByText(/Closed on 13 Dec 2026/)).toBeInTheDocument()
+    expect(within(await limits()).queryByRole('button', { name: 'Close account' })).not.toBeInTheDocument()
     expect(within(await screen.findByRole('region', { name: 'Freezes' })).getByText('Not frozen, but closed: no money can go in or out.')).toBeInTheDocument()
   })
 

@@ -12,6 +12,7 @@ import { toApiError } from '../api/errors'
 import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
 import { useLoginMutation } from '../features/auth/authApi'
+import { PageHeader } from '../ui/PageHeader'
 
 interface LoginForm {
   email: string
@@ -58,9 +59,7 @@ export function LoginPage() {
 
   return (
     <Paper variant="outlined" sx={{ maxWidth: 420, mx: 'auto', mt: { xs: 2, md: 6 }, p: { xs: 2, sm: 4 } }}>
-      <Typography variant="h1" gutterBottom>
-        Log in
-      </Typography>
+      <PageHeader title="Log in" />
       <form onSubmit={onSubmit} noValidate aria-label="Log in">
         <Stack spacing={2}>
           {problem && <Alert severity="error">{problem}</Alert>}

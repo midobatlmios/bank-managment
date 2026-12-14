@@ -4,8 +4,6 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
-import Link from '@mui/material/Link'
 import Pagination from '@mui/material/Pagination'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
@@ -17,7 +15,7 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useEffect } from 'react'
-import { Link as RouterLink, useParams, useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined'
 import { reportError } from '../api/reportError'
 import { useAppDispatch, useAppSelector } from '../app/hooks'
@@ -32,6 +30,9 @@ import {
 import { formatAccountNumber, formatDate, formatDateTime, formatMoney } from '../format/format'
 import { DateFilter } from './DateFilter'
 import { NotFoundPage } from './NotFoundPage'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 export const STATEMENT_PAGE_SIZE = 20
 
@@ -85,29 +86,27 @@ function Statement({ accountId }: { accountId: number }) {
 
   return (
     <>
-      {/* Staff come here from a customer's page (7.23): back to that customer, not to "/". */}
-      {staff ? (
-        <Link component={RouterLink} to={account ? `/back-office/customers/${account.ownerUserId}` : '/back-office/customers'} variant="body2">
-          ← Customer
-        </Link>
-      ) : (
-        <Link component={RouterLink} to="/" variant="body2">
-          ← My accounts
-        </Link>
-      )}
-      <Typography variant="h1" sx={{ mt: 1 }}>
-        Statement
-      </Typography>
-      {account && (
-        <Typography color="text.secondary" gutterBottom>
-          <Box component="span" sx={{ fontFamily: 'monospace' }}>
-            {formatAccountNumber(account.accountNumber)}
-          </Box>
-          {' · Balance '}
-          {formatMoney(account.balance, account.currency)}
-          {account.status === 'CLOSED' && account.closedAt && ` · Closed on ${formatDate(account.closedAt)}`}
-        </Typography>
-      )}
+      <PageHeader
+        title="Statement"
+        // Staff come here from a customer's page (7.23): back to that customer, not to "/".
+        back={
+          staff
+            ? { to: account ? `/back-office/customers/${account.ownerUserId}` : '/back-office/customers', label: 'Customer' }
+            : { to: '/', label: 'My accounts' }
+        }
+        help={
+          account && (
+            <>
+              <Box component="span" sx={{ fontFamily: 'monospace' }}>
+                {formatAccountNumber(account.accountNumber)}
+              </Box>
+              {' · Balance '}
+              {formatMoney(account.balance, account.currency)}
+              {account.status === 'CLOSED' && account.closedAt && ` · Closed on ${formatDate(account.closedAt)}`}
+            </>
+          )
+        }
+      />
       {/* Staff only (7.27): the account's freezes. The server sends them to staff only, too. */}
       {staff && account && <AccountFreezes account={account} />}
       {/* Staff only (7.28): limits (ADMIN changes them) and closing (EMPLOYEE). */}
@@ -121,8 +120,13 @@ function Statement({ accountId }: { accountId: number }) {
           The statement could not be loaded.
         </Alert>
       )}
-      {!data && isFetching && <CircularProgress aria-label="Loading the statement" />}
-      {data && data.totalElements === 0 && <Typography>{from || to ? 'No transactions in this period.' : 'No transactions yet.'}</Typography>}
+      {!data && isFetching && <LoadingState label="Loading the statement" rows={6} rowHeight={36} />}
+      {data && data.totalElements === 0 && (
+        <EmptyState
+          text={from || to ? 'No transactions in this period.' : 'No transactions yet.'}
+          hint={from || to ? 'Try a wider period, or clear the dates.' : 'Deposits, withdrawals and transfers show here.'}
+        />
+      )}
       {data && data.totalElements > 0 && (
         <>
           <TableContainer component={Paper} variant="outlined" sx={{ opacity: isFetching ? 0.6 : 1 }}>

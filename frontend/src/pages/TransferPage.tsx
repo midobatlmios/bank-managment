@@ -2,8 +2,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import CircularProgress from '@mui/material/CircularProgress'
-import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
@@ -11,7 +9,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
-import { Link as RouterLink, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { toApiError } from '../api/errors'
 import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
@@ -21,6 +19,8 @@ import { transferSchema, type TransferFormInput, type TransferFormValues } from 
 import { useCreateTransferMutation } from '../features/transfers/transfersApi'
 import { TransferOutcome, type Outcome } from './TransferOutcome'
 import { formatAccountNumber, formatMoney } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
 
 export const NOT_FOUND_MESSAGE = 'No active account has this number. Check it with the person you are paying.'
 
@@ -31,18 +31,18 @@ export function TransferPage() {
   const { data: accounts, isLoading } = useGetMyAccountsQuery()
   const [params] = useSearchParams()
 
-  if (isLoading) return <CircularProgress aria-label="Loading accounts" />
   // Money can only leave an ACTIVE account that isn't frozen (§8.5, re-checked by the server).
   const payable = (accounts ?? []).filter((a) => a.status === 'ACTIVE' && !a.frozen)
   return (
     <>
-      <Link component={RouterLink} to="/" variant="body2">
-        ← My accounts
-      </Link>
-      <Typography variant="h1" sx={{ mt: 1 }} gutterBottom>
-        Send money
-      </Typography>
-      {payable.length === 0 ? (
+      <PageHeader
+        title="Send money"
+        back={{ to: '/', label: 'My accounts' }}
+        help="To any account in the bank. You see whose account it is before you send."
+      />
+      {isLoading ? (
+        <LoadingState label="Loading accounts" rows={1} rowHeight={320} />
+      ) : payable.length === 0 ? (
         <Alert severity="info">You have no account that can send money right now.</Alert>
       ) : (
         <TransferForm accounts={payable} initialFrom={payable.some((a) => String(a.id) === params.get('from')) ? params.get('from')! : String(payable[0].id)} />

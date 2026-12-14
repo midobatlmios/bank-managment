@@ -1,5 +1,4 @@
 import Alert from '@mui/material/Alert'
-import CircularProgress from '@mui/material/CircularProgress'
 import Link from '@mui/material/Link'
 import Pagination from '@mui/material/Pagination'
 import Paper from '@mui/material/Paper'
@@ -15,6 +14,9 @@ import { AccountCell } from '../features/accounts/AccountCell'
 import { useSearchAlertsQuery } from '../features/fraud/alertsApi'
 import { useSearchTransfersQuery } from '../features/transfers/transfersApi'
 import { formatDateTime, formatMoney } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 export const HELD_PAGE_SIZE = 20
 
@@ -42,20 +44,18 @@ export function HeldTransfersPage() {
 
   return (
     <>
-      <Typography variant="h1" gutterBottom>
-        Held transfers
-      </Typography>
-      <Typography color="text.secondary" sx={{ mb: 2 }}>
-        Transfers waiting for a fraud decision. No money has left the account yet. Resolving the alert sends or refuses the transfer.
-      </Typography>
+      <PageHeader
+        title="Held transfers"
+        help="Transfers waiting for a fraud decision. No money has left the account yet. Resolving the alert sends or refuses the transfer."
+      />
 
       {isError && (
         <Alert severity="info" role="status">
           The held transfers could not be loaded.
         </Alert>
       )}
-      {!data && isFetching && <CircularProgress aria-label="Loading the held transfers" />}
-      {data && data.totalElements === 0 && <Typography>No transfer is on hold.</Typography>}
+      {!data && isFetching && <LoadingState label="Loading the held transfers" />}
+      {data && data.totalElements === 0 && <EmptyState text="No transfer is on hold." hint="Transfers the fraud checks stop show here until their alert is resolved." />}
       {data && data.totalElements > 0 && (
         <>
           <Typography sx={{ mb: 1 }} role="status">

@@ -4,7 +4,6 @@ import Button from '@mui/material/Button'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
-import Typography from '@mui/material/Typography'
 import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { z } from 'zod'
@@ -13,6 +12,7 @@ import { useAppDispatch, useAppSelector } from '../app/hooks'
 import { showSnackbar } from '../app/snackbarSlice'
 import { useChangePasswordMutation } from '../features/auth/authApi'
 import { newPasswordRule } from '../features/auth/passwordRules'
+import { PageHeader } from '../ui/PageHeader'
 
 // The form's rules in one place (zod): each field's own rules, then the ones that compare
 // two fields. zodResolver hands them to React Hook Form, which shows each message under its
@@ -52,9 +52,7 @@ export function ChangePasswordPage() {
 
   return (
     <Paper variant="outlined" sx={{ maxWidth: 460, mx: 'auto', mt: { xs: 2, md: 6 }, p: { xs: 2, sm: 4 } }}>
-      <Typography variant="h1" gutterBottom>
-        Change your password
-      </Typography>
+      <PageHeader title="Change your password" />
       {mustChange && (
         <Alert severity="info" sx={{ mb: 2 }}>
           You are using a temporary password. Choose your own before going on.

@@ -2,7 +2,6 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
@@ -45,6 +44,9 @@ import {
 } from '../features/users/usersApi'
 import { formatDate } from '../format/format'
 import { SearchForm } from './CustomersPage'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 export const USERS_PAGE_SIZE = 20
 
@@ -94,12 +96,15 @@ export function UsersPage() {
 
   return (
     <>
-      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 1 }}>
-        <Typography variant="h1">Users and staff</Typography>
-        <Button variant="contained" onClick={() => setCreating(true)}>
-          New staff member
-        </Button>
-      </Stack>
+      <PageHeader
+        title="Users and staff"
+        help="Everyone who can log in. Lock an account to sign its user out everywhere."
+        action={
+          <Button variant="contained" onClick={() => setCreating(true)}>
+            New staff member
+          </Button>
+        }
+      />
       <SearchForm key={q} initial={q} who="user" onSearch={(text) => setFilter('q', text)} />
       <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
         <FilterSelect label="Role" value={role ?? ''} options={ROLES.map((r) => [r, ROLE_TEXT[r]])} onChange={(v) => setFilter('role', v)} />
@@ -111,8 +116,8 @@ export function UsersPage() {
           The search could not be done.
         </Alert>
       )}
-      {!data && isFetching && <CircularProgress aria-label="Searching" />}
-      {data && data.totalElements === 0 && <Typography>No user matches these filters.</Typography>}
+      {!data && isFetching && <LoadingState label="Searching" />}
+      {data && data.totalElements === 0 && <EmptyState text="No user matches these filters." />}
       {data && data.totalElements > 0 && (
         <>
           <Typography sx={{ mb: 1 }} role="status">

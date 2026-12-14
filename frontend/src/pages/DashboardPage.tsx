@@ -5,7 +5,6 @@ import Card from '@mui/material/Card'
 import CardActions from '@mui/material/CardActions'
 import CardContent from '@mui/material/CardContent'
 import Chip from '@mui/material/Chip'
-import CircularProgress from '@mui/material/CircularProgress'
 import MenuItem from '@mui/material/MenuItem'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
@@ -20,6 +19,9 @@ import { showSnackbar } from '../app/snackbarSlice'
 import { useGetMyAccountsQuery, useOpenAccountMutation, type Account } from '../features/accounts/accountsApi'
 import { useGetProductsQuery, type Product } from '../features/products/productsApi'
 import { formatAccountNumber, formatDate, formatMoney } from '../format/format'
+import { PageHeader } from '../ui/PageHeader'
+import { LoadingState } from '../ui/LoadingState'
+import { EmptyState } from '../ui/EmptyState'
 
 // The customer's home: their accounts with balances, and a form to open a new one.
 export function DashboardPage() {
@@ -30,24 +32,30 @@ export function DashboardPage() {
 
   return (
     <>
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', mb: 1 }}>
-        <Typography variant="h1">My accounts</Typography>
-        <Stack direction="row" spacing={1}>
-          <Button component={RouterLink} to="/transfers">
-            My transfers
-          </Button>
-          <Button component={RouterLink} to="/alerts">
-            Security alerts
-          </Button>
-        </Stack>
-      </Stack>
-      {isLoading && <CircularProgress aria-label="Loading accounts" />}
+      <PageHeader
+        title="My accounts"
+        action={
+          <>
+            <Button component={RouterLink} to="/transfers">
+              My transfers
+            </Button>
+            <Button component={RouterLink} to="/alerts">
+              Security alerts
+            </Button>
+          </>
+        }
+      />
+      {isLoading && <LoadingState label="Loading accounts" rows={2} rowHeight={120} />}
       {isError && (
         <Alert severity="info" role="status">
           Your accounts could not be loaded.
         </Alert>
       )}
-      {accounts && accounts.length === 0 && <Typography gutterBottom>You have no accounts yet.</Typography>}
+      {accounts && accounts.length === 0 && (
+        <Box sx={{ mb: 3 }}>
+          <EmptyState text="You have no accounts yet." hint={user?.kycStatus === 'VERIFIED' ? 'Open your first one below.' : undefined} />
+        </Box>
+      )}
       {accounts && accounts.length > 0 && (
         <Box
           component="ul"

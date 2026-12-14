@@ -1,9 +1,9 @@
 import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
-import Typography from '@mui/material/Typography'
 import { Link as RouterLink } from 'react-router'
 import { useAppSelector } from '../app/hooks'
 import { DashboardPage } from './DashboardPage'
+import { PageHeader } from '../ui/PageHeader'
 
 // "/" is the customer's dashboard. Everyone else gets a short welcome with where to go next.
 export function HomePage() {
@@ -17,9 +17,7 @@ export function HomePage() {
   }
   return (
     <>
-      <Typography variant="h1" gutterBottom>
-        Welcome
-      </Typography>
+      <PageHeader title="Welcome" help={user ? undefined : 'Log in to see your accounts, or sign up to become a customer.'} />
       {user ? (
         <Button component={RouterLink} to="/back-office" variant="contained">
           Go to the back office
