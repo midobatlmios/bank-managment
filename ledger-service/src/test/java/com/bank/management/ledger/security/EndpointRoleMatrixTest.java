@@ -128,6 +128,8 @@ class EndpointRoleMatrixTest {
                 e("GET", "/api/accounts/{accountId}/statement/export",
                         "/api/accounts/" + MISSING + "/statement/export?from=2026-01-01&to=2026-01-31",
                         ANY_ROLE, null),
+                e("GET", "/api/accounts/{accountId}/balance-history",
+                        "/api/accounts/" + MISSING + "/balance-history", ANY_ROLE, null),
                 // Cash desk
                 e("POST", "/api/cash/deposits", "/api/cash/deposits", EMPLOYEE, CASH),
                 e("POST", "/api/cash/withdrawals", "/api/cash/withdrawals", EMPLOYEE, CASH),

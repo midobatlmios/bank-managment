@@ -855,7 +855,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 
 ## Numbers from the server
 
-### [ ] 7B.6 Balance history endpoint
+### [x] 7B.6 Balance history endpoint
 - `GET /api/accounts/{id}/balance-history?days=90` in ledger-service: the balance at the end of each bank day, from the postings with one grouped query (§8 Accounts). Owner or staff; anyone else gets a 404 like an unknown account.
 - **Refs:** §8 Accounts, §3 Core rules (rule 7, time)
 - **Done when:** integration tests: each day's value equals the statement's last `balanceAfter` of that day; empty days repeat the day before; a day around midnight lands on the right bank day; another customer gets a 404. Timed on demo account 810 (about 15,500 postings) and the time written in the task's commit message.

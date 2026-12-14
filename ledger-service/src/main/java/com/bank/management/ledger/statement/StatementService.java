@@ -4,6 +4,7 @@ import com.bank.management.common.core.error.BusinessException;
 import com.bank.management.common.core.error.ErrorCode;
 import com.bank.management.common.core.error.NotFoundException;
 import com.bank.management.common.web.security.CurrentUser;
+import com.bank.management.ledger.account.LedgerAccount;
 import com.bank.management.ledger.account.LedgerAccountRepository;
 import com.bank.management.ledger.web.BankDateRange;
 import com.bank.management.common.web.page.PageResponse;
@@ -81,10 +82,11 @@ public class StatementService {
     /**
      * Owner or staff, customer accounts only. Everyone else (and system accounts, which have
      * no cached balance and no balance_after) gets the same 404 as a missing account (§6.4).
+     * Also used by {@link BalanceHistoryService}, so both reads answer the same people.
      */
-    private void requireCanRead(long accountId, CurrentUser currentUser) {
+    LedgerAccount requireCanRead(long accountId, CurrentUser currentUser) {
         boolean staff = currentUser.hasRole("EMPLOYEE") || currentUser.hasRole("ADMIN");
-        accountRepository.findCustomerAccountById(accountId)
+        return accountRepository.findCustomerAccountById(accountId)
                 .filter(account -> staff || account.getOwnerUserId() == currentUser.userId())
                 .orElseThrow(() -> new NotFoundException("Account not found"));
     }
