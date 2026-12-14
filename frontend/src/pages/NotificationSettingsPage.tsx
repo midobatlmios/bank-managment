@@ -1,13 +1,8 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
-import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useState, type FormEvent } from 'react'
@@ -15,6 +10,7 @@ import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
 import { TYPE_LABELS, useGetPreferencesQuery, useUpdatePreferencesMutation, type Preference } from '../features/notifications/notificationsApi'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 
 // Which notifications arrive in the app and by email, per type (§10). Changes apply to new
@@ -70,16 +66,7 @@ function SettingsForm({ saved, justSaved, onSaved }: { saved: Preference[]; just
 
   return (
     <form aria-label="Notification settings" onSubmit={onSubmit}>
-      <TableContainer component={Paper} variant="outlined" sx={{ maxWidth: 640 }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Message</TableCell>
-              <TableCell align="center">In the app</TableCell>
-              <TableCell align="center">By email</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
+      <ResponsiveTable columns={[{ label: 'Message' }, { label: 'In the app', align: 'center' }, { label: 'By email', align: 'center' }]} sx={{ maxWidth: 640 }}>
             {draft.map((p) => {
               const label = TYPE_LABELS[p.type] ?? p.type
               // A security message must keep one way to reach you: the last one on can't be unticked.
@@ -113,9 +100,7 @@ function SettingsForm({ saved, justSaved, onSaved }: { saved: Preference[]; just
                 </TableRow>
               )
             })}
-          </TableBody>
-        </Table>
-      </TableContainer>
+          </ResponsiveTable>
       <Stack direction="row" spacing={2} sx={{ mt: 2, alignItems: 'center' }}>
         <Button type="submit" variant="contained" disabled={changed.length === 0 || isLoading}>
           {isLoading ? 'Saving…' : 'Save'}

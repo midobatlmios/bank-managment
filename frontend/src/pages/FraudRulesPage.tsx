@@ -11,11 +11,7 @@ import Paper from '@mui/material/Paper'
 import Select from '@mui/material/Select'
 import Stack from '@mui/material/Stack'
 import Switch from '@mui/material/Switch'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -37,6 +33,7 @@ import {
 } from '../features/fraud/rulesApi'
 import { LoadingState } from '../ui/LoadingState'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 
 const RULE_TYPES = Object.keys(RULE_PARAMETERS) as RuleType[]
 
@@ -68,24 +65,11 @@ export function FraudRulesPage() {
       {isLoading && <LoadingState label="Loading the rules" />}
       {isError && <Alert severity="info">The rules could not be loaded.</Alert>}
       {rules && (
-        <TableContainer component={Paper} variant="outlined">
-          <Table size="small" aria-label="Rules">
-            <TableHead>
-              <TableRow>
-                <TableCell>Rule</TableCell>
-                <TableCell>Fires when</TableCell>
-                <TableCell align="right">Weight</TableCell>
-                <TableCell>On</TableCell>
-                <TableCell />
-              </TableRow>
-            </TableHead>
-            <TableBody>
+        <ResponsiveTable label="Rules" columns={[{ label: 'Rule' }, { label: 'Fires when' }, { label: 'Weight', align: 'right' }, { label: 'On' }, { label: '' }]}>
               {rules.map((rule) => (
                 <RuleRow key={rule.id} rule={rule} onEdit={() => setEditing(rule)} />
               ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+            </ResponsiveTable>
       )}
       {editing && <RuleDialog rule={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>

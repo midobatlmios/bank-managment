@@ -1,12 +1,7 @@
 import Alert from '@mui/material/Alert'
 import Link from '@mui/material/Link'
 import Pagination from '@mui/material/Pagination'
-import Paper from '@mui/material/Paper'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { Link as RouterLink, useSearchParams } from 'react-router'
@@ -15,6 +10,7 @@ import { useSearchAlertsQuery } from '../features/fraud/alertsApi'
 import { useSearchTransfersQuery } from '../features/transfers/transfersApi'
 import { formatDateTime, formatMoney } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
@@ -61,19 +57,7 @@ export function HeldTransfersPage() {
           <Typography sx={{ mb: 1 }} role="status">
             {data.totalElements === 1 ? '1 transfer on hold' : `${data.totalElements} transfers on hold`}
           </Typography>
-          <TableContainer component={Paper} variant="outlined" sx={{ opacity: isFetching ? 0.6 : 1 }}>
-            <Table size="small" aria-label="Transfers on hold">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Held since</TableCell>
-                  <TableCell>Expires</TableCell>
-                  <TableCell align="right">Amount</TableCell>
-                  <TableCell>From</TableCell>
-                  <TableCell>Reason</TableCell>
-                  <TableCell />
-                </TableRow>
-              </TableHead>
-              <TableBody>
+          <ResponsiveTable label="Transfers on hold" columns={[{ label: 'Held since' }, { label: 'Expires' }, { label: 'Amount', align: 'right' }, { label: 'From' }, { label: 'Reason' }, { label: '' }]} sx={{ opacity: isFetching ? 0.6 : 1 }}>
                 {data.content.map((transfer) => {
                   const alert = alertFor(transfer.reference)
                   return (
@@ -101,9 +85,7 @@ export function HeldTransfersPage() {
                     </TableRow>
                   )
                 })}
-              </TableBody>
-            </Table>
-          </TableContainer>
+              </ResponsiveTable>
           {data.totalPages > 1 && (
             <Pagination
               sx={{ mt: 2 }}

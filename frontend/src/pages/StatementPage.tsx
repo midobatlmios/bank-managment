@@ -5,13 +5,8 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Pagination from '@mui/material/Pagination'
-import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useEffect } from 'react'
@@ -31,6 +26,7 @@ import { formatAccountNumber, formatDate, formatDateTime, formatMoney } from '..
 import { DateFilter } from './DateFilter'
 import { NotFoundPage } from './NotFoundPage'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
@@ -129,23 +125,11 @@ function Statement({ accountId }: { accountId: number }) {
       )}
       {data && data.totalElements > 0 && (
         <>
-          <TableContainer component={Paper} variant="outlined" sx={{ opacity: isFetching ? 0.6 : 1 }}>
-            <Table size="small" aria-label="Transactions">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Description</TableCell>
-                  <TableCell align="right">Amount</TableCell>
-                  <TableCell align="right">Balance</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
+          <ResponsiveTable label="Transactions" columns={[{ label: 'Date' }, { label: 'Description' }, { label: 'Amount', align: 'right' }, { label: 'Balance', align: 'right' }]} sx={{ opacity: isFetching ? 0.6 : 1 }}>
                 {data.content.map((line) => (
                   <Line key={line.postingId} line={line} />
                 ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+              </ResponsiveTable>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mt: 2, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
             <Typography variant="body2" color="text.secondary">
               Page {Math.min(page, data.totalPages)} of {data.totalPages} · {data.totalElements} {data.totalElements === 1 ? 'transaction' : 'transactions'}

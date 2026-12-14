@@ -4,13 +4,8 @@ import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Link from '@mui/material/Link'
 import Pagination from '@mui/material/Pagination'
-import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -20,6 +15,7 @@ import { KYC_TEXT } from '../features/users/userText'
 import { useSearchUsersQuery } from '../features/users/usersApi'
 import { formatDate } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
@@ -73,18 +69,7 @@ export function CustomersPage() {
             {data.totalElements === 1 ? '1 customer' : `${data.totalElements} customers`}
             {q && ` matching "${q}"`}
           </Typography>
-          <TableContainer component={Paper} variant="outlined" sx={{ opacity: isFetching ? 0.6 : 1 }}>
-            <Table size="small" aria-label="Customers found">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Name</TableCell>
-                  <TableCell>Email</TableCell>
-                  <TableCell>Phone</TableCell>
-                  <TableCell>KYC</TableCell>
-                  <TableCell>Signed up</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
+          <ResponsiveTable label="Customers found" columns={[{ label: 'Name' }, { label: 'Email' }, { label: 'Phone' }, { label: 'KYC' }, { label: 'Signed up' }]} sx={{ opacity: isFetching ? 0.6 : 1 }}>
                 {data.content.map((user) => (
                   <TableRow key={user.id}>
                     <TableCell>
@@ -99,9 +84,7 @@ export function CustomersPage() {
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(user.createdAt)}</TableCell>
                   </TableRow>
                 ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+              </ResponsiveTable>
           {data.totalPages > 1 && (
             <Pagination
               sx={{ mt: 2 }}

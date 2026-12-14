@@ -848,7 +848,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 - **Refs:** §15 "Second round"
 - **Done when:** tests: the system setting is followed, the switch wins, and the choice survives a reload; checked live on the dashboard and a statement.
 
-### [ ] 7B.5 Phone layout
+### [x] 7B.5 Phone layout
 - Below 600 px: the side menu becomes a drawer, wide tables become one card per row (customer pages first, then the back office).
 - **Refs:** §15 "Second round"
 - **Done when:** steps 4 and 6 of `docs/DEMO.md` work at 375 px wide in the browser with no sideways scrolling.

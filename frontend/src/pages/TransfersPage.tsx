@@ -5,13 +5,8 @@ import Chip from '@mui/material/Chip'
 import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Pagination from '@mui/material/Pagination'
-import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -23,6 +18,7 @@ import { useGetMyTransfersQuery, type Transfer, type TransferStatus } from '../f
 import { formatAccountNumber, formatDateTime, formatMoney } from '../format/format'
 import { DateFilter } from './DateFilter'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
@@ -119,24 +115,11 @@ export function TransfersPage() {
       )}
       {data && data.totalElements > 0 && (
         <>
-          <TableContainer component={Paper} variant="outlined" sx={{ opacity: isFetching ? 0.6 : 1 }}>
-            <Table size="small" aria-label="Transfers">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Description</TableCell>
-                  <TableCell>From account</TableCell>
-                  <TableCell align="right">Amount</TableCell>
-                  <TableCell>Status</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
+          <ResponsiveTable label="Transfers" columns={[{ label: 'Date' }, { label: 'Description' }, { label: 'From account' }, { label: 'Amount', align: 'right' }, { label: 'Status' }]} sx={{ opacity: isFetching ? 0.6 : 1 }}>
                 {data.content.map((transfer) => (
                   <Row key={transfer.id} transfer={transfer} accountNumber={accountNumber(transfer.fromAccountId)} />
                 ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+              </ResponsiveTable>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mt: 2, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
             <Typography variant="body2" color="text.secondary">
               Page {Math.min(page, data.totalPages)} of {data.totalPages} · {data.totalElements} {data.totalElements === 1 ? 'transfer' : 'transfers'}

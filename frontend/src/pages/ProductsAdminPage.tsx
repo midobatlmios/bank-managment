@@ -4,13 +4,8 @@ import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
-import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -30,6 +25,7 @@ import {
 import { AMOUNT_PATTERN, normalizeAmount, toCents } from '../features/transfers/amount'
 import { formatMoney } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 
 /** The form keeps every box as typed text; maxAccountsPerUser too, until it is sent. */
@@ -67,21 +63,7 @@ export function ProductsAdminPage() {
       {isLoading && <LoadingState label="Loading the products" />}
       {isError && <Alert severity="info">The products could not be loaded.</Alert>}
       {products && (
-        <TableContainer component={Paper} variant="outlined">
-          <Table size="small" aria-label="Products">
-            <TableHead>
-              <TableRow>
-                <TableCell>Product</TableCell>
-                <TableCell align="right">Monthly fee</TableCell>
-                <TableCell align="right">Interest</TableCell>
-                <TableCell align="right">Per transfer</TableCell>
-                <TableCell align="right">Per day</TableCell>
-                <TableCell align="right">Overdraft</TableCell>
-                <TableCell align="right">Per customer</TableCell>
-                <TableCell />
-              </TableRow>
-            </TableHead>
-            <TableBody>
+        <ResponsiveTable label="Products" columns={[{ label: 'Product' }, { label: 'Monthly fee', align: 'right' }, { label: 'Interest', align: 'right' }, { label: 'Per transfer', align: 'right' }, { label: 'Per day', align: 'right' }, { label: 'Overdraft', align: 'right' }, { label: 'Per customer', align: 'right' }, { label: '' }]}>
               {products.map((product) => (
                 <TableRow key={product.id}>
                   <TableCell>
@@ -106,9 +88,7 @@ export function ProductsAdminPage() {
                   </TableCell>
                 </TableRow>
               ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+            </ResponsiveTable>
       )}
       {editing && <ProductDialog product={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       {deactivating && <DeactivateDialog product={deactivating} onClose={() => setDeactivating(null)} />}

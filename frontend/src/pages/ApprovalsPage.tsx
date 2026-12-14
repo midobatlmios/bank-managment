@@ -4,13 +4,8 @@ import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
-import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useRef, useState } from 'react'
@@ -24,6 +19,7 @@ import { useGetAccountQuery } from '../features/accounts/accountsApi'
 import { useDecideCashOperationMutation, useGetPendingCashOperationsQuery, type CashDecision, type CashOperation } from '../features/cash/cashApi'
 import { formatAccountNumber, formatDateTime, formatMoney } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
@@ -72,20 +68,7 @@ export function ApprovalsPage() {
           <Typography sx={{ mb: 1 }} role="status">
             {data.length === 1 ? '1 operation waiting' : `${data.length} operations waiting`}
           </Typography>
-          <TableContainer component={Paper} variant="outlined" sx={{ opacity: isFetching ? 0.6 : 1 }}>
-            <Table size="small" aria-label="Cash operations waiting for approval">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Asked</TableCell>
-                  <TableCell>Expires</TableCell>
-                  <TableCell>Operation</TableCell>
-                  <TableCell align="right">Amount</TableCell>
-                  <TableCell>Account</TableCell>
-                  <TableCell>Asked by</TableCell>
-                  <TableCell />
-                </TableRow>
-              </TableHead>
-              <TableBody>
+          <ResponsiveTable label="Cash operations waiting for approval" columns={[{ label: 'Asked' }, { label: 'Expires' }, { label: 'Operation' }, { label: 'Amount', align: 'right' }, { label: 'Account' }, { label: 'Asked by' }, { label: '' }]} sx={{ opacity: isFetching ? 0.6 : 1 }}>
                 {data.map((operation) => {
                   const mine = operation.requestedBy === me?.id
                   return (
@@ -119,9 +102,7 @@ export function ApprovalsPage() {
                     </TableRow>
                   )
                 })}
-              </TableBody>
-            </Table>
-          </TableContainer>
+              </ResponsiveTable>
         </>
       )}
 

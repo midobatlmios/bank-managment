@@ -6,11 +6,7 @@ import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -27,6 +23,7 @@ import { UserDetails } from '../features/users/UserDetails'
 import { useGetUserQuery, type StaffUser } from '../features/users/usersApi'
 import { formatAccountNumber, formatDate, formatMoney } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
@@ -99,18 +96,7 @@ function Accounts({ user }: { user: StaffUser }) {
         </Box>
       )}
       {data && data.totalElements > 0 && (
-        <TableContainer component={Paper} variant="outlined" sx={{ mb: 3, maxWidth: 900 }}>
-          <Table size="small" aria-label={`Accounts of ${user.firstName} ${user.lastName}`}>
-            <TableHead>
-              <TableRow>
-                <TableCell>Number</TableCell>
-                <TableCell>Type</TableCell>
-                <TableCell align="right">Balance</TableCell>
-                <TableCell>Opened</TableCell>
-                <TableCell />
-              </TableRow>
-            </TableHead>
-            <TableBody>
+        <ResponsiveTable label={`Accounts of ${user.firstName} ${user.lastName}`} columns={[{ label: 'Number' }, { label: 'Type' }, { label: 'Balance', align: 'right' }, { label: 'Opened' }, { label: '' }]} sx={{ mb: 3, maxWidth: 900 }}>
               {data.content.map((account) => (
                 <TableRow key={account.id}>
                   <TableCell sx={{ whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
@@ -136,9 +122,7 @@ function Accounts({ user }: { user: StaffUser }) {
                   </TableCell>
                 </TableRow>
               ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+            </ResponsiveTable>
       )}
       {canOpen && <OpenAccountForUser user={user} products={products} />}
     </section>

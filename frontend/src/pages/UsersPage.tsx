@@ -13,16 +13,11 @@ import InputLabel from '@mui/material/InputLabel'
 import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Pagination from '@mui/material/Pagination'
-import Paper from '@mui/material/Paper'
 import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Select from '@mui/material/Select'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -45,6 +40,7 @@ import {
 import { formatDate } from '../format/format'
 import { SearchForm } from './CustomersPage'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
@@ -123,25 +119,11 @@ export function UsersPage() {
           <Typography sx={{ mb: 1 }} role="status">
             {data.totalElements === 1 ? '1 user' : `${data.totalElements} users`}
           </Typography>
-          <TableContainer component={Paper} variant="outlined" sx={{ opacity: isFetching ? 0.6 : 1 }}>
-            <Table size="small" aria-label="Users">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Name</TableCell>
-                  <TableCell>Email</TableCell>
-                  <TableCell>Role</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell>Joined</TableCell>
-                  <TableCell align="right">Access</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
+          <ResponsiveTable label="Users" columns={[{ label: 'Name' }, { label: 'Email' }, { label: 'Role' }, { label: 'Status' }, { label: 'Joined' }, { label: 'Access', align: 'right' }]} sx={{ opacity: isFetching ? 0.6 : 1 }}>
                 {data.content.map((user) => (
                   <UserRow key={user.id} user={user} onLock={() => setLocking(user)} />
                 ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+              </ResponsiveTable>
           {data.totalPages > 1 && (
             <Pagination
               sx={{ mt: 2 }}

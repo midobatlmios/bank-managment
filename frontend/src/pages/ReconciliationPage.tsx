@@ -4,13 +4,8 @@ import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Collapse from '@mui/material/Collapse'
 import Pagination from '@mui/material/Pagination'
-import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import { Fragment, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -20,6 +15,7 @@ import { showSnackbar } from '../app/snackbarSlice'
 import { useGetRunsQuery, useStartRunMutation, type ReconciliationRun, type RunStatus } from '../features/reconciliation/reconciliationApi'
 import { formatDateTime, formatMoney } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
@@ -83,18 +79,7 @@ export function ReconciliationPage() {
       {data && data.totalElements === 0 && <EmptyState text="No run yet." hint="Run now checks the books at once; otherwise the first run is tonight at 03:00." />}
       {data && data.totalElements > 0 && (
         <>
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small" aria-label="Runs">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Run</TableCell>
-                  <TableCell>Started</TableCell>
-                  <TableCell>Took</TableCell>
-                  <TableCell>Result</TableCell>
-                  <TableCell />
-                </TableRow>
-              </TableHead>
-              <TableBody>
+          <ResponsiveTable label="Runs" columns={[{ label: 'Run' }, { label: 'Started' }, { label: 'Took' }, { label: 'Result' }, { label: '' }]}>
                 {data.content.map((run) => (
                   <Fragment key={run.id}>
                     <TableRow>
@@ -127,9 +112,7 @@ export function ReconciliationPage() {
                     </TableRow>
                   </Fragment>
                 ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+              </ResponsiveTable>
           {data.totalPages > 1 && (
             <Pagination
               sx={{ mt: 2 }}
@@ -178,16 +161,7 @@ function RunDetailsView({ run }: { run: ReconciliationRun }) {
         ))}
       </Stack>
       {!!d.balanceMismatches?.length && (
-        <Table size="small" aria-label={`Accounts that differ in run ${run.id}`} sx={{ mt: 1, maxWidth: 720 }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>Account</TableCell>
-              <TableCell align="right">Balance</TableCell>
-              <TableCell align="right">From postings</TableCell>
-              <TableCell align="right">Last balance after</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
+        <ResponsiveTable label={`Accounts that differ in run ${run.id}`} columns={[{ label: 'Account' }, { label: 'Balance', align: 'right' }, { label: 'From postings', align: 'right' }, { label: 'Last balance after', align: 'right' }]} sx={{ mt: 1, maxWidth: 720 }}>
             {d.balanceMismatches.map((m) => (
               <TableRow key={m.accountId}>
                 <TableCell>#{m.accountId}</TableCell>
@@ -196,8 +170,7 @@ function RunDetailsView({ run }: { run: ReconciliationRun }) {
                 <TableCell align="right">{m.lastBalanceAfter ?? '—'}</TableCell>
               </TableRow>
             ))}
-          </TableBody>
-        </Table>
+          </ResponsiveTable>
       )}
     </Box>
   )

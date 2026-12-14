@@ -3,13 +3,8 @@ import Chip from '@mui/material/Chip'
 import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Pagination from '@mui/material/Pagination'
-import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -18,6 +13,7 @@ import { useSearchAlertsQuery } from '../features/fraud/alertsApi'
 import { ALERT_STATUSES, ALERT_STATUS_TEXT, ruleName, SEVERITIES, SEVERITY_COLORS, severityWord } from '../features/fraud/alertText'
 import { formatDateTime } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
@@ -78,19 +74,7 @@ export function StaffAlertsPage() {
           <Typography sx={{ mb: 1 }} role="status">
             {data.totalElements === 1 ? '1 alert' : `${data.totalElements} alerts`}
           </Typography>
-          <TableContainer component={Paper} variant="outlined" sx={{ opacity: isFetching ? 0.6 : 1 }}>
-            <Table size="small" aria-label="Fraud alerts">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Raised</TableCell>
-                  <TableCell>Severity</TableCell>
-                  <TableCell align="right">Score</TableCell>
-                  <TableCell>Why</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell />
-                </TableRow>
-              </TableHead>
-              <TableBody>
+          <ResponsiveTable label="Fraud alerts" columns={[{ label: 'Raised' }, { label: 'Severity' }, { label: 'Score', align: 'right' }, { label: 'Why' }, { label: 'Status' }, { label: '' }]} sx={{ opacity: isFetching ? 0.6 : 1 }}>
                 {data.content.map((alert) => (
                   <TableRow key={alert.id}>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(alert.createdAt)}</TableCell>
@@ -109,9 +93,7 @@ export function StaffAlertsPage() {
                     </TableCell>
                   </TableRow>
                 ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+              </ResponsiveTable>
           {data.totalPages > 1 && (
             <Pagination
               sx={{ mt: 2 }}

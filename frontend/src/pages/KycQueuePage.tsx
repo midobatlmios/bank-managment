@@ -1,12 +1,7 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Pagination from '@mui/material/Pagination'
-import Paper from '@mui/material/Paper'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useEffect, useState } from 'react'
@@ -15,6 +10,7 @@ import { KycReviewDialog } from '../features/users/KycReviewDialog'
 import { useSearchUsersQuery } from '../features/users/usersApi'
 import { formatDateTime } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
+import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
@@ -64,18 +60,7 @@ export function KycQueuePage() {
           <Typography sx={{ mb: 1 }} role="status">
             {data.totalElements === 1 ? '1 customer waiting' : `${data.totalElements} customers waiting`}
           </Typography>
-          <TableContainer component={Paper} variant="outlined" sx={{ opacity: isFetching ? 0.6 : 1 }}>
-            <Table size="small" aria-label="Customers waiting for KYC">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Signed up</TableCell>
-                  <TableCell>Name</TableCell>
-                  <TableCell>Email</TableCell>
-                  <TableCell>Phone</TableCell>
-                  <TableCell />
-                </TableRow>
-              </TableHead>
-              <TableBody>
+          <ResponsiveTable label="Customers waiting for KYC" columns={[{ label: 'Signed up' }, { label: 'Name' }, { label: 'Email' }, { label: 'Phone' }, { label: '' }]} sx={{ opacity: isFetching ? 0.6 : 1 }}>
                 {data.content.map((user) => (
                   <TableRow key={user.id}>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(user.createdAt)}</TableCell>
@@ -91,9 +76,7 @@ export function KycQueuePage() {
                     </TableCell>
                   </TableRow>
                 ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+              </ResponsiveTable>
           {data.totalPages > 1 && (
             <Pagination
               sx={{ mt: 2 }}
