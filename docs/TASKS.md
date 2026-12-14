@@ -860,7 +860,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 - **Refs:** §8 Accounts, §3 Core rules (rule 7, time)
 - **Done when:** integration tests: each day's value equals the statement's last `balanceAfter` of that day; empty days repeat the day before; a day around midnight lands on the right bank day; another customer gets a 404. Timed on demo account 810 (about 15,500 postings) and the time written in the task's commit message.
 
-### [ ] 7B.7 Monthly summary endpoint
+### [x] 7B.7 Monthly summary endpoint
 - `GET /api/accounts/{id}/monthly-summary?months=12`: money in, money out and number of postings per calendar month, zero-filled (§8 Accounts).
 - **Refs:** §8 Accounts
 - **Done when:** integration tests: the totals equal the sums of the statement for each month (credits and debits apart, reversals included), months with nothing are 0, and 0 or 25 months is a 400.

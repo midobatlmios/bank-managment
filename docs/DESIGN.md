@@ -637,6 +637,12 @@ The lookup answers `400` for a number that isn't valid for this bank (format, ch
 - Bank days without `CONVERT_TZ` (empty time-zone tables on a fresh MySQL; Java's zone data is the one kept up to date): SQL groups by **UTC hour**, and Java puts each hour into its Casablanca day. Casablanca is always a whole number of hours from UTC, so an hour never straddles two bank days (same trick as the admin stats).
 - One statement: the window's postings grouped by UTC hour on the index alone (`idx_account_time` also holds the id: a covering scan, no table row read), then only each hour's last posting read in full. On demo account 810 (15,513 postings in the window, the worst case: all of them): about 50 ms in MySQL. A first version with `ROW_NUMBER()` gave the same answer in about 230 ms, because it read all 15,513 rows to get their `balance_after`.
 
+**Monthly summary** (task 7B.7, `statement/MonthlySummaryService`):
+- `{ accountId, currency, months: [{ month: "2026-12", moneyIn, moneyOut, postings }] }`, oldest first, ending with the current month, every month listed (zeros when nothing happened, also before the account was opened: no money moved then). `months` 1–24, default 12, else 400.
+- Money in = the month's credits, money out = its debits (a customer account is money the bank owes, so a credit raises it, §4). A reversal is more postings in the other direction, so it counts in the month it was made, exactly as on the statement.
+- Months in Casablanca time without `CONVERT_TZ`: Java computes each month's first instant in the bank's zone and passes them as parameters; SQL gives each posting its month number with `CASE WHEN created_at < ? THEN 0 WHEN created_at < ? THEN 1 … END` and `GROUP BY` adds each month up (at most 24 rows). Only month numbers are written into the SQL text; every value is a `?`.
+- On demo account 810 (15,513 postings, all in one month): about 140 ms in MySQL. Unlike the balance history, every posting must be read in full (its amount and direction are not in the index). Adding them to `idx_account_time` would make it index-only but slow down every posting written, the bank's busiest path; not worth it for a dashboard.
+
 ### 8.4 Business rules
 
 **Opening an account**
