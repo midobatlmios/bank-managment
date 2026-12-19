@@ -80,6 +80,16 @@ export interface AccountLookup {
   currency: string
 }
 
+// GET /api/accounts/{id}/balance-history (task 7B.6): the balance at the end of each bank
+// day, oldest first; the last day is today, whose value is the balance now.
+export interface BalanceHistory {
+  accountId: number
+  currency: string
+  days: { date: string; balance: number }[]
+}
+
+export const BALANCE_HISTORY_DAYS = 90
+
 export interface StatementQuery {
   accountId: number
   /** From 0, as the API counts. */
@@ -149,6 +159,12 @@ export const accountsApi = api.injectEndpoints({
     lookupAccount: build.query<AccountLookup, string>({
       query: (number) => ({ url: '/api/accounts/lookup', params: { number } }),
     }),
+    // Tagged 'Accounts' like the balance on the card: a transfer or a deposit refreshes both
+    // together, so the chart's last point never lags behind the balance next to it.
+    getBalanceHistory: build.query<BalanceHistory, { accountId: number; days?: number }>({
+      query: ({ accountId, days = BALANCE_HISTORY_DAYS }) => ({ url: `/api/accounts/${accountId}/balance-history`, params: { days } }),
+      providesTags: ['Accounts'],
+    }),
     getStatement: build.query<Page<StatementLine>, StatementQuery>({
       // Empty filters are left out of the address, so the server sees "no limit".
       query: ({ accountId, page, size, from, to }) => ({
@@ -206,6 +222,7 @@ export const {
   useOpenAccountMutation,
   useGetAccountQuery,
   useGetStatementQuery,
+  useGetBalanceHistoryQuery,
   useLookupAccountQuery,
   useSearchAccountsQuery,
   useOpenAccountForUserMutation,

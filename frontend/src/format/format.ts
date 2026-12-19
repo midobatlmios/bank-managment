@@ -77,6 +77,35 @@ export function bankToday(now: Date = new Date()): string {
   return isoDayFormat.format(now)
 }
 
+/**
+ * The exact sum of a few amounts, as a decimal string ("1234.50"), one per currency (task 7B.8:
+ * the total of a customer's accounts). Each amount is turned into whole cents (a BigInt) and the
+ * cents are added: whole numbers add up exactly, while 0.1 + 0.2 in floating point is
+ * 0.30000000000000004. Only for a handful of balances the server already computed; anything
+ * longer (statement lines) is added up on the server (DESIGN §15 "Second round").
+ */
+export function totalByCurrency(items: { amount: number; currency: string }[]): { currency: string; total: string }[] {
+  const cents = new Map<string, bigint>()
+  for (const { amount, currency } of items) {
+    // An API amount has at most 2 decimals, so amount × 100 is within a hair of a whole number.
+    cents.set(currency, (cents.get(currency) ?? 0n) + BigInt(Math.round(amount * 100)))
+  }
+  return [...cents].map(([currency, c]) => ({ currency, total: centsToDecimal(c) }))
+}
+
+function centsToDecimal(cents: bigint): string {
+  const sign = cents < 0n ? '-' : ''
+  const abs = cents < 0n ? -cents : cents
+  return `${sign}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`
+}
+
+// A short day for a chart's axis: "2 Dec" from "2026-12-02". Like formatDay, read in UTC.
+const shortDayFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: 'UTC', day: 'numeric', month: 'short' })
+
+export function formatShortDay(day: string): string {
+  return shortDayFormat.format(new Date(`${day}T00:00:00Z`))
+}
+
 // An account number in groups of 4 ("0077 8000 ..."): easier to read out or compare.
 export function formatAccountNumber(accountNumber: string): string {
   return accountNumber.replace(/(.{4})(?=.)/g, '$1 ')

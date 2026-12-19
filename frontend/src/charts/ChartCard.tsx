@@ -25,6 +25,11 @@ export interface ChartCardProps {
   height?: number
   /** The chart itself: only rendered once there is data. */
   children: ReactNode
+  /**
+   * Inside another card (an account card, task 7B.8): no border of its own, a smaller title, and
+   * the summary always under the chart, since a half-width card has no room beside it.
+   */
+  plain?: boolean
 }
 
 // The frame every chart sits in (task 7B.1). Each chart has four states, and they always
@@ -41,6 +46,7 @@ export function ChartCard({
   summary,
   height = 240,
   children,
+  plain = false,
 }: ChartCardProps) {
   const titleId = useId()
 
@@ -54,14 +60,25 @@ export function ChartCard({
     body = <Message height={height} text={emptyText} color="text.secondary" />
   } else {
     body = (
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}>
+      <Stack direction={plain ? 'column' : { xs: 'column', md: 'row' }} spacing={plain ? 0.5 : 2} sx={{ alignItems: plain ? undefined : { md: 'center' } }}>
         <Box sx={{ flex: 1, minWidth: 0, height }}>{children}</Box>
-        <Box sx={{ width: { md: 220 }, flexShrink: 0 }}>
+        <Box sx={{ width: plain ? undefined : { md: 220 }, flexShrink: 0 }}>
           <Typography variant="body2" component="div" color="text.secondary">
             {summary}
           </Typography>
         </Box>
       </Stack>
+    )
+  }
+
+  if (plain) {
+    return (
+      <Box component="section" aria-labelledby={titleId} aria-busy={loading}>
+        <Typography id={titleId} variant="subtitle2" component="h3" color="text.secondary">
+          {title}
+        </Typography>
+        {body}
+      </Box>
     )
   }
 

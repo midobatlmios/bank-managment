@@ -23,6 +23,7 @@ import {
   type StatementLine,
 } from '../features/accounts/accountsApi'
 import { formatAccountNumber, formatDate, formatDateTime, formatMoney } from '../format/format'
+import { BalanceChart } from '../charts/BalanceChart'
 import { DateFilter } from './DateFilter'
 import { NotFoundPage } from './NotFoundPage'
 import { PageHeader } from '../ui/PageHeader'
@@ -107,6 +108,11 @@ function Statement({ accountId }: { accountId: number }) {
       {staff && account && <AccountFreezes account={account} />}
       {/* Staff only (7.28): limits (ADMIN changes them) and closing (EMPLOYEE). */}
       {staff && account && <AccountSettings account={account} />}
+
+      {/* The same chart as on the dashboard card (7B.8), for this account; staff see it too. */}
+      <Box sx={{ mb: 3 }}>
+        <BalanceChart accountId={accountId} />
+      </Box>
 
       <DateFilter key={`${from}|${to}`} from={from} to={to} onApply={(f, t) => setParams(filterParams(f, t))} />
       <DownloadCsv accountId={accountId} from={from} to={to} />

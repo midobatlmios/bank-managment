@@ -93,6 +93,19 @@ describe('statement', () => {
     expect(screen.queryByRole('navigation', { name: 'Statement pages' })).not.toBeInTheDocument() // one page: no pager
   })
 
+  it("shows the account's balance over 90 days above the lines, like its dashboard card", async () => {
+    statementApi()
+    server.use(
+      http.get('/api/accounts/41/balance-history', () =>
+        HttpResponse.json({ accountId: 41, currency: 'MAD', days: [{ date: '2026-11-01', balance: 0 }, { date: '2026-12-02', balance: 4500 }] }),
+      ),
+    )
+    renderRoute('/accounts/41')
+
+    const chart = await screen.findByRole('region', { name: 'Balance over 90 days' })
+    expect(await within(chart).findByText(/^Today MAD\s4,500\.00; on 1 November 2026 MAD\s0\.00\./)).toBeInTheDocument()
+  })
+
   it("has as many pages as the API's totalPages, and asks for the one clicked", async () => {
     const asked = statementApi()
     const { router } = renderRoute('/accounts/41')

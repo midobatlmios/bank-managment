@@ -55,6 +55,55 @@ describe('dashboard', () => {
     expect(within(savings).getByText('Closed on 1 Dec 2026')).toBeInTheDocument()
   })
 
+  it('shows the total of all accounts at the top, added up exactly', async () => {
+    loggedInAs({}, [account({ balance: 0.1 }), account({ id: 42, productCode: 'SAVINGS', balance: 0.2 }), account({ id: 43, balance: 0, status: 'CLOSED' })])
+    renderRoute('/')
+
+    const total = await screen.findByRole('region', { name: 'Total balance' })
+    expect(within(total).getByLabelText('Total in MAD')).toHaveTextContent(/^MAD\s0\.30$/)
+    expect(within(total).getByText('2 open accounts')).toBeInTheDocument()
+  })
+
+  it("each open account card draws its balance over 90 days, ending on the card's balance", async () => {
+    const asked: string[] = []
+    loggedInAs({}, [account(), account({ id: 42, productCode: 'SAVINGS', balance: 0, status: 'CLOSED', closedAt: '2026-12-01T10:00:00Z' })])
+    server.use(
+      http.get('/api/accounts/:accountId/balance-history', ({ params, request }) => {
+        asked.push(`${params.accountId}?${new URL(request.url).searchParams}`)
+        return HttpResponse.json({
+          accountId: 41,
+          currency: 'MAD',
+          days: [
+            { date: '2026-11-30', balance: 500 },
+            { date: '2026-12-01', balance: 2000 },
+            { date: '2026-12-02', balance: 1234.5 },
+          ],
+        })
+      }),
+    )
+    renderRoute('/')
+
+    await expect.poll(() => cards().length).toBe(2)
+    const [current, closed] = cards()
+    const chart = await within(current).findByRole('region', { name: 'Balance over 90 days' })
+    // The summary says what the line shows: its last point is the balance written on the card.
+    expect(await within(chart).findByText(/^Today MAD\s1,234\.50; on 30 November 2026 MAD\s500\.00\./)).toBeInTheDocument()
+    expect(within(chart).getByText(/Lowest MAD\s500\.00 \(30 November 2026\), highest MAD\s2,000\.00 \(1 December 2026\)\./)).toBeInTheDocument()
+    expect(within(current).getByLabelText('Balance')).toHaveTextContent(/^MAD\s1,234\.50$/)
+    // A closed account gets no chart, and its history is never asked for.
+    expect(within(closed).queryByRole('region')).not.toBeInTheDocument()
+    expect(asked).toEqual(['41?days=90'])
+  })
+
+  it('a chart that fails to load says so, and the card still shows its balance', async () => {
+    loggedInAs({}, [account()])
+    server.use(http.get('/api/accounts/41/balance-history', () => HttpResponse.json({ code: 'INTERNAL_ERROR', message: 'Boom', errors: [] }, { status: 500 })))
+    renderRoute('/')
+
+    await expect.poll(() => screen.queryByText('This chart could not be loaded. Try again later.')).toBeInTheDocument()
+    expect(within(cards()[0]).getByLabelText('Balance')).toHaveTextContent(/^MAD\s1,234\.50$/)
+  })
+
   it('a new verified customer opens an account and sees 0.00', async () => {
     let accounts: Account[] = []
     let body: unknown

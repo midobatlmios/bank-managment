@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAccountNumber, formatDate, formatDateTime, formatDay, formatMoney } from './format'
+import { formatAccountNumber, formatDate, formatDateTime, formatDay, formatMoney, formatShortDay, totalByCurrency } from './format'
 
 // Intl puts a no-break space (U+00A0) between "MAD" and the number, so a line break never
 // leaves "MAD" at the end of one line and the amount on the next. The expected texts below
@@ -74,5 +74,37 @@ describe('formatAccountNumber', () => {
   it('groups by 4, with no space at the end', () => {
     expect(formatAccountNumber('127001000000000000101166')).toBe('1270 0100 0000 0000 0010 1166')
     expect(formatAccountNumber('12345')).toBe('1234 5')
+  })
+})
+
+describe('totalByCurrency', () => {
+  it('adds exactly, in cents: 0.10 + 0.20 is 0.30, not 0.30000000000000004', () => {
+    expect(totalByCurrency([{ amount: 0.1, currency: 'MAD' }, { amount: 0.2, currency: 'MAD' }])).toEqual([{ currency: 'MAD', total: '0.30' }])
+  })
+
+  it('keeps cents on big balances and handles an overdrawn account', () => {
+    const total = totalByCurrency([
+      { amount: 98765432.19, currency: 'MAD' },
+      { amount: -250.5, currency: 'MAD' },
+      { amount: 0, currency: 'MAD' },
+    ])
+    expect(total).toEqual([{ currency: 'MAD', total: '98765181.69' }])
+  })
+
+  it('a negative total under one dirham keeps its minus', () => {
+    expect(totalByCurrency([{ amount: -0.05, currency: 'MAD' }])).toEqual([{ currency: 'MAD', total: '-0.05' }])
+  })
+
+  it('never adds two currencies together', () => {
+    expect(totalByCurrency([{ amount: 10, currency: 'MAD' }, { amount: 5, currency: 'EUR' }, { amount: 1.5, currency: 'MAD' }])).toEqual([
+      { currency: 'MAD', total: '11.50' },
+      { currency: 'EUR', total: '5.00' },
+    ])
+  })
+})
+
+describe('formatShortDay', () => {
+  it('writes the day itself, whatever the zone', () => {
+    expect(formatShortDay('2026-12-02')).toBe('2 Dec') // (en-GB writes September as "Sept")
   })
 })

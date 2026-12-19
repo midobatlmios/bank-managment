@@ -18,12 +18,14 @@ import { useAppDispatch, useAppSelector } from '../app/hooks'
 import { showSnackbar } from '../app/snackbarSlice'
 import { useGetMyAccountsQuery, useOpenAccountMutation, type Account } from '../features/accounts/accountsApi'
 import { useGetProductsQuery, type Product } from '../features/products/productsApi'
-import { formatAccountNumber, formatDate, formatMoney } from '../format/format'
+import { BalanceChart } from '../charts/BalanceChart'
+import { formatAccountNumber, formatDate, formatMoney, totalByCurrency } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
-// The customer's home: their accounts with balances, and a form to open a new one.
+// The customer's home: the total of their accounts, each account with its balance over 90 days
+// (task 7B.8), and a form to open a new one.
 export function DashboardPage() {
   const user = useAppSelector((state) => state.auth.user)
   const { data: accounts, isLoading, isError } = useGetMyAccountsQuery()
@@ -56,6 +58,7 @@ export function DashboardPage() {
           <EmptyState text="You have no accounts yet." hint={user?.kycStatus === 'VERIFIED' ? 'Open your first one below.' : undefined} />
         </Box>
       )}
+      {accounts && accounts.length > 0 && <Total accounts={accounts} />}
       {accounts && accounts.length > 0 && (
         <Box
           component="ul"
@@ -77,6 +80,28 @@ export function DashboardPage() {
         <Alert severity="info">You can open an account once a bank employee has confirmed your identity.</Alert>
       )}
     </>
+  )
+}
+
+// The sum of the balances, added up exactly in cents (totalByCurrency), one line per currency
+// should a customer ever hold more than one: MAD and euros don't add up.
+function Total({ accounts }: { accounts: Account[] }) {
+  const totals = totalByCurrency(accounts.map((a) => ({ amount: a.balance, currency: a.currency })))
+  const open = accounts.filter((a) => a.status === 'ACTIVE').length
+  return (
+    <Paper variant="outlined" component="section" aria-labelledby="total-title" sx={{ p: 2, mb: 2 }}>
+      <Typography id="total-title" variant="subtitle2" component="h2" color="text.secondary">
+        Total balance
+      </Typography>
+      {totals.map(({ currency, total }) => (
+        <Typography key={currency} variant="h4" component="p" aria-label={`Total in ${currency}`}>
+          {formatMoney(total, currency)}
+        </Typography>
+      ))}
+      <Typography variant="body2" color="text.secondary">
+        {open} open {open === 1 ? 'account' : 'accounts'}
+      </Typography>
+    </Paper>
   )
 }
 
@@ -102,6 +127,12 @@ function AccountCard({ account, productName }: { account: Account; productName: 
         <Typography variant="body2" color="text.secondary">
           {closed && account.closedAt ? `Closed on ${formatDate(account.closedAt)}` : `Opened on ${formatDate(account.openedAt)}`}
         </Typography>
+        {/* A closed account stays at 0.00: a flat line would say nothing. */}
+        {!closed && (
+          <Box sx={{ mt: 2 }}>
+            <BalanceChart accountId={account.id} plain />
+          </Box>
+        )}
       </CardContent>
       <CardActions>
         <Button component={RouterLink} to={`/accounts/${account.id}`} size="small" aria-label={`Statement of ${productName} ${account.accountNumber}`}>

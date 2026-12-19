@@ -867,7 +867,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 
 ## Dashboards
 
-### [ ] 7B.8 Customer dashboard: balances
+### [x] 7B.8 Customer dashboard: balances
 - On the customer home: the total of all accounts at the top, and on each account card its balance over 90 days (7B.6). The statement page shows the same chart for its account.
 - **Refs:** §15 "Second round"
 - **Done when:** for demo customer 0796, the chart's last point equals the card's balance and three days picked by hand match MySQL.
