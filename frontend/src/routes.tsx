@@ -42,6 +42,7 @@ const UsersPage = lazyPage(() => import('./pages/UsersPage'), 'UsersPage')
 const ProductsAdminPage = lazyPage(() => import('./pages/ProductsAdminPage'), 'ProductsAdminPage')
 const FraudRulesPage = lazyPage(() => import('./pages/FraudRulesPage'), 'FraudRulesPage')
 const ReconciliationPage = lazyPage(() => import('./pages/ReconciliationPage'), 'ReconciliationPage')
+const ReconciliationRunPage = lazyPage(() => import('./pages/ReconciliationPage'), 'ReconciliationRunPage')
 const StaffAlertPage = lazyPage(() => import('./pages/StaffAlertPage'), 'StaffAlertPage')
 const StaffAlertsPage = lazyPage(() => import('./pages/StaffAlertsPage'), 'StaffAlertsPage')
 const CustomerPage = lazyPage(() => import('./pages/CustomerPage'), 'CustomerPage')
@@ -53,7 +54,7 @@ export const lazyPages = [
   NotificationSettingsPage, NotificationsPage, ProductsPage, ProfilePage, ResetPasswordPage, SignupPage,
   StatementPage, TransferDetailsPage, TransferPage, TransfersPage, BackOfficeHomePage, KycQueuePage,
   ApprovalsPage, CashOperationLink, CashDeskPage, HeldTransfersPage, UsersPage, ProductsAdminPage,
-  FraudRulesPage, ReconciliationPage, StaffAlertPage, StaffAlertsPage, CustomerPage, CustomersPage,
+  FraudRulesPage, ReconciliationPage, ReconciliationRunPage, StaffAlertPage, StaffAlertsPage, CustomerPage, CustomersPage,
   LazyAdminDashboard, // a part of BackOfficeHomePage, not a page
 ]
 
@@ -81,6 +82,8 @@ const backOfficeSubPages: Record<string, RouteObject[]> = {
   '/back-office/cash': [{ path: ':reference', element: <CashOperationLink /> }],
   // FRAUD_ALERT_* staff notifications link here (§10).
   '/back-office/alerts': [{ path: ':alertId', element: <StaffAlertPage /> }],
+  // RECONCILIATION_FAILED links here (§10); it goes to admins only, like the list.
+  '/back-office/reconciliation': [{ path: ':runId', element: <ReconciliationRunPage /> }],
 }
 
 // A menu entry becomes a gate with the entry's roles around its page, so who sees the entry

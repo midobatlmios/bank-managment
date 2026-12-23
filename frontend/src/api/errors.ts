@@ -79,8 +79,8 @@ const SCREEN_403_CODES = new Set(['ACCOUNT_LOCKED', 'KYC_NOT_VERIFIED'])
 // central handler stays quiet. lookupAccount: "no active account has this number" (§8.2).
 // createTransfer: the same answer when the destination closed between the lookup and Send.
 // createCashOperation: the cash desk shows "Customer account not found" in its outcome.
-// getTransferByReference: an unknown reference in the address opens the 404 page.
-export const SCREEN_404_ENDPOINTS: ReadonlySet<string> = new Set(['lookupAccount', 'createTransfer', 'createCashOperation', 'getTransferByReference'])
+// getTransferByReference, getRun: an unknown one in the address opens the 404 page.
+export const SCREEN_404_ENDPOINTS: ReadonlySet<string> = new Set(['lookupAccount', 'createTransfer', 'createCashOperation', 'getTransferByReference', 'getRun'])
 
 // Background calls the user didn't ask for, retried by themselves: no snackbar for them, or
 // a bank that is down would show one every few seconds. getStreamTicket: the live badge (7.20).

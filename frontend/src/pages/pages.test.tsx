@@ -133,6 +133,7 @@ const CHECKS: Record<string, Check> = {
   '/back-office/products': { open: '/back-office/products', as: 'ADMIN', loads: true },
   '/back-office/fraud-rules': { open: '/back-office/fraud-rules', as: 'ADMIN', loads: true },
   '/back-office/reconciliation': { open: '/back-office/reconciliation', as: 'ADMIN', loads: true, empty: [http.get('/api/admin/reconciliation/runs', json(emptyPage))] },
+  '/back-office/reconciliation/:runId': { open: '/back-office/reconciliation/21', as: 'ADMIN', loads: true },
   '*': { open: '/no/such/page' },
 }
 

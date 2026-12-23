@@ -46,7 +46,7 @@ const REFERENCE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
  */
 export function TransferReferenceLink() {
   const { reference = '' } = useParams()
-  const { data: transfer, error } = useGetTransferByReferenceQuery(reference)
+  const { currentData: transfer, error } = useGetTransferByReferenceQuery(reference)
   if (transfer) {
     return <Navigate to={`/transfers/${transfer.id}`} replace />
   }

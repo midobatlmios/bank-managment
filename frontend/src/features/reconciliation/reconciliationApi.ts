@@ -32,6 +32,11 @@ export const reconciliationApi = api.injectEndpoints({
       query: ({ page, size }) => `/api/admin/reconciliation/runs?page=${page}&size=${size}`,
       providesTags: ['ReconciliationRuns'],
     }),
+    // One run: the "reconciliation failed" notification links to it (§10).
+    getRun: build.query<ReconciliationRun, number>({
+      query: (id) => `/api/admin/reconciliation/runs/${id}`,
+      providesTags: ['ReconciliationRuns'],
+    }),
     // 202 at once with a RUNNING row: the checks read every posting and can take longer than
     // the gateway's 10 s. One run at a time: while one runs, this answers with that run.
     startRun: build.mutation<ReconciliationRun, void>({
@@ -41,4 +46,4 @@ export const reconciliationApi = api.injectEndpoints({
   }),
 })
 
-export const { useGetRunsQuery, useStartRunMutation } = reconciliationApi
+export const { useGetRunsQuery, useGetRunQuery, useStartRunMutation } = reconciliationApi

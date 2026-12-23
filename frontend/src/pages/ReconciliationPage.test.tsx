@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -89,6 +89,45 @@ describe('reconciliation (admin)', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Details of run 17' }))
     expect(await screen.findByText(/proves nothing either way: QueryTimeoutException: timed out/)).toBeInTheDocument()
+  })
+
+  it('the link in the "reconciliation failed" notification opens that run, details shown', async () => {
+    ledger([])
+    server.use(
+      http.get('/api/admin/reconciliation/runs/18', () => HttpResponse.json(run(18, 'MISMATCH', { ...OK_DETAILS, unbalancedEntryCount: 1, unbalancedEntryIds: [5012] }))),
+    )
+    renderRoute('/back-office/reconciliation/18')
+
+    expect(await screen.findByRole('heading', { name: 'Reconciliation run #18', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByLabelText('Run 18: Mismatch')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Run 18 details' })).toHaveTextContent('1 entry where debits ≠ credits: #5012')
+    expect(screen.getByText(/took 25 s/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /All runs/ })).toHaveAttribute('href', '/back-office/reconciliation')
+  })
+
+  it('going from one run to an unknown one never shows the first one under the second number', async () => {
+    ledger([])
+    server.use(
+      http.get('/api/admin/reconciliation/runs/:id', ({ params }) =>
+        params.id === '18' ? HttpResponse.json(run(18, 'OK', OK_DETAILS)) : HttpResponse.json({ code: 'NOT_FOUND', message: 'Run not found', errors: [] }, { status: 404 }),
+      ),
+    )
+    const { router } = renderRoute('/back-office/reconciliation/18')
+    expect(await screen.findByLabelText('Run 18: OK')).toBeInTheDocument()
+
+    await act(() => router.navigate('/back-office/reconciliation/999'))
+
+    expect(await screen.findByRole('heading', { name: /not found/i })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Run 18: OK')).not.toBeInTheDocument()
+  })
+
+  it('an unknown run is the 404 page, with no extra message', async () => {
+    ledger([])
+    server.use(http.get('/api/admin/reconciliation/runs/999', () => HttpResponse.json({ code: 'NOT_FOUND', message: 'Run not found', errors: [] }, { status: 404 })))
+    renderRoute('/back-office/reconciliation/999')
+
+    expect(await screen.findByRole('heading', { name: /not found/i })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('a run already going (the night’s) is followed, and Run now waits for it', async () => {

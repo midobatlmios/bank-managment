@@ -7,18 +7,21 @@ import Pagination from '@mui/material/Pagination'
 import Stack from '@mui/material/Stack'
 import TableCell from '@mui/material/TableCell'
 import TableRow from '@mui/material/TableRow'
+import Typography from '@mui/material/Typography'
 import { Fragment, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
+import { toApiError } from '../api/errors'
 import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
 import { showSnackbar } from '../app/snackbarSlice'
-import { useGetRunsQuery, useStartRunMutation, type ReconciliationRun } from '../features/reconciliation/reconciliationApi'
+import { useGetRunQuery, useGetRunsQuery, useStartRunMutation, type ReconciliationRun } from '../features/reconciliation/reconciliationApi'
 import { RUN_STATUS_TEXT } from '../features/reconciliation/runText'
 import { formatDateTime, formatMoney } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
 import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
+import { NotFoundPage } from './NotFoundPage'
 
 export const RUNS_PAGE_SIZE = 20
 /** How often the list is asked again while a run is going (a run took 21–31 s in tasks 6.5–6.7). */
@@ -116,6 +119,49 @@ export function ReconciliationPage() {
               aria-label="Run pages"
             />
           )}
+        </>
+      )}
+    </>
+  )
+}
+
+// /back-office/reconciliation/:runId: one run, with its details open. The notification
+// RECONCILIATION_FAILED links here (DESIGN §10). A page of its own and not a marked line in the
+// list: the run may be months old, and the API gives one run by its id.
+export function ReconciliationRunPage() {
+  const runId = Number(useParams().runId)
+  if (!Number.isInteger(runId) || runId <= 0) {
+    return <NotFoundPage />
+  }
+  return <SingleRun runId={runId} />
+}
+
+function SingleRun({ runId }: { runId: number }) {
+  const [running, setRunning] = useState(false)
+  // currentData, not data: `data` would show the previous run while (or if) this one is not found.
+  const { currentData: run, error } = useGetRunQuery(runId, { pollingInterval: running ? RUN_POLL_MS : 0, refetchOnMountOrArgChange: true })
+  // Like the list: asked again only while the run is going.
+  const isRunning = run?.status === 'RUNNING'
+  if (isRunning !== running) setRunning(isRunning)
+
+  if (!run && error && toApiError(error as Parameters<typeof toApiError>[0]).status === 404) {
+    return <NotFoundPage />
+  }
+  return (
+    <>
+      <PageHeader title={`Reconciliation run #${runId}`} back={{ to: '/back-office/reconciliation', label: 'All runs' }} />
+      {!run && !error && <LoadingState label="Loading the run" rows={1} rowHeight={160} />}
+      {!run && error && <Alert severity="info">The run could not be loaded.</Alert>}
+      {run && (
+        <>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Chip label={RUN_STATUS_TEXT[run.status].label} color={RUN_STATUS_TEXT[run.status].color} size="small" aria-label={`Run ${run.id}: ${RUN_STATUS_TEXT[run.status].label}`} />
+            <Typography variant="body2">
+              Started {formatDateTime(run.startedAt)}
+              {run.finishedAt && `, took ${took(run.startedAt, run.finishedAt)}`}
+            </Typography>
+          </Stack>
+          {!isRunning && <RunDetailsView run={run} />}
         </>
       )}
     </>
