@@ -90,6 +90,18 @@ export interface BalanceHistory {
 
 export const BALANCE_HISTORY_DAYS = 90
 
+// GET /api/accounts/{id}/monthly-summary (task 7B.7): money in and out per calendar month
+// (Casablanca time), oldest first; the last month is the current one, so far. Every month of the
+// window is listed, with zeros when nothing happened.
+export interface MonthlySummary {
+  accountId: number
+  currency: string
+  /** month: "2026-12". postings: how many statement lines the month has. */
+  months: { month: string; moneyIn: number; moneyOut: number; postings: number }[]
+}
+
+export const MONTHLY_SUMMARY_MONTHS = 12
+
 export interface StatementQuery {
   accountId: number
   /** From 0, as the API counts. */
@@ -165,6 +177,11 @@ export const accountsApi = api.injectEndpoints({
       query: ({ accountId, days = BALANCE_HISTORY_DAYS }) => ({ url: `/api/accounts/${accountId}/balance-history`, params: { days } }),
       providesTags: ['Accounts'],
     }),
+    // Tagged 'Accounts' for the same reason: this month's bar moves together with the balance.
+    getMonthlySummary: build.query<MonthlySummary, { accountId: number; months?: number }>({
+      query: ({ accountId, months = MONTHLY_SUMMARY_MONTHS }) => ({ url: `/api/accounts/${accountId}/monthly-summary`, params: { months } }),
+      providesTags: ['Accounts'],
+    }),
     getStatement: build.query<Page<StatementLine>, StatementQuery>({
       // Empty filters are left out of the address, so the server sees "no limit".
       query: ({ accountId, page, size, from, to }) => ({
@@ -223,6 +240,7 @@ export const {
   useGetAccountQuery,
   useGetStatementQuery,
   useGetBalanceHistoryQuery,
+  useGetMonthlySummaryQuery,
   useLookupAccountQuery,
   useSearchAccountsQuery,
   useOpenAccountForUserMutation,

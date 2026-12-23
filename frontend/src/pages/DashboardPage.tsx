@@ -18,14 +18,19 @@ import { useAppDispatch, useAppSelector } from '../app/hooks'
 import { showSnackbar } from '../app/snackbarSlice'
 import { useGetMyAccountsQuery, useOpenAccountMutation, type Account } from '../features/accounts/accountsApi'
 import { useGetProductsQuery, type Product } from '../features/products/productsApi'
+import { useGetMyAlertsQuery, waitsForCustomer } from '../features/fraud/alertsApi'
+import { TransfersTable } from '../features/transfers/TransfersTable'
+import { useGetMyTransfersQuery } from '../features/transfers/transfersApi'
 import { BalanceChart } from '../charts/BalanceChart'
+import { MonthlyChart } from '../charts/MonthlyChart'
 import { formatAccountNumber, formatDate, formatMoney, totalByCurrency } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
-// The customer's home: the total of their accounts, each account with its balance over 90 days
-// (task 7B.8), and a form to open a new one.
+// The customer's home: a banner when the bank asks "Was this you?", the total of their accounts,
+// each account with its balance over 90 days (task 7B.8), money in and out per month and the
+// latest transfers (task 7B.9), and a form to open a new account.
 export function DashboardPage() {
   const user = useAppSelector((state) => state.auth.user)
   const { data: accounts, isLoading, isError } = useGetMyAccountsQuery()
@@ -47,6 +52,7 @@ export function DashboardPage() {
           </>
         }
       />
+      <WaitingAlertsBanner />
       {isLoading && <LoadingState label="Loading accounts" rows={2} rowHeight={120} />}
       {isError && (
         <Alert severity="info" role="status">
@@ -72,6 +78,13 @@ export function DashboardPage() {
           ))}
         </Box>
       )}
+      {/* Without an account there is nothing to show: no money moved, no transfer sent. */}
+      {accounts && accounts.length > 0 && (
+        <>
+          <MonthlyActivity accounts={accounts} productName={productName} />
+          <LatestTransfers accounts={accounts} />
+        </>
+      )}
       {user?.kycStatus === 'VERIFIED' ? (
         <OpenAccountForm products={products} />
       ) : (
@@ -80,6 +93,90 @@ export function DashboardPage() {
         <Alert severity="info">You can open an account once a bank employee has confirmed your identity.</Alert>
       )}
     </>
+  )
+}
+
+// How many alerts the banner looks at: the API's largest page, newest first. A customer has a
+// handful (9 at most in the demo data), so one call sees them all.
+const ALERTS_TO_CHECK = 100
+
+// "Was this you?" (task 7B.9): an answer may stop a thief, so it comes before everything else.
+// Asked again each time the home page opens, not taken from the cache: the bank raises an alert
+// by itself, a moment after a transfer, and nothing in this browser announces it.
+function WaitingAlertsBanner() {
+  const { data } = useGetMyAlertsQuery({ page: 0, size: ALERTS_TO_CHECK }, { refetchOnMountOrArgChange: true })
+  const waiting = data?.content.filter(waitsForCustomer).length ?? 0
+  if (waiting === 0) return null
+  return (
+    <Alert
+      severity="warning"
+      sx={{ mb: 2, alignItems: 'center' }}
+      action={
+        <Button component={RouterLink} to="/alerts" color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }}>
+          Answer
+        </Button>
+      }
+    >
+      {waiting === 1 ? 'One of your transfers looked unusual. Was this you?' : `${waiting} of your transfers looked unusual. Were they you?`}
+    </Alert>
+  )
+}
+
+// One account at a time, never all of them added up: money moved between two accounts of the
+// same customer would count as "in" and as "out", though nothing came in or left. The first
+// open account to start with; a choice only when there is one to make.
+function MonthlyActivity({ accounts, productName }: { accounts: Account[]; productName: (code: string) => string }) {
+  const [chosen, setChosen] = useState<number | null>(null)
+  const account = accounts.find((a) => a.id === chosen) ?? accounts.find((a) => a.status === 'ACTIVE') ?? accounts[0]
+  return (
+    <Box sx={{ mb: 3 }}>
+      <MonthlyChart
+        accountId={account.id}
+        action={
+          accounts.length > 1 && (
+            <TextField select size="small" label="Account" value={account.id} onChange={(e) => setChosen(Number(e.target.value))} sx={{ minWidth: 220 }}>
+              {accounts.map((a) => (
+                <MenuItem key={a.id} value={a.id}>
+                  {/* The last 4 digits tell two accounts of the same kind apart. */}
+                  {productName(a.productCode)} …{a.accountNumber.slice(-4)}
+                  {a.status === 'CLOSED' && ' (closed)'}
+                </MenuItem>
+              ))}
+            </TextField>
+          )
+        }
+      />
+    </Box>
+  )
+}
+
+const LATEST_TRANSFERS = 5
+
+// The newest five, with their status. Asked again each time the page opens: the bank may have
+// decided about a held transfer meanwhile.
+function LatestTransfers({ accounts }: { accounts: Account[] }) {
+  const { data, isError } = useGetMyTransfersQuery({ page: 0, size: LATEST_TRANSFERS }, { refetchOnMountOrArgChange: true })
+  return (
+    <Box component="section" aria-labelledby="latest-transfers" sx={{ mb: 3 }}>
+      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+        <Typography id="latest-transfers" variant="h6" component="h2">
+          Latest transfers
+        </Typography>
+        {data && data.totalElements > LATEST_TRANSFERS && (
+          <Button component={RouterLink} to="/transfers" size="small">
+            See all {data.totalElements}
+          </Button>
+        )}
+      </Stack>
+      {data && data.content.length > 0 && <TransfersTable label="Latest transfers" transfers={data.content} accounts={accounts} />}
+      {data && data.content.length === 0 && <EmptyState text="You have not sent any transfer yet." />}
+      {!data && isError && (
+        <Alert severity="info" role="status">
+          Your latest transfers could not be loaded.
+        </Alert>
+      )}
+      {!data && !isError && <LoadingState label="Loading your latest transfers" rows={LATEST_TRANSFERS} rowHeight={40} />}
+    </Box>
   )
 }
 

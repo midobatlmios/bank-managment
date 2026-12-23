@@ -17,7 +17,7 @@ import { Link as RouterLink, useSearchParams } from 'react-router'
 import { toApiError } from '../api/errors'
 import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
-import { useAnswerAlertMutation, useGetMyAlertsQuery, type AlertStatus, type CustomerAlert, type CustomerResponse } from '../features/fraud/alertsApi'
+import { useAnswerAlertMutation, useGetMyAlertsQuery, waitsForCustomer, type AlertStatus, type CustomerAlert, type CustomerResponse } from '../features/fraud/alertsApi'
 import { bankToday, formatDateTime } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
 import { LoadingState } from '../ui/LoadingState'
@@ -97,7 +97,7 @@ function AlertCard({ alert }: { alert: CustomerAlert }) {
   const [refusal, setRefusal] = useState<string | null>(null)
   const status = STATUS_TEXT[alert.status]
   const resolved = alert.status === 'CONFIRMED_FRAUD' || alert.status === 'FALSE_POSITIVE'
-  const canAnswer = alert.customerResponse === null && !resolved
+  const canAnswer = waitsForCustomer(alert)
   // The customer's view has no amount: their transfers of that bank day show which one it was.
   const day = bankToday(new Date(alert.createdAt))
 

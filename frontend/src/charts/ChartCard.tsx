@@ -30,6 +30,8 @@ export interface ChartCardProps {
    * the summary always under the chart, since a half-width card has no room beside it.
    */
   plain?: boolean
+  /** A control that changes what the chart shows (which account), beside the title. */
+  action?: ReactNode
 }
 
 // The frame every chart sits in (task 7B.1). Each chart has four states, and they always
@@ -47,6 +49,7 @@ export function ChartCard({
   height = 240,
   children,
   plain = false,
+  action,
 }: ChartCardProps) {
   const titleId = useId()
 
@@ -85,9 +88,12 @@ export function ChartCard({
   return (
     <Card component="section" variant="outlined" aria-labelledby={titleId} aria-busy={loading}>
       <CardContent>
-        <Typography id={titleId} variant="h6" component="h2" gutterBottom>
-          {title}
-        </Typography>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between', mb: 1 }}>
+          <Typography id={titleId} variant="h6" component="h2">
+            {title}
+          </Typography>
+          {action}
+        </Stack>
         {body}
       </CardContent>
     </Card>

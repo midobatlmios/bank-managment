@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAccountNumber, formatDate, formatDateTime, formatDay, formatMoney, formatShortDay, totalByCurrency } from './format'
+import { formatAccountNumber, formatDate, formatDateTime, formatDay, formatMoney, formatMonth, formatShortDay, formatShortMonth, totalByCurrency } from './format'
 
 // Intl puts a no-break space (U+00A0) between "MAD" and the number, so a line break never
 // leaves "MAD" at the end of one line and the amount on the next. The expected texts below
@@ -32,6 +32,16 @@ describe('formatMoney', () => {
   it('uses the account currency', () => {
     expect(formatMoney(1000, 'EUR')).toBe('€1,000.00')
     expect(formatMoney(1000, 'USD')).toBe('US$1,000.00')
+  })
+})
+
+describe('months of a chart', () => {
+  it.each([
+    ['2026-12', 'December 2026', 'Dec'],
+    ['2027-01', 'January 2027', 'Jan'], // the 1st, read in any other zone, could be December
+  ])('%s → %s, %s', (month, long, short) => {
+    expect(formatMonth(month)).toBe(long)
+    expect(formatShortMonth(month)).toBe(short)
   })
 })
 

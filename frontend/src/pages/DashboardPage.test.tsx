@@ -4,6 +4,8 @@ import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import type { Account } from '../features/accounts/accountsApi'
 import type { User } from '../features/auth/authSlice'
+import type { CustomerAlert } from '../features/fraud/alertsApi'
+import type { Transfer } from '../features/transfers/transfersApi'
 import { authResponse, productsHandler } from '../test/data'
 import { renderRoute } from '../test/renderRoute'
 import { server } from '../test/server'
@@ -179,6 +181,190 @@ describe('dashboard', () => {
     renderRoute('/')
 
     expect(await screen.findByRole('status')).toHaveTextContent('Your accounts could not be loaded.')
+  })
+})
+
+const page = <T,>(content: T[], totalElements = content.length) => ({ content, page: 0, size: 20, totalElements, totalPages: Math.ceil(totalElements / 20) })
+
+describe('dashboard: money in and out per month (7B.9)', () => {
+  // Each account answers with its own amounts, so bars under the wrong account would show.
+  function summaries() {
+    const asked: number[] = []
+    server.use(
+      http.get('/api/accounts/:accountId/monthly-summary', ({ params }) => {
+        const id = Number(params.accountId)
+        asked.push(id)
+        return HttpResponse.json({ accountId: id, currency: 'MAD', months: [{ month: '2026-12', moneyIn: id * 100, moneyOut: id, postings: 2 }] })
+      }),
+    )
+    return asked
+  }
+  const chart = () => screen.findByRole('region', { name: 'Money in and out per month' })
+
+  it('shows the only account, with nothing to choose', async () => {
+    loggedInAs({}, [account()])
+    const asked = summaries()
+    renderRoute('/')
+
+    expect(await within(await chart()).findByText(/^December 2026 so far: MAD\s4,100\.00 in, MAD\s41\.00 out\.$/)).toBeInTheDocument()
+    expect(within(await chart()).queryByRole('combobox')).not.toBeInTheDocument()
+    expect(asked).toEqual([41])
+  })
+
+  it('starts with the first open account, and another one can be chosen', async () => {
+    loggedInAs({}, [
+      account({ id: 40, accountNumber: '007780000000000000004030', status: 'CLOSED', closedAt: '2026-12-01T10:00:00Z' }),
+      account(),
+      account({ id: 42, accountNumber: '007780000000000000004224', productCode: 'SAVINGS' }),
+    ])
+    const asked = summaries()
+    renderRoute('/')
+
+    const region = await chart()
+    expect(await within(region).findByText(/so far: MAD\s4,100\.00 in/)).toBeInTheDocument()
+    expect(asked).toEqual([41]) // one account at a time, not all of them added up
+
+    await userEvent.click(within(region).getByRole('combobox', { name: 'Account' }))
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Current account …4030 (closed)', 'Current account …4127', 'Savings account …4224'])
+    await userEvent.click(screen.getByRole('option', { name: 'Savings account …4224' }))
+
+    // The first account's amounts must not stand under the second one's name while it loads.
+    expect(within(region).queryByText(/MAD\s4,100\.00/)).not.toBeInTheDocument()
+    expect(await within(region).findByText(/so far: MAD\s4,200\.00 in, MAD\s42\.00 out/)).toBeInTheDocument()
+    expect(asked).toEqual([41, 42])
+  })
+})
+
+describe('dashboard: latest transfers (7B.9)', () => {
+  const transfer = (id: number, partial: Partial<Transfer> = {}): Transfer => ({
+    id,
+    reference: `ref-${id}`,
+    status: 'COMPLETED',
+    fromAccountId: 41,
+    amount: 250.5,
+    currency: 'MAD',
+    description: `Payment ${id}`,
+    holdReason: null,
+    holdExpiresAt: null,
+    failureCode: null,
+    createdAt: '2026-12-12T10:00:00Z',
+    completedAt: null,
+    ...partial,
+  })
+
+  it('lists the newest five with their status, each linked to its details, and a way to the rest', async () => {
+    loggedInAs({}, [account()])
+    let asked = ''
+    server.use(
+      http.get('/api/transfers/my', ({ request }) => {
+        asked = new URL(request.url).search
+        return HttpResponse.json(page([transfer(9, { status: 'ON_HOLD' }), transfer(8), transfer(7, { status: 'FAILED' }), transfer(6), transfer(5)], 9))
+      }),
+    )
+    renderRoute('/')
+
+    const table = await screen.findByRole('table', { name: 'Latest transfers' })
+    const rows = within(table).getAllByRole('row').slice(1) // without the header
+    expect(rows).toHaveLength(5)
+    expect(within(rows[0]).getByRole('link', { name: 'Payment 9' })).toHaveAttribute('href', '/transfers/9')
+    expect(within(rows[0]).getByText('On hold')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Sent')).toBeInTheDocument()
+    expect(within(rows[2]).getByText('Not sent')).toBeInTheDocument()
+    expect(asked).toBe('?page=0&size=5')
+    expect(screen.getByRole('link', { name: 'See all 9' })).toHaveAttribute('href', '/transfers')
+  })
+
+  it('says so when none was sent yet', async () => {
+    loggedInAs({}, [account()])
+    renderRoute('/')
+
+    expect(await screen.findByText('You have not sent any transfer yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /^See all/ })).not.toBeInTheDocument()
+  })
+
+  it('a customer without an account sees neither the chart nor the list', async () => {
+    loggedInAs()
+    renderRoute('/')
+
+    expect(await screen.findByText('You have no accounts yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Latest transfers' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Money in and out per month' })).not.toBeInTheDocument()
+  })
+})
+
+describe('dashboard: "Was this you?" banner (7B.9)', () => {
+  const alert = (id: number, partial: Partial<CustomerAlert> = {}): CustomerAlert => ({
+    id,
+    transferReference: `ref-${id}`,
+    severity: 'MEDIUM',
+    status: 'OPEN',
+    customerResponse: null,
+    createdAt: '2026-12-12T10:00:00Z',
+    resolvedAt: null,
+    ...partial,
+  })
+
+  it('counts only the alerts that still wait for the customer', async () => {
+    loggedInAs({}, [account()])
+    server.use(
+      http.get('/api/fraud/alerts/my', () =>
+        HttpResponse.json(
+          page([
+            alert(1),
+            alert(2, { status: 'INVESTIGATING' }),
+            alert(3, { customerResponse: 'CONFIRMED_BY_CUSTOMER' }), // answered, the bank still checks
+            alert(4, { status: 'FALSE_POSITIVE', resolvedAt: '2026-12-13T10:00:00Z' }), // decided without an answer
+          ]),
+        ),
+      ),
+    )
+    renderRoute('/')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('2 of your transfers looked unusual. Were they you?')
+  })
+
+  it('leads to the question, and is gone once it is answered', async () => {
+    loggedInAs({}, [account()])
+    let current = alert(1)
+    server.use(
+      http.get('/api/fraud/alerts/my', () => HttpResponse.json(page([current]))),
+      http.put('/api/fraud/alerts/1/customer-response', () => {
+        current = { ...current, customerResponse: 'CONFIRMED_BY_CUSTOMER' }
+        return HttpResponse.json(current)
+      }),
+    )
+    renderRoute('/')
+
+    const banner = await screen.findByRole('alert')
+    expect(banner).toHaveTextContent('One of your transfers looked unusual. Was this you?')
+    await userEvent.click(within(banner).getByRole('link', { name: 'Answer' }))
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, it was me' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Yes, it was me' }))
+    expect(await screen.findByText('You said this transfer was yours.')).toBeInTheDocument()
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull() // it fades out, and hides the page meanwhile
+    await userEvent.click(screen.getByRole('link', { name: /My accounts/ }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'My accounts' })).toBeInTheDocument()
+    // Wait for the rest of the page, so "no banner" isn't only "not yet".
+    expect(await screen.findByText('You have not sent any transfer yet.')).toBeInTheDocument()
+    expect(screen.queryByText(/looked unusual/)).not.toBeInTheDocument()
+  })
+
+  it('an alert raised since the last visit shows when the home page opens again', async () => {
+    loggedInAs({}, [account()])
+    let alerts: CustomerAlert[] = []
+    server.use(http.get('/api/fraud/alerts/my', () => HttpResponse.json(page(alerts))))
+    renderRoute('/')
+    expect(await screen.findByText('You have not sent any transfer yet.')).toBeInTheDocument()
+    expect(screen.queryByText(/looked unusual/)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('link', { name: 'My transfers' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'My transfers' })).toBeInTheDocument()
+    alerts = [alert(1)]
+    await userEvent.click(screen.getByRole('link', { name: /My accounts/ }))
+
+    expect(await screen.findByText('One of your transfers looked unusual. Was this you?')).toBeInTheDocument()
   })
 })
 

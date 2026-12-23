@@ -16,8 +16,10 @@ const darkSecondary = '#e0a84a'
 const darkSuccess = '#66bb6a'
 const darkError = '#f2726f'
 
-// The order charts give colours to their series: the first line is the bank's blue, the
-// second gold, then green and red (money in and out, task 7B.9 sets those explicitly).
+// The order charts give colours to their series: the first is the bank's blue, the second gold,
+// then green and red. Money in and out (task 7B.9) are the first two, blue and gold, and not
+// green and red: to a reader with red-green colour blindness (about 1 man in 12) our green and
+// red are nearly the same colour, in dark mode above all, while blue and gold stay far apart.
 export const chartColors = [primary, secondary, success, error, '#5e548e', '#00838f']
 export const darkChartColors = [darkPrimary, darkSecondary, darkSuccess, darkError, '#b39ddb', '#4dd0e1']
 

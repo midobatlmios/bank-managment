@@ -872,7 +872,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 - **Refs:** §15 "Second round"
 - **Done when:** for demo customer 0796, the chart's last point equals the card's balance and three days picked by hand match MySQL.
 
-### [ ] 7B.9 Customer dashboard: activity
+### [x] 7B.9 Customer dashboard: activity
 - Money in and out per month (7B.7, bar chart), the latest 5 transfers with their status, and a banner when an alert waits for "Was this you?".
 - **Refs:** §15 "Second round"
 - **Done when:** in the browser, a new transfer appears in the latest five and in this month's bar after a reload; the banner shows for an open alert and is gone once it is answered.

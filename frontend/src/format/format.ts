@@ -106,6 +106,21 @@ export function formatShortDay(day: string): string {
   return shortDayFormat.format(new Date(`${day}T00:00:00Z`))
 }
 
+// A calendar month ("2026-12", as monthly-summary sends it). Like the days above: read and
+// written in UTC, so no zone can move the 1st of a month into the month before.
+const monthFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: 'UTC', month: 'long', year: 'numeric' })
+const shortMonthFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: 'UTC', month: 'short' })
+
+/** "December 2026" from "2026-12". */
+export function formatMonth(month: string): string {
+  return monthFormat.format(new Date(`${month}-01T00:00:00Z`))
+}
+
+/** "Dec" from "2026-12", for a chart's axis: 12 months in a row never repeat a name. */
+export function formatShortMonth(month: string): string {
+  return shortMonthFormat.format(new Date(`${month}-01T00:00:00Z`))
+}
+
 // An account number in groups of 4 ("0077 8000 ..."): easier to read out or compare.
 export function formatAccountNumber(accountNumber: string): string {
   return accountNumber.replace(/(.{4})(?=.)/g, '$1 ')

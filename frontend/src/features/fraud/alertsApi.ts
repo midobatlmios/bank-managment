@@ -49,6 +49,15 @@ export interface CustomerAlert {
   resolvedAt: string | null
 }
 
+/**
+ * The bank still wants the customer's "Was this you?" for this alert: not answered yet (one
+ * answer only, §9) and not decided by staff. The alerts page shows the buttons for exactly
+ * these, and the home page its banner (task 7B.9).
+ */
+export function waitsForCustomer(alert: Pick<CustomerAlert, 'status' | 'customerResponse'>): boolean {
+  return alert.customerResponse === null && (alert.status === 'OPEN' || alert.status === 'INVESTIGATING')
+}
+
 const api = baseApi.enhanceEndpoints({ addTagTypes: ['Alerts'] })
 
 export const alertsApi = api.injectEndpoints({

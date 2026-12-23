@@ -1,24 +1,18 @@
 import Alert from '@mui/material/Alert'
-import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import Chip from '@mui/material/Chip'
-import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Pagination from '@mui/material/Pagination'
 import Stack from '@mui/material/Stack'
-import TableCell from '@mui/material/TableCell'
-import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { useEffect } from 'react'
 import { Link as RouterLink, useSearchParams } from 'react-router'
 import { useGetMyAccountsQuery } from '../features/accounts/accountsApi'
-import { STATUS_COLORS, STATUS_LABELS } from '../features/transfers/transferText'
-import { useGetMyTransfersQuery, type Transfer, type TransferStatus } from '../features/transfers/transfersApi'
-import { formatAccountNumber, formatDateTime, formatMoney } from '../format/format'
+import { TransfersTable } from '../features/transfers/TransfersTable'
+import { STATUS_LABELS } from '../features/transfers/transferText'
+import { useGetMyTransfersQuery, type TransferStatus } from '../features/transfers/transfersApi'
 import { DateFilter } from './DateFilter'
 import { PageHeader } from '../ui/PageHeader'
-import { ResponsiveTable } from '../ui/ResponsiveTable'
 import { LoadingState } from '../ui/LoadingState'
 import { EmptyState } from '../ui/EmptyState'
 
@@ -40,7 +34,6 @@ export function TransfersPage() {
 
   const { data: accounts } = useGetMyAccountsQuery()
   const { data, isFetching, isError } = useGetMyTransfersQuery({ page: page - 1, size: TRANSFERS_PAGE_SIZE, status, from, to })
-  const accountNumber = (id: number) => accounts?.find((a) => a.id === id)?.accountNumber
 
   // A page past the end (an old link, or fewer transfers after filtering): go to the last page.
   const lastPage = data?.totalPages ?? 0
@@ -115,11 +108,7 @@ export function TransfersPage() {
       )}
       {data && data.totalElements > 0 && (
         <>
-          <ResponsiveTable label="Transfers" columns={[{ label: 'Date' }, { label: 'Description' }, { label: 'From account' }, { label: 'Amount', align: 'right' }, { label: 'Status' }]} sx={{ opacity: isFetching ? 0.6 : 1 }}>
-                {data.content.map((transfer) => (
-                  <Row key={transfer.id} transfer={transfer} accountNumber={accountNumber(transfer.fromAccountId)} />
-                ))}
-              </ResponsiveTable>
+          <TransfersTable label="Transfers" transfers={data.content} accounts={accounts} sx={{ opacity: isFetching ? 0.6 : 1 }} />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mt: 2, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
             <Typography variant="body2" color="text.secondary">
               Page {Math.min(page, data.totalPages)} of {data.totalPages} · {data.totalElements} {data.totalElements === 1 ? 'transfer' : 'transfers'}
@@ -132,30 +121,5 @@ export function TransfersPage() {
         </>
       )}
     </>
-  )
-}
-
-function Row({ transfer, accountNumber }: { transfer: Transfer; accountNumber: string | undefined }) {
-  return (
-    <TableRow>
-      <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(transfer.createdAt)}</TableCell>
-      <TableCell>
-        {/* The link to the details: a real link, so it opens in a new tab and works with the keyboard. */}
-        <Link component={RouterLink} to={`/transfers/${transfer.id}`}>
-          {transfer.description || 'Transfer'}
-        </Link>
-      </TableCell>
-      <TableCell sx={{ whiteSpace: 'nowrap' }}>
-        <Box component="span" sx={{ fontFamily: 'monospace' }}>
-          {accountNumber ? formatAccountNumber(accountNumber) : `#${transfer.fromAccountId}`}
-        </Box>
-      </TableCell>
-      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-        {formatMoney(transfer.amount, transfer.currency)}
-      </TableCell>
-      <TableCell>
-        <Chip label={STATUS_LABELS[transfer.status] ?? transfer.status} color={STATUS_COLORS[transfer.status] ?? 'default'} size="small" variant="outlined" />
-      </TableCell>
-    </TableRow>
   )
 }
