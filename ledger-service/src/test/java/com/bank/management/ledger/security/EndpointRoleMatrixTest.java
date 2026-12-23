@@ -144,6 +144,7 @@ class EndpointRoleMatrixTest {
                 e("POST", "/api/transfers", "/api/transfers", CUSTOMER, TRANSFER),
                 e("GET", "/api/transfers/my", "/api/transfers/my", CUSTOMER, null),
                 e("GET", "/api/transfers/{id}", "/api/transfers/" + MISSING, ANY_ROLE, null),
+                e("GET", "/api/transfers/by-reference/{reference}", "/api/transfers/by-reference/" + MISSING, ANY_ROLE, null),
                 e("POST", "/api/transfers/{id}/cancel", "/api/transfers/" + MISSING + "/cancel", CUSTOMER, null),
                 e("POST", "/api/transfers/search", "/api/transfers/search", STAFF, "{}"),
                 // Journal

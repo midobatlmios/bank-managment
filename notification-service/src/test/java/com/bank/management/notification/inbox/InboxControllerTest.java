@@ -76,7 +76,7 @@ class InboxControllerTest {
     @Test
     void emailOnlyNotificationIs404() throws Exception {
         Notification emailOnly = repository.save(new Notification(alice, NotificationType.TRANSFER_SENT,
-                new RenderedText("Title", "Message"), "/transfers/TRF-1", false, T0));
+                new RenderedText("Title", "Message"), "/transfers/ref/TRF-1", false, T0));
 
         mockMvc.perform(put("/api/notifications/{id}/read", emailOnly.getId()).with(asCustomer(alice)))
                 .andExpect(status().isNotFound());

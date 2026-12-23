@@ -889,7 +889,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 
 ## Gaps left by Phase 7
 
-### [ ] 7B.12 Notification links
+### [x] 7B.12 Notification links
 - `GET /api/transfers/by-reference/{reference}` in ledger-service, and the route `/transfers/ref/{reference}` that uses it; `/alerts/{alertId}` opens the customer's alerts page with that alert marked. The notification links (§10) point to these.
 - **Refs:** §8 Transfers, §10, §15 Notifications
 - **Done when:** opening each kind of customer notification from the inbox lands on a real page (no 404), checked live; another customer's reference is a 404 (test).

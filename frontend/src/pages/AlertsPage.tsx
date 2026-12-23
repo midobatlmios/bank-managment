@@ -12,8 +12,8 @@ import Pagination from '@mui/material/Pagination'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import { useEffect, useState } from 'react'
-import { Link as RouterLink, useSearchParams } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link as RouterLink, Navigate, useParams, useSearchParams } from 'react-router'
 import { toApiError } from '../api/errors'
 import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
@@ -40,10 +40,17 @@ const ANSWER_TEXT: Record<CustomerResponse, string> = {
 // "Was this you?" (DESIGN §9): the bank's checks stopped a transfer, and the customer can say
 // whether they made it. One answer per alert, and it can't be changed: the server refuses a
 // second one with 409.
+//
+// ?alert=<id> marks one alert: the notification's link /alerts/<id> comes here (task 7B.12).
 export function AlertsPage() {
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1)
-  const { data, isFetching, isError } = useGetMyAlertsQuery({ page: page - 1, size: ALERTS_PAGE_SIZE })
+  const { data, isFetching, isError } = useGetMyAlertsQuery(
+    { page: page - 1, size: ALERTS_PAGE_SIZE },
+    // Fresh when opened: the alert a notification just announced isn't in a list read before it.
+    { refetchOnMountOrArgChange: true },
+  )
+  const marked = params.get('alert')
 
   // A page past the end (an old link): go to the last page.
   const lastPage = data?.totalPages ?? 0
@@ -68,11 +75,16 @@ export function AlertsPage() {
       )}
       {!data && isFetching && <LoadingState label="Loading your alerts" rowHeight={120} />}
       {data && data.totalElements === 0 && <EmptyState text="No alerts. Nothing needs your attention." />}
+      {data && !isFetching && marked && !data.content.some((a) => String(a.id) === marked) && (
+        <Alert severity="info" sx={{ mb: 2, maxWidth: 640 }}>
+          The alert you opened is not in your list.
+        </Alert>
+      )}
       {data && data.totalElements > 0 && (
         <>
           <Stack component="ul" spacing={2} sx={{ listStyle: 'none', p: 0, m: 0, maxWidth: 640, opacity: isFetching ? 0.6 : 1 }}>
             {data.content.map((alert) => (
-              <AlertCard key={alert.id} alert={alert} />
+              <AlertCard key={alert.id} alert={alert} marked={String(alert.id) === marked} />
             ))}
           </Stack>
           {data.totalPages > 1 && (
@@ -80,7 +92,7 @@ export function AlertsPage() {
               sx={{ mt: 2 }}
               count={data.totalPages}
               page={Math.min(page, data.totalPages)}
-              onChange={(_, p) => setParams((q) => (p === 1 ? q.delete('page') : q.set('page', String(p)), q))}
+              onChange={(_, p) => setParams((q) => (q.delete('alert'), p === 1 ? q.delete('page') : q.set('page', String(p)), q))}
               aria-label="Alert pages"
             />
           )}
@@ -90,7 +102,35 @@ export function AlertsPage() {
   )
 }
 
-function AlertCard({ alert }: { alert: CustomerAlert }) {
+// The API's largest page: a customer has a handful of alerts, so one call sees them all.
+const ALERTS_TO_SEARCH = 100
+
+/**
+ * /alerts/:alertId, the link in a fraud notification (task 7B.12, DESIGN §10): the alerts list,
+ * on the page that holds this alert, with it marked. The customer API has no single-alert call,
+ * so its place is found in the list (newest first, the same order as the page).
+ */
+export function AlertLink() {
+  const { alertId = '' } = useParams()
+  const { data, isError, isFetching } = useGetMyAlertsQuery({ page: 0, size: ALERTS_TO_SEARCH }, { refetchOnMountOrArgChange: true })
+  if (isFetching || (!data && !isError)) {
+    return (
+      <>
+        <PageHeader title="Security alerts" back={{ to: '/', label: 'My accounts' }} />
+        <LoadingState label="Loading your alerts" rowHeight={120} />
+      </>
+    )
+  }
+  const index = data?.content.findIndex((a) => String(a.id) === alertId) ?? -1
+  const page = Math.floor(index / ALERTS_PAGE_SIZE) + 1 // not found (-1) gives page 0: no page
+  return <Navigate to={`/alerts?${page > 1 ? `page=${page}&` : ''}alert=${encodeURIComponent(alertId)}`} replace />
+}
+
+function AlertCard({ alert, marked }: { alert: CustomerAlert; marked: boolean }) {
+  const card = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (marked) card.current?.scrollIntoView?.({ block: 'center' }) // (jsdom has no scrollIntoView)
+  }, [marked])
   const dispatch = useAppDispatch()
   const [answerAlert, { isLoading }] = useAnswerAlertMutation()
   const [asking, setAsking] = useState<CustomerResponse | null>(null)
@@ -115,7 +155,14 @@ function AlertCard({ alert }: { alert: CustomerAlert }) {
   }
 
   return (
-    <Paper component="li" variant="outlined" aria-label={`Alert of ${formatDateTime(alert.createdAt)}`} sx={{ p: 2 }}>
+    <Paper
+      component="li"
+      ref={card}
+      variant="outlined"
+      aria-label={`Alert of ${formatDateTime(alert.createdAt)}`}
+      aria-current={marked || undefined}
+      sx={{ p: 2, ...(marked && { borderColor: 'primary.main', boxShadow: (theme) => `0 0 0 1px ${theme.palette.primary.main}` }) }}
+    >
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', mb: 1 }}>
         <Typography component="h2" variant="h6">
           Transfer of {formatDateTime(alert.createdAt)}

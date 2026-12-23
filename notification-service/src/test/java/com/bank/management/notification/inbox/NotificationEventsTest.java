@@ -148,39 +148,39 @@ class NotificationEventsTest {
                 c("transfer.held", "EN", Map.of("transferRef", "TRF-1", "holdReason", "FRAUD_REVIEW"),
                         NotificationType.TRANSFER_HELD, "Transfer on hold",
                         "Your transfer TRF-1 is on hold while we check it. We will tell you the outcome.",
-                        "/transfers/TRF-1"),
+                        "/transfers/ref/TRF-1"),
                 c("transfer.held", "FR", Map.of("transferRef", "TRF-1", "holdReason", "FRAUD_UNAVAILABLE"),
                         NotificationType.TRANSFER_HELD, "Virement en attente",
                         "Votre virement TRF-1 est en attente : nous n'avons pas pu le vérifier tout de suite. Nous réessaierons bientôt.",
-                        "/transfers/TRF-1"),
+                        "/transfers/ref/TRF-1"),
                 c("transfer.rejected", "EN", transfer(Map.of()),
                         NotificationType.TRANSFER_REJECTED, "Transfer refused",
                         "Your transfer of 300.10 MAD was refused by our security check. No money left your account. Reference TRF-1.",
-                        "/transfers/TRF-1"),
+                        "/transfers/ref/TRF-1"),
                 c("transfer.rejected", "FR", transfer(Map.of()),
                         NotificationType.TRANSFER_REJECTED, "Virement refusé",
                         "Votre virement de 300,10 MAD a été refusé par notre contrôle de sécurité. Aucun argent n'a quitté votre compte. Référence TRF-1.",
-                        "/transfers/TRF-1"),
+                        "/transfers/ref/TRF-1"),
                 c("transfer.failed", "EN", transfer(Map.of("code", "INSUFFICIENT_FUNDS")),
                         NotificationType.TRANSFER_FAILED, "Transfer failed",
                         "Your transfer of 300.10 MAD did not go through: the balance is too low. Reference TRF-1.",
-                        "/transfers/TRF-1"),
+                        "/transfers/ref/TRF-1"),
                 c("transfer.failed", "FR", transfer(Map.of("code", "DAILY_LIMIT_EXCEEDED")),
                         NotificationType.TRANSFER_FAILED, "Virement échoué",
                         "Votre virement de 300,10 MAD n'a pas abouti : il dépasse votre plafond journalier. Référence TRF-1.",
-                        "/transfers/TRF-1"),
+                        "/transfers/ref/TRF-1"),
                 c("transfer.failed", "FR", transfer(Map.of("code", "CANCELLED")),
                         NotificationType.TRANSFER_FAILED, "Virement annulé",
                         "Vous avez annulé votre virement de 300,10 MAD. Aucun argent n'a quitté votre compte. Référence TRF-1.",
-                        "/transfers/TRF-1"),
+                        "/transfers/ref/TRF-1"),
                 c("transfer.failed", "EN", transfer(Map.of("code", "EXPIRED")),
                         NotificationType.TRANSFER_FAILED, "Transfer expired",
                         "Your transfer of 300.10 MAD was on hold too long and was cancelled. No money left your account. Reference TRF-1.",
-                        "/transfers/TRF-1"),
+                        "/transfers/ref/TRF-1"),
                 c("transfer.failed", "EN", transfer(Map.of("code", "INTERNAL_ERROR")),
                         NotificationType.TRANSFER_FAILED, "Transfer failed",
                         "Your transfer of 300.10 MAD did not go through: an error occurred. Reference TRF-1.",
-                        "/transfers/TRF-1"),
+                        "/transfers/ref/TRF-1"),
 
                 // fraud-service (Phase 5; the payloads follow the catalogue)
                 c("fraud.alert.raised", "EN", Map.of("alertId", 7, "accountId", 42, "transferRef", "TRF-1", "severity", "CRITICAL"),
@@ -236,7 +236,7 @@ class NotificationEventsTest {
             assertThat(n.getType()).isEqualTo(NotificationType.TRANSFER_SENT);
             assertThat(n.getTitle()).isEqualTo("Transfer sent");
             assertThat(n.getMessage()).isEqualTo("Your transfer of 300.10 MAD is done. Reference TRF-1.");
-            assertThat(n.getLink()).isEqualTo("/transfers/TRF-1");
+            assertThat(n.getLink()).isEqualTo("/transfers/ref/TRF-1");
         });
         assertThat(notificationsOf(receiver)).singleElement().satisfies(n -> {
             assertThat(n.getType()).isEqualTo(NotificationType.TRANSFER_RECEIVED);

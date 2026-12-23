@@ -6,6 +6,7 @@ import com.bank.management.ledger.web.BankDateRange;
 import com.bank.management.common.web.page.PageResponse;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -34,7 +35,17 @@ public class TransferQueryService {
     /** Owner or staff. Anyone else gets 404, the same as a missing id (§6.4). */
     @Transactional(readOnly = true)
     public TransferResponse findById(long id, CurrentUser currentUser) {
-        return transferRepository.findById(id)
+        return visibleTo(currentUser, transferRepository.findById(id));
+    }
+
+    /** The same rule, for the link in a notification, which knows only the reference (task 7B.12). */
+    @Transactional(readOnly = true)
+    public TransferResponse findByReference(String reference, CurrentUser currentUser) {
+        return visibleTo(currentUser, transferRepository.findByReference(reference));
+    }
+
+    private static TransferResponse visibleTo(CurrentUser currentUser, Optional<Transfer> found) {
+        return found
                 .filter(transfer -> isStaff(currentUser) || transfer.getUserId() == currentUser.userId())
                 .map(TransferResponse::from)
                 .orElseThrow(() -> new NotFoundException("Transfer not found"));

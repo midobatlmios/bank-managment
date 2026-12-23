@@ -93,9 +93,11 @@ const CHECKS: Record<string, Check> = {
     empty: [http.get('/api/accounts/41', json(account41)), http.get('/api/accounts/41/statement', json(emptyPage))],
   },
   '/transfers/:transferId': { open: '/transfers/77', as: 'CUSTOMER', loads: true },
+  '/transfers/ref/:reference': { open: '/transfers/ref/3f2c9a1e-7d4b-4c55-9a51-0d6c1b2e8f10', as: 'CUSTOMER', loads: true },
   '/transfer': { open: '/transfer', as: 'CUSTOMER', loads: true },
   '/transfers': { open: '/transfers', as: 'CUSTOMER', loads: true, empty: [http.get('/api/transfers/my', json(emptyPage))] },
   '/alerts': { open: '/alerts', as: 'CUSTOMER', loads: true, empty: [http.get('/api/fraud/alerts/my', json(emptyPage))] },
+  '/alerts/:alertId': { open: '/alerts/5', as: 'CUSTOMER', loads: true, empty: [http.get('/api/fraud/alerts/my', json(emptyPage))] },
   '/back-office': { open: '/back-office', as: 'ADMIN', loads: true },
   '/back-office/kyc': { open: '/back-office/kyc', as: 'EMPLOYEE', loads: true, empty: [http.post('/api/users/search', json(emptyPage)), http.get('/api/users/search', json(emptyPage))] },
   '/back-office/customers': {

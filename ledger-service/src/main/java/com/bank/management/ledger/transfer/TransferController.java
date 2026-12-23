@@ -75,6 +75,17 @@ public class TransferController {
         return queryService.findById(id, currentUserProvider.getCurrentUser());
     }
 
+    /**
+     * The address in a transfer notification (DESIGN §10). Events name a transfer by its reference,
+     * the same in every service, so that is all notification-service knows; ids stay in the ledger.
+     */
+    @GetMapping("/by-reference/{reference}")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'EMPLOYEE', 'ADMIN')")
+    @Operation(summary = "Get one transfer by its reference (owner or staff)")
+    public TransferResponse findByReference(@PathVariable String reference) {
+        return queryService.findByReference(reference, currentUserProvider.getCurrentUser());
+    }
+
     /** Owner only. Staff don't cancel holds; they resolve them through the fraud workflow. */
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasRole('CUSTOMER')")

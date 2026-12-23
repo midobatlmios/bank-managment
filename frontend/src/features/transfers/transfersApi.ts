@@ -80,6 +80,19 @@ export const transfersApi = api.injectEndpoints({
       query: (id) => `/api/transfers/${id}`,
       providesTags: (_result, _error, id) => [{ type: 'Transfers', id }],
     }),
+    // The link in a notification carries the reference, not the id (7B.12). The answer goes into
+    // the details' cache too, so the details page it leads to doesn't ask a second time.
+    getTransferByReference: build.query<Transfer, string>({
+      query: (reference) => `/api/transfers/by-reference/${encodeURIComponent(reference)}`,
+      async onQueryStarted(_reference, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled
+          await dispatch(transfersApi.util.upsertQueryData('getTransfer', data.id, data))
+        } catch {
+          // Not found, or no answer: the page says so.
+        }
+      },
+    }),
     // Owner only, and only while ON_HOLD (else 409 INVALID_STATE). No balance changes: a hold
     // never took the money (§8.5). The answer is the cancelled transfer: put it straight into
     // the details' cache, so the page shows CANCELLED without asking again.
@@ -111,4 +124,4 @@ export const transfersApi = api.injectEndpoints({
   }),
 })
 
-export const { useCreateTransferMutation, useGetMyTransfersQuery, useGetTransferQuery, useCancelTransferMutation, useSearchTransfersQuery } = transfersApi
+export const { useCreateTransferMutation, useGetMyTransfersQuery, useGetTransferQuery, useGetTransferByReferenceQuery, useCancelTransferMutation, useSearchTransfersQuery } = transfersApi

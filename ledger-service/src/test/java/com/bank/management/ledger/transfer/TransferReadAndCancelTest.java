@@ -100,6 +100,29 @@ class TransferReadAndCancelTest extends TransferTestSupport {
                 .andExpect(status().isNotFound());
     }
 
+    // ---- GET /api/transfers/by-reference/{reference} (task 7B.12) ----
+
+    @Test
+    void ownerAndStaffCanReadATransferByItsReferenceButOtherCustomersGetTheSame404AsForAnUnknownOne() throws Exception {
+        long id = idOf(transfer(aliceId, key(), alice, bob, "100.00"));
+        String reference = jdbcTemplate.queryForObject("SELECT reference FROM transfers WHERE id = ?", String.class, id);
+
+        mockMvc.perform(get("/api/transfers/by-reference/{reference}", reference).with(asCustomer(aliceId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.reference").value(reference));
+        mockMvc.perform(get("/api/transfers/by-reference/{reference}", reference).with(asEmployee(7)))
+                .andExpect(status().isOk());
+
+        // The same words both times, so the answer doesn't tell Bob that the reference exists (§6.4).
+        for (String hidden : new String[] {reference, "00000000-0000-0000-0000-000000000000"}) {
+            mockMvc.perform(get("/api/transfers/by-reference/{reference}", hidden).with(asCustomer(bobId)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                    .andExpect(jsonPath("$.message").value("Transfer not found"));
+        }
+    }
+
     // ---- GET /api/transfers/my ----
 
     @Test

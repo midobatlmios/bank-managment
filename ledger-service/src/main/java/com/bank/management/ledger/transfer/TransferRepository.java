@@ -74,6 +74,9 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
             @Param("now") Instant now,
             Pageable page);
 
+    /** For reading only (task 7B.12). To change the transfer, use the locking one below. */
+    Optional<Transfer> findByReference(String reference);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select transfer from Transfer transfer where transfer.id = :id")
     Optional<Transfer> findByIdForUpdate(@Param("id") long id);

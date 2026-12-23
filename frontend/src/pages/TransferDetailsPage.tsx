@@ -11,13 +11,13 @@ import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { useState, type ReactNode } from 'react'
-import { useParams } from 'react-router'
+import { Navigate, useParams } from 'react-router'
 import { toApiError } from '../api/errors'
 import { reportError } from '../api/reportError'
 import { useAppDispatch, useAppSelector } from '../app/hooks'
 import { useGetMyAccountsQuery } from '../features/accounts/accountsApi'
 import { FAILURE_TEXT, holdExplanation, STATUS_COLORS, STATUS_LABELS } from '../features/transfers/transferText'
-import { useCancelTransferMutation, useGetTransferQuery, type Transfer } from '../features/transfers/transfersApi'
+import { useCancelTransferMutation, useGetTransferByReferenceQuery, useGetTransferQuery, type Transfer } from '../features/transfers/transfersApi'
 import { formatAccountNumber, formatDateTime, formatMoney } from '../format/format'
 import { NotFoundPage } from './NotFoundPage'
 import { PageHeader } from '../ui/PageHeader'
@@ -25,11 +25,47 @@ import { LoadingState } from '../ui/LoadingState'
 
 // One transfer: its status and why, and (for its owner, while it is on hold) a Cancel button.
 export function TransferDetailsPage() {
-  const transferId = Number(useParams().transferId)
+  const param = useParams().transferId ?? ''
+  const transferId = Number(param)
+  // Notifications and emails sent before task 7B.12 link to /transfers/<reference>.
+  if (REFERENCE.test(param)) {
+    return <Navigate to={`/transfers/ref/${param}`} replace />
+  }
   if (!Number.isInteger(transferId) || transferId <= 0) {
     return <NotFoundPage />
   }
   return <Details transferId={transferId} />
+}
+
+// A transfer's reference is a UUID.
+const REFERENCE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+/**
+ * /transfers/ref/:reference, the link in a transfer notification (task 7B.12, DESIGN §10): finds
+ * the transfer and goes on to its own page. `replace`, so Back returns to the notifications.
+ */
+export function TransferReferenceLink() {
+  const { reference = '' } = useParams()
+  const { data: transfer, error } = useGetTransferByReferenceQuery(reference)
+  if (transfer) {
+    return <Navigate to={`/transfers/${transfer.id}`} replace />
+  }
+  // Unknown, or someone else's: the server says 404 for both.
+  if (error && toApiError(error as Parameters<typeof toApiError>[0]).status === 404) {
+    return <NotFoundPage />
+  }
+  return (
+    <>
+      <PageHeader title="Transfer" back={{ to: '/transfers', label: 'My transfers' }} />
+      {error ? (
+        <Alert severity="info" role="status">
+          This transfer could not be loaded.
+        </Alert>
+      ) : (
+        <LoadingState label="Loading the transfer" rows={1} rowHeight={240} />
+      )}
+    </>
+  )
 }
 
 function Details({ transferId }: { transferId: number }) {

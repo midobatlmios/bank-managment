@@ -14,6 +14,7 @@ import { NotBuiltPage } from './pages/NotBuiltPage'
 // comes only with the pages that draw charts. Until the file has arrived, the shell shows the
 // shared PageSkeleton (AppShell's Suspense). The 404 and "not built yet" pages are tiny and
 // stay in the main file.
+const AlertLink = lazyPage(() => import('./pages/AlertsPage'), 'AlertLink')
 const AlertsPage = lazyPage(() => import('./pages/AlertsPage'), 'AlertsPage')
 const ChangePasswordPage = lazyPage(() => import('./pages/ChangePasswordPage'), 'ChangePasswordPage')
 const ForgotPasswordPage = lazyPage(() => import('./pages/ForgotPasswordPage'), 'ForgotPasswordPage')
@@ -28,6 +29,7 @@ const ResetPasswordPage = lazyPage(() => import('./pages/ResetPasswordPage'), 'R
 const SignupPage = lazyPage(() => import('./pages/SignupPage'), 'SignupPage')
 const StatementPage = lazyPage(() => import('./pages/StatementPage'), 'StatementPage')
 const TransferDetailsPage = lazyPage(() => import('./pages/TransferDetailsPage'), 'TransferDetailsPage')
+const TransferReferenceLink = lazyPage(() => import('./pages/TransferDetailsPage'), 'TransferReferenceLink')
 const TransferPage = lazyPage(() => import('./pages/TransferPage'), 'TransferPage')
 const TransfersPage = lazyPage(() => import('./pages/TransfersPage'), 'TransfersPage')
 const BackOfficeHomePage = lazyPage(() => import('./pages/BackOfficeHomePage'), 'BackOfficeHomePage')
@@ -47,7 +49,7 @@ const CustomersPage = lazyPage(() => import('./pages/CustomersPage'), 'Customers
 
 // Every lazy page, so the tests can download them all before they start (test/setup.ts).
 export const lazyPages = [
-  AlertsPage, ChangePasswordPage, ForgotPasswordPage, HomePage, KycPendingPage, LoginPage,
+  AlertLink, TransferReferenceLink, AlertsPage, ChangePasswordPage, ForgotPasswordPage, HomePage, KycPendingPage, LoginPage,
   NotificationSettingsPage, NotificationsPage, ProductsPage, ProfilePage, ResetPasswordPage, SignupPage,
   StatementPage, TransferDetailsPage, TransferPage, TransfersPage, BackOfficeHomePage, KycQueuePage,
   ApprovalsPage, CashOperationLink, CashDeskPage, HeldTransfersPage, UsersPage, ProductsAdminPage,
@@ -133,6 +135,8 @@ export const routes: RouteObject[] = [
               { path: 'accounts/:accountId', element: <StatementPage /> },
               // Owner or staff, like the statement; the Cancel button is for customers only.
               { path: 'transfers/:transferId', element: <TransferDetailsPage /> },
+              // Transfer notifications link here (DESIGN §10).
+              { path: 'transfers/ref/:reference', element: <TransferReferenceLink /> },
             ],
           },
 
@@ -145,6 +149,8 @@ export const routes: RouteObject[] = [
               { path: 'transfers', element: <TransfersPage /> },
               // GET /api/fraud/alerts/my is CUSTOMER only.
               { path: 'alerts', element: <AlertsPage /> },
+              // Fraud notifications link here (DESIGN §10).
+              { path: 'alerts/:alertId', element: <AlertLink /> },
             ],
           },
 

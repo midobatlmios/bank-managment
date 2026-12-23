@@ -120,8 +120,9 @@ public class NotificationEventHandler implements EventHandler {
         return "/accounts/" + p.get(field).asLong();
     }
 
+    /** By reference: the event has no transfer id, and the page looks it up (task 7B.12). */
     private static String transferLink(JsonNode p) {
-        return "/transfers/" + text(p, "transferRef");
+        return "/transfers/ref/" + text(p, "transferRef");
     }
 
     private static String alertLink(JsonNode p) {
