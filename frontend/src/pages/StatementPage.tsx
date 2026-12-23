@@ -50,7 +50,9 @@ export function StatementPage() {
   if (!Number.isInteger(accountId) || accountId <= 0) {
     return <NotFoundPage />
   }
-  return <Statement accountId={accountId} />
+  // The key: another id starts the page again, so neither the previous account's data nor what
+  // was typed for it stays on screen (SwitchingRecords.test.tsx).
+  return <Statement key={accountId} accountId={accountId} />
 }
 
 function Statement({ accountId }: { accountId: number }) {

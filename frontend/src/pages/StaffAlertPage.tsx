@@ -45,6 +45,12 @@ const MAX_NOTES = 1000
 // second while the transfer is still on hold, and shows the outcome when it comes.
 export function StaffAlertPage() {
   const alertId = Number(useParams().alertId)
+  // The key: another id starts the page again, so neither the previous alert's data nor what
+  // was typed for it stays on screen (SwitchingRecords.test.tsx).
+  return <AlertDetails key={alertId} alertId={alertId} />
+}
+
+function AlertDetails({ alertId }: { alertId: number }) {
   const valid = Number.isInteger(alertId) && alertId > 0
   const { data: alert, isError, isFetching } = useGetAlertQuery(alertId, { skip: !valid })
 

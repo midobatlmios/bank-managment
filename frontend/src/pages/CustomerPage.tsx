@@ -33,6 +33,12 @@ import { EmptyState } from '../ui/EmptyState'
 // (DESIGN §10, KYC_TO_REVIEW).
 export function CustomerPage() {
   const userId = Number(useParams().userId)
+  // The key: another id starts the page again, so neither the previous customer's data nor what
+  // was typed for it stays on screen (SwitchingRecords.test.tsx).
+  return <Customer key={userId} userId={userId} />
+}
+
+function Customer({ userId }: { userId: number }) {
   const valid = Number.isInteger(userId) && userId > 0
   const { data: user, isError, isFetching } = useGetUserQuery(userId, { skip: !valid })
   const [reviewing, setReviewing] = useState(false)

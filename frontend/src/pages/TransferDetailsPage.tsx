@@ -34,7 +34,9 @@ export function TransferDetailsPage() {
   if (!Number.isInteger(transferId) || transferId <= 0) {
     return <NotFoundPage />
   }
-  return <Details transferId={transferId} />
+  // The key: another id starts the page again, so neither the previous transfer's data nor what
+  // was typed for it stays on screen (SwitchingRecords.test.tsx).
+  return <Details key={transferId} transferId={transferId} />
 }
 
 // A transfer's reference is a UUID.
