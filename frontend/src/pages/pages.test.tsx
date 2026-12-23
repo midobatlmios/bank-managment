@@ -96,7 +96,7 @@ const CHECKS: Record<string, Check> = {
   '/transfer': { open: '/transfer', as: 'CUSTOMER', loads: true },
   '/transfers': { open: '/transfers', as: 'CUSTOMER', loads: true, empty: [http.get('/api/transfers/my', json(emptyPage))] },
   '/alerts': { open: '/alerts', as: 'CUSTOMER', loads: true, empty: [http.get('/api/fraud/alerts/my', json(emptyPage))] },
-  '/back-office': { open: '/back-office', as: 'EMPLOYEE' },
+  '/back-office': { open: '/back-office', as: 'ADMIN', loads: true },
   '/back-office/kyc': { open: '/back-office/kyc', as: 'EMPLOYEE', loads: true, empty: [http.post('/api/users/search', json(emptyPage)), http.get('/api/users/search', json(emptyPage))] },
   '/back-office/customers': {
     open: '/back-office/customers?q=nobody',

@@ -24,4 +24,23 @@ export const server = setupServer(
   ),
   http.get('/api/transfers/my', () => HttpResponse.json(emptyPage)),
   http.get('/api/fraud/alerts/my', () => HttpResponse.json(emptyPage)),
+  // The back-office home (7B.10, 7B.11): nothing waits, and a bank where nothing happened yet.
+  http.post('/api/users/search', () => HttpResponse.json(emptyPage)),
+  http.get('/api/cash/operations', () => HttpResponse.json([])),
+  http.post('/api/transfers/search', () => HttpResponse.json(emptyPage)),
+  http.get('/api/fraud/alerts', () => HttpResponse.json(emptyPage)),
+  http.get('/api/products', () => HttpResponse.json([])),
+  http.get('/api/admin/reconciliation/runs', () => HttpResponse.json(emptyPage)),
+  http.get('/api/admin/stats', () =>
+    HttpResponse.json({ from: '2026-11-24', to: '2026-12-23', accountsByProductAndStatus: [], transfersByStatus: [], volumePerDay: [] }),
+  ),
+  http.get('/api/fraud/stats', () =>
+    HttpResponse.json({
+      totalAlerts: 0,
+      alertsBySeverity: { MEDIUM: 0, HIGH: 0, CRITICAL: 0 },
+      alertsByStatus: { OPEN: 0, INVESTIGATING: 0, CONFIRMED_FRAUD: 0, FALSE_POSITIVE: 0 },
+      falsePositiveRate: null,
+      topTriggeredRules: [],
+    }),
+  ),
 )

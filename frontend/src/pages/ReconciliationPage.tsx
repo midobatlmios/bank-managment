@@ -12,7 +12,8 @@ import { useSearchParams } from 'react-router'
 import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
 import { showSnackbar } from '../app/snackbarSlice'
-import { useGetRunsQuery, useStartRunMutation, type ReconciliationRun, type RunStatus } from '../features/reconciliation/reconciliationApi'
+import { useGetRunsQuery, useStartRunMutation, type ReconciliationRun } from '../features/reconciliation/reconciliationApi'
+import { RUN_STATUS_TEXT } from '../features/reconciliation/runText'
 import { formatDateTime, formatMoney } from '../format/format'
 import { PageHeader } from '../ui/PageHeader'
 import { ResponsiveTable } from '../ui/ResponsiveTable'
@@ -22,13 +23,6 @@ import { EmptyState } from '../ui/EmptyState'
 export const RUNS_PAGE_SIZE = 20
 /** How often the list is asked again while a run is going (a run took 21–31 s in tasks 6.5–6.7). */
 export const RUN_POLL_MS = 2000
-
-const STATUS: Record<RunStatus, { label: string; color: 'info' | 'success' | 'error' | 'warning' }> = {
-  RUNNING: { label: 'Running', color: 'info' },
-  OK: { label: 'OK', color: 'success' },
-  MISMATCH: { label: 'Mismatch', color: 'error' },
-  ERROR: { label: 'Error', color: 'warning' },
-}
 
 // /back-office/reconciliation (task 7.29), ADMIN only. The proof that the books add up
 // (DESIGN §8.7): every entry balanced, every cached balance equal to its postings, and the
@@ -88,11 +82,11 @@ export function ReconciliationPage() {
                       <TableCell>{run.finishedAt ? took(run.startedAt, run.finishedAt) : '…'}</TableCell>
                       <TableCell>
                         <Chip
-                          label={STATUS[run.status].label}
-                          color={STATUS[run.status].color}
+                          label={RUN_STATUS_TEXT[run.status].label}
+                          color={RUN_STATUS_TEXT[run.status].color}
                           size="small"
                           variant={run.status === 'RUNNING' ? 'outlined' : 'filled'}
-                          aria-label={`Run ${run.id}: ${STATUS[run.status].label}`}
+                          aria-label={`Run ${run.id}: ${RUN_STATUS_TEXT[run.status].label}`}
                         />
                       </TableCell>
                       <TableCell align="right">

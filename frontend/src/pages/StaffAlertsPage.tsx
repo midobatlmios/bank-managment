@@ -28,7 +28,10 @@ export function StaffAlertsPage() {
   const status = ALERT_STATUSES.find((s) => s === params.get('status'))
   const severity = SEVERITIES.find((s) => s === params.get('severity'))
   const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1)
-  const { data, isFetching, isError } = useSearchAlertsQuery({ status, severity, page: page - 1, size: STAFF_ALERTS_PAGE_SIZE })
+  const { data, isFetching, isError } = useSearchAlertsQuery(
+    { status, severity, page: page - 1, size: STAFF_ALERTS_PAGE_SIZE },
+    { refetchOnMountOrArgChange: true }, // read fresh, so the dashboard's tile and this page agree (7B.10)
+  )
 
   // A new filter starts again from page 1.
   function setFilter(name: 'status' | 'severity', value: string) {

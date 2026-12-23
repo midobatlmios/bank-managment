@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAccountNumber, formatDate, formatDateTime, formatDay, formatMoney, formatMonth, formatShortDay, formatShortMonth, totalByCurrency } from './format'
+import { formatAccountNumber, formatCount, formatDate, formatDateTime, formatDay, formatMoney, formatMonth, formatPercent, formatShortDay, formatShortMonth, totalByCurrency } from './format'
 
 // Intl puts a no-break space (U+00A0) between "MAD" and the number, so a line break never
 // leaves "MAD" at the end of one line and the amount on the next. The expected texts below
@@ -110,6 +110,14 @@ describe('totalByCurrency', () => {
       { currency: 'MAD', total: '11.50' },
       { currency: 'EUR', total: '5.00' },
     ])
+  })
+})
+
+describe('formatCount and formatPercent', () => {
+  it('writes thousands with a comma, and a share as a percentage with at most one decimal', () => {
+    expect(formatCount(15513)).toBe('15,513')
+    expect(formatPercent(0.1254)).toBe('12.5%')
+    expect(formatPercent(0)).toBe('0%')
   })
 })
 

@@ -3,7 +3,9 @@ import { baseApi } from '../../api/baseApi'
 
 export type AlertStatus = 'OPEN' | 'INVESTIGATING' | 'CONFIRMED_FRAUD' | 'FALSE_POSITIVE'
 export type CustomerResponse = 'CONFIRMED_BY_CUSTOMER' | 'DENIED_BY_CUSTOMER'
-export type Severity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'
+// No LOW: a score too small for MEDIUM raises no alert (the database refuses the word, and the
+// API answers 400 to it as a filter).
+export type Severity = 'MEDIUM' | 'HIGH' | 'CRITICAL'
 export type AlertOutcome = 'CONFIRMED_FRAUD' | 'FALSE_POSITIVE'
 
 // Everything about an alert, for staff (StaffView, DESIGN §9): with the score and the rules

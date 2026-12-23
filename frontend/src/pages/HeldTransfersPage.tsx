@@ -32,7 +32,10 @@ const HOLD_REASON: Record<string, string> = {
 export function HeldTransfersPage() {
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1)
-  const { data, isFetching, isError } = useSearchTransfersQuery({ status: 'ON_HOLD', page: page - 1, size: HELD_PAGE_SIZE })
+  const { data, isFetching, isError } = useSearchTransfersQuery(
+    { status: 'ON_HOLD', page: page - 1, size: HELD_PAGE_SIZE },
+    { refetchOnMountOrArgChange: true }, // read fresh, so the dashboard's tile and this page agree (7B.10)
+  )
   const open = useSearchAlertsQuery({ status: 'OPEN', page: 0, size: 100 })
   const investigating = useSearchAlertsQuery({ status: 'INVESTIGATING', page: 0, size: 100 })
   const alertFor = (reference: string) =>

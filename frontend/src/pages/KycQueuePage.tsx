@@ -31,7 +31,7 @@ export function KycQueuePage() {
     direction: 'ASC',
     page: page - 1,
     size: KYC_PAGE_SIZE,
-  })
+  }, { refetchOnMountOrArgChange: true }) // read fresh, so the dashboard's tile and this page agree (7B.10)
 
   // A page past the end (the last customer of the last page was just decided): the last page.
   const lastPage = data?.totalPages ?? 0

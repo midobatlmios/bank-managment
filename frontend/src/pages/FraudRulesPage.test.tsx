@@ -25,7 +25,7 @@ function rule(id: number, more: Partial<FraudRule>): FraudRule {
 
 const STATS: FraudStats = {
   totalAlerts: 12,
-  alertsBySeverity: { LOW: 0, MEDIUM: 5, HIGH: 4, CRITICAL: 3 },
+  alertsBySeverity: { MEDIUM: 5, HIGH: 4, CRITICAL: 3 },
   alertsByStatus: { OPEN: 2, INVESTIGATING: 1, CONFIRMED_FRAUD: 3, FALSE_POSITIVE: 6 },
   falsePositiveRate: 0.6667,
   topTriggeredRules: [

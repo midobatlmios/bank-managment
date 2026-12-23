@@ -30,6 +30,8 @@ export interface ChartCardProps {
    * the summary always under the chart, since a half-width card has no room beside it.
    */
   plain?: boolean
+  /** The summary under the chart on a wide screen too: for cards that share a row. */
+  stacked?: boolean
   /** A control that changes what the chart shows (which account), beside the title. */
   action?: ReactNode
 }
@@ -49,10 +51,12 @@ export function ChartCard({
   height = 240,
   children,
   plain = false,
+  stacked = false,
   action,
 }: ChartCardProps) {
   const titleId = useId()
 
+  const under = plain || stacked
   let body: ReactNode
   if (loading) {
     // A skeleton the size of the chart: the page keeps its shape while it loads.
@@ -63,9 +67,9 @@ export function ChartCard({
     body = <Message height={height} text={emptyText} color="text.secondary" />
   } else {
     body = (
-      <Stack direction={plain ? 'column' : { xs: 'column', md: 'row' }} spacing={plain ? 0.5 : 2} sx={{ alignItems: plain ? undefined : { md: 'center' } }}>
-        <Box sx={{ flex: 1, minWidth: 0, height }}>{children}</Box>
-        <Box sx={{ width: plain ? undefined : { md: 220 }, flexShrink: 0 }}>
+      <Stack direction={under ? 'column' : { xs: 'column', md: 'row' }} spacing={plain ? 0.5 : 2} sx={{ alignItems: under ? undefined : { md: 'center' } }}>
+        <Box sx={{ flex: under ? undefined : 1, minWidth: 0, height }}>{children}</Box>
+        <Box sx={{ width: under ? undefined : { md: 220 }, flexShrink: 0 }}>
           <Typography variant="body2" component="div" color="text.secondary">
             {summary}
           </Typography>

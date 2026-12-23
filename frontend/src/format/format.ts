@@ -121,6 +121,19 @@ export function formatShortMonth(month: string): string {
   return shortMonthFormat.format(new Date(`${month}-01T00:00:00Z`))
 }
 
+const countFormat = new Intl.NumberFormat(LOCALE)
+const percentFormat = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1 })
+
+/** "15,513": how many of something. */
+export function formatCount(count: number): string {
+  return countFormat.format(count)
+}
+
+/** "12.5%" from the server's 0.1250. */
+export function formatPercent(share: number): string {
+  return percentFormat.format(share)
+}
+
 // An account number in groups of 4 ("0077 8000 ..."): easier to read out or compare.
 export function formatAccountNumber(accountNumber: string): string {
   return accountNumber.replace(/(.{4})(?=.)/g, '$1 ')

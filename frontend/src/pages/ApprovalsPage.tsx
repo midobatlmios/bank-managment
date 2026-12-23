@@ -41,7 +41,8 @@ export function ApprovalsPage() {
   const [params, setParams] = useSearchParams()
   const marked = params.get('ref')
   const me = useAppSelector((state) => state.auth.user)
-  const { data, isFetching, isError } = useGetPendingCashOperationsQuery()
+  const { data, isFetching, isError } = useGetPendingCashOperationsQuery(undefined, { refetchOnMountOrArgChange: true }) // read fresh, like its tile (7B.10)
+  const own = data?.filter((o) => o.requestedBy === me?.id).length ?? 0
   const [deciding, setDeciding] = useState<{ operation: CashOperation; decision: CashDecision } | null>(null)
 
   return (
@@ -67,6 +68,8 @@ export function ApprovalsPage() {
         <>
           <Typography sx={{ mb: 1 }} role="status">
             {data.length === 1 ? '1 operation waiting' : `${data.length} operations waiting`}
+            {/* The dashboard's tile counts only what this person may decide: say that number here too. */}
+            {own > 0 && `, ${data.length - own} for you to decide`}
           </Typography>
           <ResponsiveTable label="Cash operations waiting for approval" columns={[{ label: 'Asked' }, { label: 'Expires' }, { label: 'Operation' }, { label: 'Amount', align: 'right' }, { label: 'Account' }, { label: 'Asked by' }, { label: '' }]} sx={{ opacity: isFetching ? 0.6 : 1 }}>
                 {data.map((operation) => {

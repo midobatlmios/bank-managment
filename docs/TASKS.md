@@ -877,12 +877,12 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 - **Refs:** §15 "Second round"
 - **Done when:** in the browser, a new transfer appears in the latest five and in this month's bar after a reload; the banner shows for an open alert and is gone once it is answered.
 
-### [ ] 7B.10 Staff dashboard
+### [x] 7B.10 Staff dashboard
 - The back-office home shows tiles for what waits for this person: KYC to review, cash approvals (not your own requests), held transfers, open alerts by severity. Each tile links to its page; a tile shows only if the person's role may open that page (§15 menu rule). Fetched again every 30 s.
 - **Refs:** §15 "Second round", §15 back-office shell
 - **Done when:** live, each tile's count equals the number on its page; a new KYC signup shows on the tile within 30 s.
 
-### [ ] 7B.11 Admin dashboard
+### [x] 7B.11 Admin dashboard
 - Charts from `/api/admin/stats` (completed volume per day for 30 days, transfers by status, accounts per product) and `/api/fraud/stats` (alerts by severity and status, false-positive rate, top rules); the last reconciliation run with a link to the list.
 - **Refs:** §8 Journal and admin, §9 (fraud stats)
 - **Done when:** in the browser, the volume of three days picked by hand matches MySQL and the alert counts match the Fraud alerts page.

@@ -6,6 +6,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { AppShell } from './shell/AppShell'
 import { lazyPage } from './shell/lazyPage'
 import { backOfficeItems, type MenuItem } from './menu'
+import { LazyAdminDashboard } from './pages/adminDashboardLazy'
 import { NotBuiltPage } from './pages/NotBuiltPage'
 
 // Each page is its own file, downloaded the first time it is opened (task 7B.2, DESIGN §15
@@ -51,6 +52,7 @@ export const lazyPages = [
   StatementPage, TransferDetailsPage, TransferPage, TransfersPage, BackOfficeHomePage, KycQueuePage,
   ApprovalsPage, CashOperationLink, CashDeskPage, HeldTransfersPage, UsersPage, ProductsAdminPage,
   FraudRulesPage, ReconciliationPage, StaffAlertPage, StaffAlertsPage, CustomerPage, CustomersPage,
+  LazyAdminDashboard, // a part of BackOfficeHomePage, not a page
 ]
 
 // The page each back-office entry opens. A task that builds a screen adds it here; until

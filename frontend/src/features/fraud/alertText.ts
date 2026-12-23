@@ -11,14 +11,13 @@ export const ALERT_STATUS_TEXT: Record<AlertStatus, { label: string; color: 'war
   FALSE_POSITIVE: { label: 'False positive', color: 'success' },
 }
 
-export const SEVERITY_COLORS: Record<Severity, 'default' | 'info' | 'warning' | 'error'> = {
-  LOW: 'default',
+export const SEVERITY_COLORS: Record<Severity, 'info' | 'warning' | 'error'> = {
   MEDIUM: 'info',
   HIGH: 'warning',
   CRITICAL: 'error',
 }
 
-export const SEVERITIES: Severity[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
+export const SEVERITIES: Severity[] = ['MEDIUM', 'HIGH', 'CRITICAL']
 export const ALERT_STATUSES: AlertStatus[] = ['OPEN', 'INVESTIGATING', 'CONFIRMED_FRAUD', 'FALSE_POSITIVE']
 
 // The seeded rules (DESIGN §9), in words. No numbers: an admin can change the thresholds, and
