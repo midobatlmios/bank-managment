@@ -66,10 +66,16 @@ public class AdminStatsService {
                         row.getString("code"), row.getString("status"), row.getLong("accounts")));
     }
 
+    /**
+     * About the hint, here and in {@link #volumePerDay}: both need the amount of every transfer, so
+     * the table is best read straight through. Left alone, MySQL walks the small index on status
+     * instead and fetches each row one by one: twice as slow (DESIGN §15, task 7B.11).
+     */
     private List<AdminStats.TransferTotal> transfersByStatus() {
         return jdbcTemplate.query(
                 """
-                SELECT status, COUNT(*) AS transfers, COALESCE(SUM(amount), 0) AS total
+                SELECT /*+ NO_INDEX(transfers idx_status_hold) */
+                       status, COUNT(*) AS transfers, COALESCE(SUM(amount), 0) AS total
                 FROM transfers
                 GROUP BY status
                 ORDER BY status
@@ -98,7 +104,8 @@ public class AdminStatsService {
 
         jdbcTemplate.query(
                 """
-                SELECT DATE_FORMAT(completed_at, '%Y-%m-%d %H') AS utc_hour,
+                SELECT /*+ NO_INDEX(transfers idx_status_hold) */
+                       DATE_FORMAT(completed_at, '%Y-%m-%d %H') AS utc_hour,
                        COUNT(*) AS transfers,
                        SUM(amount) AS total
                 FROM transfers

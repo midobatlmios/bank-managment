@@ -24,7 +24,7 @@ Every task points to the sections of [DESIGN.md](DESIGN.md) it implements (`§8.
 | 5. Fraud | 5.1 – 5.11 | ☑ |
 | 6. Measure | 6.1 – 6.12 | ☑ |
 | 7. Frontend | 7.1 – 7.30 | ☑ |
-| 7B. Dashboards and design | 7B.0 – 7B.16 | ☐ |
+| 7B. Dashboards and design | 7B.0 – 7B.16 | ☑ |
 | 8. Polish | 8.1 – 8.5 | ☐ |
 | 9. Data foundation | 9.1 – 9.17 | ☐ |
 | 10. Big data and ML | 10.1 – 10.19 | ☐ |
@@ -911,7 +911,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 
 ## Finish
 
-### [ ] 7B.16 Demo again, with screenshots
+### [x] 7B.16 Demo again, with screenshots
 - Update `docs/DEMO.md` for the dashboards and run it again, once at 375 px wide too. Save screenshots of the main screens (light and dark) in `docs/screenshots/` for the README (8.1).
 - **Done when:** the demo passes on both sizes and the screenshots exist.
 

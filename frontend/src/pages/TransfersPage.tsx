@@ -69,14 +69,15 @@ export function TransfersPage() {
     <>
       <PageHeader title="My transfers" back={{ to: '/', label: 'My accounts' }} help="Every transfer you sent, newest first." />
 
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={{ md: 2 }} sx={{ alignItems: { md: 'flex-start' } }}>
+      {/* A Stack sets its children's margins itself, so the space comes from it, on every size. */}
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ my: 2, alignItems: { md: 'flex-start' } }}>
         <TextField
           select
           label="Status"
           value={status ?? ''}
           onChange={(e) => setFilter({ status: e.target.value })}
           size="small"
-          sx={{ mt: 2, minWidth: 160 }}
+          sx={{ minWidth: 160 }}
         >
           <MenuItem value="">All</MenuItem>
           {STATUSES.map((s) => (
