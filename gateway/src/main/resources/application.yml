@@ -24,6 +24,47 @@ spring:
             - RemoveRequestHeader=X-Service-Key
           # An allow-list: a path that isn't here is 404. Never add /internal/**.
           routes:
+            # Service health for the admin dashboard (task 7B.15): each service's /actuator/health,
+            # which says UP or DOWN and no details. These come first: ledger-service's /api/admin/**
+            # below matches the same paths, and the first match wins.
+            #
+            # The token stays here. A service checks every token it receives, even on this public
+            # path, and needs auth-service's key for that: with auth-service down, a healthy
+            # service could answer an error and look DOWN too.
+            - id: auth-service-health
+              uri: ${AUTH_BASE_URL:http://127.0.0.1:8081}
+              predicates:
+                - Path=/api/admin/health/auth-service
+              filters:
+                - SetPath=/actuator/health
+                - RemoveRequestHeader=Authorization
+            - id: ledger-service-health
+              uri: ${LEDGER_BASE_URL:http://127.0.0.1:8082}
+              predicates:
+                - Path=/api/admin/health/ledger-service
+              filters:
+                - SetPath=/actuator/health
+                - RemoveRequestHeader=Authorization
+            - id: fraud-service-health
+              uri: ${FRAUD_BASE_URL:http://127.0.0.1:8083}
+              predicates:
+                - Path=/api/admin/health/fraud-service
+              filters:
+                - SetPath=/actuator/health
+                - RemoveRequestHeader=Authorization
+            - id: notification-service-health
+              uri: ${NOTIFICATION_BASE_URL:http://127.0.0.1:8084}
+              predicates:
+                - Path=/api/admin/health/notification-service
+              filters:
+                - SetPath=/actuator/health
+                - RemoveRequestHeader=Authorization
+            # The gateway's own health: "forward" hands the request to this application, no network call.
+            - id: api-gateway-health
+              uri: forward:///actuator/health
+              predicates:
+                - Path=/api/admin/health/api-gateway
+
             - id: auth-service
               uri: ${AUTH_BASE_URL:http://127.0.0.1:8081}
               predicates:

@@ -24,7 +24,8 @@ export const server = setupServer(
   ),
   http.get('/api/transfers/my', () => HttpResponse.json(emptyPage)),
   http.get('/api/fraud/alerts/my', () => HttpResponse.json(emptyPage)),
-  // The back-office home (7B.10, 7B.11): nothing waits, and a bank where nothing happened yet.
+  // The back-office home (7B.10, 7B.11, 7B.15): nothing waits, a bank where nothing happened yet,
+  // and every service is up.
   http.post('/api/users/search', () => HttpResponse.json(emptyPage)),
   http.get('/api/cash/operations', () => HttpResponse.json([])),
   http.post('/api/transfers/search', () => HttpResponse.json(emptyPage)),
@@ -43,4 +44,5 @@ export const server = setupServer(
       topTriggeredRules: [],
     }),
   ),
+  http.get('/api/admin/health/:service', () => HttpResponse.json({ status: 'UP' })),
 )

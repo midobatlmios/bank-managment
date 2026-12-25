@@ -8,6 +8,7 @@ import Typography from '@mui/material/Typography'
 import { Link as RouterLink } from 'react-router'
 import { CountChart } from '../charts/CountChart'
 import { BANK_CURRENCY, VolumeChart } from '../charts/VolumeChart'
+import { ServiceHealth } from '../features/backoffice/ServiceHealth'
 import { useGetAdminStatsQuery, type AdminStats } from '../features/backoffice/statsApi'
 import { ALERT_STATUSES, ALERT_STATUS_TEXT, ruleName, SEVERITIES, severityWord } from '../features/fraud/alertText'
 import { useGetFraudStatsQuery } from '../features/fraud/rulesApi'
@@ -30,9 +31,20 @@ interface Props {
   chartWidth?: number
 }
 
-// Task 7B.11: the bank in numbers, for an admin, under the tiles of /back-office. Every number is
-// the server's (GET /api/admin/stats and /api/fraud/stats, both ADMIN only).
+// The admin's part of /back-office, under the tiles: is everything running (7B.15), then the
+// charts (7B.11).
 export function AdminDashboard({ chartWidth }: Props) {
+  return (
+    <>
+      <ServiceHealth />
+      <BankInNumbers chartWidth={chartWidth} />
+    </>
+  )
+}
+
+// Task 7B.11: the bank in numbers. Every number is the server's (GET /api/admin/stats and
+// /api/fraud/stats, both ADMIN only).
+function BankInNumbers({ chartWidth }: Props) {
   const stats = useGetAdminStatsQuery(undefined, fresh)
   const fraud = useGetFraudStatsQuery(undefined, fresh)
   const bank = { loading: stats.isLoading, error: stats.isError, width: chartWidth }

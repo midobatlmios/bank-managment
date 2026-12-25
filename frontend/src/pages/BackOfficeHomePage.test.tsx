@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { User } from '../features/auth/authSlice'
 import { tilesFresh } from '../features/backoffice/waitingApi'
@@ -225,10 +225,142 @@ describe('admin dashboard (7B.11)', () => {
   it('an employee gets the tiles only, and the admin numbers are never asked for', async () => {
     bank('EMPLOYEE')
     const calls = numbers()
+    const { asked } = services()
     renderRoute('/back-office')
 
     expect(await within(await tile('KYC to review')).findByText('3')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('region', { name: 'The bank in numbers' })).not.toBeInTheDocument())
+    expect(screen.queryByRole('region', { name: 'Services' })).not.toBeInTheDocument()
     expect(calls()).toBe(0)
+    expect(asked.size).toBe(0)
+  })
+})
+
+// The gateway's health routes: every service is UP until the test gives one another answer.
+function services() {
+  const answers: Record<string, () => Response | Promise<Response>> = {}
+  const asked = new Set<string>()
+  server.use(
+    http.get('/api/admin/health/:service', ({ params }) => {
+      const service = String(params.service)
+      asked.add(service)
+      return answers[service]?.() ?? HttpResponse.json({ groups: ['liveness', 'readiness'], status: 'UP' })
+    }),
+  )
+  return { answers, asked }
+}
+
+describe('service health (7B.15)', () => {
+  const everyMs = tilesFresh.pollingInterval
+  afterEach(() => {
+    tilesFresh.pollingInterval = everyMs
+  })
+
+  // Looked up once per test: searching the whole page again on every retry is slow.
+  const openPanel = () => {
+    renderRoute('/back-office')
+    return screen.findByRole('region', { name: 'Services' })
+  }
+  // Every line as "fraud-service: UP"; "…" while a line still waits for its first answer.
+  const lines = (panel: HTMLElement) =>
+    within(panel)
+      .getAllByRole('listitem')
+      .map((li) => `${within(li).getByText(/^[a-z]+-(service|gateway)$/).textContent}: ${within(li).queryByText(/^(UP|DOWN|Unknown)$/)?.textContent ?? '…'}`)
+
+  it('shows all five UP, each asked by its own name', async () => {
+    bank('ADMIN')
+    const { asked } = services()
+    const panel = await openPanel()
+
+    expect(await within(panel).findByText('All services are up.')).toBeInTheDocument()
+    expect(lines(panel)).toEqual(['api-gateway: UP', 'auth-service: UP', 'ledger-service: UP', 'fraud-service: UP', 'notification-service: UP'])
+    expect([...asked].sort()).toEqual(['api-gateway', 'auth-service', 'fraud-service', 'ledger-service', 'notification-service'])
+  })
+
+  it.each([
+    ['is stopped (the gateway answers for it)', { code: 'SERVICE_UNAVAILABLE', message: 'The service is temporarily unavailable', errors: [] }],
+    ['lost its database (it says so itself)', { groups: ['liveness', 'readiness'], status: 'DOWN' }],
+  ])('a service that %s turns DOWN by itself, the others stay UP, and it comes back', async (_, body) => {
+    tilesFresh.pollingInterval = 50
+    bank('ADMIN')
+    const { answers } = services()
+    const panel = await openPanel()
+    expect(await within(panel).findByText('All services are up.')).toBeInTheDocument()
+
+    answers['notification-service'] = () => HttpResponse.json(body, { status: 503 })
+    expect(await within(panel).findByText('Down: Notifications and emails.')).toBeInTheDocument()
+    expect(lines(panel)).toEqual(['api-gateway: UP', 'auth-service: UP', 'ledger-service: UP', 'fraud-service: UP', 'notification-service: DOWN'])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument() // no snackbar every 30 s
+
+    delete answers['notification-service']
+    expect(await within(panel).findByText('All services are up.')).toBeInTheDocument()
+  })
+
+  const OTHERS = ['auth-service', 'ledger-service', 'fraud-service', 'notification-service']
+  const gatewayOff = () => new HttpResponse('', { status: 502 }) // what Vite answers then
+  const cannotCheckTokens = () => HttpResponse.json({ code: 'SERVICE_UNAVAILABLE', message: 'The service is temporarily unavailable', errors: [] }, { status: 503 })
+
+  // The questions go through the gateway: without it nobody knows how the others are, so the
+  // panel doesn't call them DOWN.
+  it.each([
+    ['is off', gatewayOff],
+    ["can't check tokens (started without auth-service)", cannotCheckTokens],
+  ])('when the gateway %s, only the gateway is DOWN and the others are unknown', async (_, answer) => {
+    bank('ADMIN')
+    const { answers } = services()
+    for (const name of ['api-gateway', ...OTHERS]) answers[name] = answer
+    const panel = await openPanel()
+
+    expect(await within(panel).findByText(/^The gateway is down/)).toBeInTheDocument()
+    await waitFor(() => expect(lines(panel)).toEqual(['api-gateway: DOWN', ...OTHERS.map((name) => `${name}: Unknown`)]))
+  })
+
+  // Found live: the gateway's answer came first, and until the others had answered too, the panel
+  // called them DOWN because of what it had noted while the gateway was off.
+  it('when the gateway comes back, the others stay unknown until they have answered', async () => {
+    tilesFresh.pollingInterval = 50
+    bank('ADMIN')
+    const { answers } = services()
+    for (const name of ['api-gateway', ...OTHERS]) answers[name] = gatewayOff
+    const panel = await openPanel()
+    await waitFor(() => expect(lines(panel)).toEqual(['api-gateway: DOWN', ...OTHERS.map((name) => `${name}: Unknown`)]))
+
+    for (const name of OTHERS) {
+      answers[name] = async () => {
+        await delay('infinite')
+        return HttpResponse.json({})
+      }
+    }
+    delete answers['api-gateway']
+
+    await waitFor(() => expect(lines(panel)[0]).toBe('api-gateway: UP'))
+    expect(lines(panel)).toEqual(['api-gateway: UP', ...OTHERS.map((name) => `${name}: Unknown`)])
+    expect(within(panel).getByText('Not every service has answered yet.')).toBeInTheDocument()
+  })
+
+  it('a question that got lost on the way says nothing about the service', async () => {
+    bank('ADMIN')
+    const { answers } = services()
+    answers['fraud-service'] = () => HttpResponse.error()
+    const panel = await openPanel()
+
+    await waitFor(() =>
+      expect(lines(panel)).toEqual(['api-gateway: UP', 'auth-service: UP', 'ledger-service: UP', 'fraud-service: Unknown', 'notification-service: UP']),
+    )
+  })
+
+  it('a service that hangs keeps only its own line waiting', async () => {
+    bank('ADMIN')
+    const { answers } = services()
+    answers['fraud-service'] = async () => {
+      await delay('infinite')
+      return HttpResponse.json({})
+    }
+    const panel = await openPanel()
+
+    await waitFor(() =>
+      expect(lines(panel)).toEqual(['api-gateway: UP', 'auth-service: UP', 'ledger-service: UP', 'fraud-service: …', 'notification-service: UP']),
+    )
+    expect(within(panel).getByText('Not every service has answered yet.')).toBeInTheDocument()
   })
 })

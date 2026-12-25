@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
@@ -28,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -44,8 +46,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
- * Task 3.12: the real gateway on a random port. Two WireMock servers play auth-service (with its
- * public key) and ledger-service, so each test can see what really arrived behind the gateway.
+ * Task 3.12: the real gateway on a random port. WireMock servers play auth-service (with its
+ * public key), ledger-service and notification-service, so each test can see what really arrived
+ * behind the gateway. fraud-service plays a service that is down.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GatewayTest {
@@ -58,6 +61,9 @@ class GatewayTest {
     @RegisterExtension
     static final WireMockExtension LEDGER = service();
 
+    @RegisterExtension
+    static final WireMockExtension NOTIFICATION = service();
+
     @LocalServerPort
     private int port;
 
@@ -68,6 +74,7 @@ class GatewayTest {
         registry.add("AUTH_BASE_URL", AUTH::baseUrl);
         registry.add("AUTH_JWKS_URI", () -> AUTH.baseUrl() + "/.well-known/jwks.json");
         registry.add("LEDGER_BASE_URL", LEDGER::baseUrl);
+        registry.add("NOTIFICATION_BASE_URL", NOTIFICATION::baseUrl);
         // Nothing listens on port 1: a service that is down.
         registry.add("FRAUD_BASE_URL", () -> "http://127.0.0.1:1");
         registry.add("FRONTEND_URL", () -> FRONTEND);
@@ -152,6 +159,59 @@ class GatewayTest {
         authorized(HttpMethod.POST, "/api/transfers")
                 .expectStatus().isEqualTo(422)
                 .expectBody().json("{\"code\":\"INSUFFICIENT_FUNDS\"}");
+    }
+
+    // ---------------------------------------------------------------- service health (task 7B.15)
+
+    /**
+     * Each name asks its own service, not the ledger (whose /api/admin/** matches these paths too).
+     * The token is not passed on: a service would check it, and could fail for a reason that has
+     * nothing to do with its health.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"auth-service", "ledger-service", "notification-service"})
+    void healthIsAskedAtThatServiceWithoutTheToken(String name) {
+        WireMockExtension service = Map.of(
+                "auth-service", AUTH, "ledger-service", LEDGER, "notification-service", NOTIFICATION).get(name);
+        service.stubFor(get(urlEqualTo("/actuator/health")).willReturn(okJson("{\"status\":\"UP\"}")));
+
+        authorized(HttpMethod.GET, "/api/admin/health/" + name)
+                .expectStatus().isOk()
+                .expectBody().json("{\"status\":\"UP\"}");
+
+        service.verify(1, getRequestedFor(urlEqualTo("/actuator/health")).withHeader("Authorization", absent()));
+    }
+
+    /** Two ways to be down: nobody answers (fraud-service here), or the service itself says so. */
+    @Test
+    void healthOfAServiceThatIsDownIs503() {
+        LEDGER.stubFor(get(urlEqualTo("/actuator/health")).willReturn(aResponse().withStatus(503)
+                .withHeader("Content-Type", "application/json").withBody("{\"status\":\"DOWN\"}")));
+
+        expectError(authorized(HttpMethod.GET, "/api/admin/health/fraud-service"),
+                503, "SERVICE_UNAVAILABLE", "/api/admin/health/fraud-service");
+        authorized(HttpMethod.GET, "/api/admin/health/ledger-service")
+                .expectStatus().isEqualTo(503)
+                .expectBody().json("{\"status\":\"DOWN\"}");
+    }
+
+    @Test
+    void healthOfTheGatewayIsItsOwnAnswerWithoutDetails() {
+        authorized(HttpMethod.GET, "/api/admin/health/api-gateway")
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.status").isEqualTo("UP")
+                .jsonPath("$.components").doesNotExist();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"api-gateway", "auth-service"})
+    void healthNeedsALogin(String name) {
+        String path = "/api/admin/health/" + name;
+
+        expectError(client.get().uri(path).exchange(), 401, "UNAUTHORIZED", path);
+
+        AUTH.verify(0, anyRequestedFor(urlEqualTo("/actuator/health")));
     }
 
     // ---------------------------------------------------------------- tokens

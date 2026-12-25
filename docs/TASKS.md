@@ -904,7 +904,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 - **Refs:** §7 (users API), §15 Profile
 - **Done when:** in the browser, a changed phone number shows after a reload and in MySQL; a verified customer can't change their name (test).
 
-### [ ] 7B.15 Service health
+### [x] 7B.15 Service health
 - Gateway route `/api/admin/health/{service}` → that service's `/actuator/health` (status only, §15 "Second round"); a health panel on the admin dashboard (UP / DOWN per service, asked every 30 s).
 - **Refs:** §15 "Second round", §3 (gateway)
 - **Done when:** with the bank running all five show UP; stop the notification service and its tile turns DOWN within 30 s while the others stay UP.
