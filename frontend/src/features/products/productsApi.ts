@@ -37,10 +37,15 @@ const api = baseApi.enhanceEndpoints({ addTagTypes: ['Products'] })
 
 export const productsApi = api.injectEndpoints({
   endpoints: (build) => ({
-    // Public: the gateway lets it through without a login. Active products only: a
-    // deactivated product is no longer listed anywhere, the admin screen included.
+    // Public: the gateway lets it through without a login. Active products only.
     getProducts: build.query<Product[], void>({
       query: () => '/api/products',
+      providesTags: ['Products'],
+    }),
+    // ADMIN: the inactive products too, for the products admin page. A query of its own, so the
+    // two lists never share a cache entry: customers' screens keep seeing active ones only.
+    getAllProducts: build.query<Product[], void>({
+      query: () => '/api/products?includeInactive=true',
       providesTags: ['Products'],
     }),
     // ADMIN. 409 when the code is taken. The defaults apply to accounts opened afterwards;
@@ -58,9 +63,21 @@ export const productsApi = api.injectEndpoints({
       query: (id) => ({ url: `/api/products/${id}/deactivate`, method: 'PUT' }),
       invalidatesTags: ['Products'],
     }),
+    // ADMIN. Offered again, with the fees and limits it had.
+    activateProduct: build.mutation<Product, number>({
+      query: (id) => ({ url: `/api/products/${id}/activate`, method: 'PUT' }),
+      invalidatesTags: ['Products'],
+    }),
   }),
 })
 
 // RTK Query writes the hook for us: it fetches on first use, caches the answer, and gives
 // { data, isLoading, isError } to the screen.
-export const { useGetProductsQuery, useCreateProductMutation, useUpdateProductMutation, useDeactivateProductMutation } = productsApi
+export const {
+  useGetProductsQuery,
+  useGetAllProductsQuery,
+  useCreateProductMutation,
+  useUpdateProductMutation,
+  useDeactivateProductMutation,
+  useActivateProductMutation,
+} = productsApi

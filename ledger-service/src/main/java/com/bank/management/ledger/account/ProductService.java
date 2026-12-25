@@ -28,6 +28,13 @@ public class ProductService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<ProductResponse> findAll() {
+        return repository.findAll().stream()
+                .map(ProductResponse::from)
+                .toList();
+    }
+
     @Transactional
     public ProductResponse create(ProductRequest request) {
         validateLimits(request);
@@ -80,6 +87,16 @@ public class ProductService {
 
     @Transactional
     public ProductResponse deactivate(Long id) {
+        return setActive(id, false);
+    }
+
+    /** The product keeps its fees and limits. Activating an active product changes nothing. */
+    @Transactional
+    public ProductResponse activate(Long id) {
+        return setActive(id, true);
+    }
+
+    private ProductResponse setActive(Long id, boolean active) {
         AccountProduct product = repository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Account product not found"));
         product.update(
@@ -90,7 +107,7 @@ public class ProductService {
                 product.getDefaultDailyTransferLimit(),
                 product.getDefaultPerTransferLimit(),
                 product.getMaxAccountsPerUser(),
-                false,
+                active,
                 Instant.now(clock));
         return ProductResponse.from(repository.save(product));
     }

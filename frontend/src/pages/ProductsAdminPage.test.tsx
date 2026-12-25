@@ -22,13 +22,16 @@ const CURRENT: Product = {
   updatedAt: '2026-12-01T10:00:00Z',
 }
 
-/** The ledger's products: GET lists active ones only, like the server. */
-function ledger() {
-  const state = { products: [CURRENT] }
+/** The ledger's products: GET lists active ones only, unless includeInactive=true, like the server. */
+function ledger(products: Product[] = [CURRENT]) {
+  const state = { products }
   const sent: { method: string; url: string; body?: unknown }[] = []
   server.use(
     http.post('/auth/refresh', () => HttpResponse.json(authResponse({ id: 3, role: 'ADMIN' }))),
-    http.get('/api/products', () => HttpResponse.json(state.products.filter((p) => p.active))),
+    http.get('/api/products', ({ request }) => {
+      const all = new URL(request.url).searchParams.get('includeInactive') === 'true'
+      return HttpResponse.json(state.products.filter((p) => all || p.active))
+    }),
     http.post('/api/products', async ({ request }) => {
       const body = (await request.json()) as Record<string, string>
       sent.push({ method: 'POST', url: '/api/products', body })
@@ -43,6 +46,11 @@ function ledger() {
       const body = (await request.json()) as Record<string, string>
       sent.push({ method: 'PUT', url: `/api/products/${params.id}`, body })
       state.products = state.products.map((p) => (p.id === Number(params.id) ? { ...p, name: body.name, monthlyFee: Number(body.monthlyFee) } : p))
+      return HttpResponse.json(state.products.find((p) => p.id === Number(params.id)))
+    }),
+    http.put('/api/products/:id/activate', ({ params }) => {
+      sent.push({ method: 'PUT', url: `/api/products/${params.id}/activate` })
+      state.products = state.products.map((p) => (p.id === Number(params.id) ? { ...p, active: true } : p))
       return HttpResponse.json(state.products.find((p) => p.id === Number(params.id)))
     }),
     http.put('/api/products/:id/deactivate', ({ params }) => {
@@ -122,16 +130,40 @@ describe('products (admin)', () => {
     expect(await within(screen.getByRole('table', { name: 'Products' })).findByText('MAD 20.00')).toBeInTheDocument()
   })
 
-  it('deactivates a product after a warning that it leaves the list', async () => {
+  it('deactivates a product after a confirmation; it stays in the list, marked Inactive', async () => {
     const { sent } = ledger()
     renderRoute('/back-office/products')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Deactivate Current account' }))
     const dialog = await screen.findByRole('dialog', { name: 'Deactivate Current account?' })
-    expect(dialog).toHaveTextContent('this screen can’t bring it back')
+    expect(dialog).toHaveTextContent('You can reactivate it later')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Deactivate' }))
 
     expect(sent).toEqual([{ method: 'PUT', url: '/api/products/1/deactivate' }])
-    await waitFor(() => expect(screen.queryByText('Current account')).not.toBeInTheDocument())
+    expect(await screen.findByText('Inactive')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reactivate Current account', hidden: true })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Deactivate Current account', hidden: true })).not.toBeInTheDocument()
+  })
+
+  it('reactivates an inactive product', async () => {
+    const { sent } = ledger([{ ...CURRENT, active: false }])
+    renderRoute('/back-office/products')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Reactivate Current account' }))
+
+    expect(await screen.findByText('Current account is offered again.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Deactivate Current account' })).toBeInTheDocument()
+    expect(screen.queryByText('Inactive')).not.toBeInTheDocument()
+    expect(sent).toEqual([{ method: 'PUT', url: '/api/products/1/activate' }])
+  })
+
+  it('editing an inactive product does not reactivate it', async () => {
+    const { sent } = ledger([{ ...CURRENT, active: false }])
+    renderRoute('/back-office/products')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Current account' }))
+    await userEvent.click(within(await screen.findByRole('form', { name: 'Edit the product' })).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(sent).toEqual([{ method: 'PUT', url: '/api/products/1', body: expect.objectContaining({ active: false }) }]))
   })
 })

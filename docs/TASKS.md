@@ -894,7 +894,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 - **Refs:** §8 Transfers, §10, §15 Notifications
 - **Done when:** opening each kind of customer notification from the inbox lands on a real page (no 404), checked live; another customer's reference is a 404 (test).
 
-### [ ] 7B.13 Reactivate a product
+### [x] 7B.13 Reactivate a product
 - `GET /api/products?includeInactive=true` and `PUT /api/products/{id}/activate` (ADMIN); the products admin page lists inactive products and has Reactivate.
 - **Refs:** §8 Products
 - **Done when:** in the browser, a deactivated product is reactivated and shows again on the public products list.

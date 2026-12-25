@@ -102,9 +102,11 @@ class EndpointRoleMatrixTest {
         return List.of(
                 // Products
                 e("GET", "/api/products", "/api/products", EVERYONE, null),
+                e("GET", "/api/products", "/api/products?includeInactive=true", ADMIN, null),
                 e("POST", "/api/products", "/api/products", ADMIN, PRODUCT),
                 e("PUT", "/api/products/{id}", "/api/products/" + MISSING, ADMIN, PRODUCT),
                 e("PUT", "/api/products/{id}/deactivate", "/api/products/" + MISSING + "/deactivate", ADMIN, null),
+                e("PUT", "/api/products/{id}/activate", "/api/products/" + MISSING + "/activate", ADMIN, null),
                 // Accounts
                 e("POST", "/api/accounts", "/api/accounts", CUSTOMER, "{\"productCode\":\"CURRENT\"}"),
                 e("POST", "/api/accounts/for-user/{userId}", "/api/accounts/for-user/555", EMPLOYEE,

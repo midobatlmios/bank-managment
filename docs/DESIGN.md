@@ -578,8 +578,8 @@ The lookup answers `400` for a number that isn't valid for this bank (format, ch
 | GET | `/api/products` | Public: active products |
 | POST / PUT | `/api/products` · `/api/products/{id}` | ADMIN |
 | PUT | `/api/products/{id}/deactivate` | ADMIN |
-| GET | `/api/products?includeInactive=true` | ADMIN: inactive products too (task 7B.13; without the flag, nothing changes) |
-| PUT | `/api/products/{id}/activate` | ADMIN (task 7B.13) |
+| GET | `/api/products?includeInactive=true` | ADMIN: inactive products too (task 7B.13; without the flag, nothing changes: active ones only, for the admin too). Without a login 401, another role 403 |
+| PUT | `/api/products/{id}/activate` | ADMIN (task 7B.13): offered again with the fees and limits it had; already active → no change of state |
 
 **Accounts**
 

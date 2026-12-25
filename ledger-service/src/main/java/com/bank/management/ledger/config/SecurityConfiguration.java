@@ -58,6 +58,13 @@ public class SecurityConfiguration {
                         // Only the product list is public. Without the GET, POST /api/products
                         // was "permitted" here too, so an anonymous caller reached @PreAuthorize
                         // and got 403 instead of 401 (found by EndpointRoleMatrixTest).
+                        // The list with inactive products is for the admin. @PreAuthorize on the
+                        // controller already refuses others; this line, asked first, makes an
+                        // anonymous caller get 401 ("log in") instead of 403.
+                        .requestMatchers(request -> "GET".equals(request.getMethod())
+                                && "/api/products".equals(request.getRequestURI())
+                                && "true".equals(request.getParameter("includeInactive")))
+                        .hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/products")
                         .permitAll()
                         .requestMatchers("/api/**")

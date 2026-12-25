@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,10 +26,15 @@ public class ProductController {
         this.productService = productService;
     }
 
+    /**
+     * Public without the flag. With it, only an admin: what the bank stopped offering is not
+     * public. The rule reads the converted boolean, so "TRUE" or "1" can't slip past it.
+     */
     @GetMapping
-    @Operation(summary = "List active products (public)")
-    public List<ProductResponse> findActive() {
-        return productService.findActive();
+    @PreAuthorize("!#includeInactive or hasRole('ADMIN')")
+    @Operation(summary = "List active products (public); with includeInactive=true, all of them (admin)")
+    public List<ProductResponse> find(@RequestParam(defaultValue = "false") boolean includeInactive) {
+        return includeInactive ? productService.findAll() : productService.findActive();
     }
 
     @PostMapping
@@ -53,5 +59,12 @@ public class ProductController {
     @Operation(summary = "Deactivate a product (admin)")
     public ProductResponse deactivate(@PathVariable Long id) {
         return productService.deactivate(id);
+    }
+
+    @PutMapping("/{id}/activate")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Offer a deactivated product again (admin)")
+    public ProductResponse activate(@PathVariable Long id) {
+        return productService.activate(id);
     }
 }

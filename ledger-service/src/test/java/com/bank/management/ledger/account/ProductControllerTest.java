@@ -114,6 +114,56 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.active").value(false));
     }
 
+    @Test
+    void aDeactivatedProductIsListedForTheAdminOnlyAndCanBeReactivated() throws Exception {
+        AccountProduct product = repository.findByCode("SAVINGS").orElseThrow();
+        mockMvc.perform(put("/api/products/{id}/deactivate", product.getId()).with(asAdmin(1)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.code == 'SAVINGS')]").isEmpty());
+        mockMvc.perform(get("/api/products").param("includeInactive", "true").with(asAdmin(1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.code == 'SAVINGS')].active").value(false))
+                .andExpect(jsonPath("$[?(@.code == 'CURRENT')].active").value(true));
+
+        mockMvc.perform(put("/api/products/{id}/activate", product.getId()).with(asAdmin(1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.name").value(product.getName()));
+        mockMvc.perform(get("/api/products"))
+                .andExpect(jsonPath("$[?(@.code == 'SAVINGS')].active").value(true));
+    }
+
+    @Test
+    void withoutTheFlagAnAdminAlsoGetsActiveProductsOnly() throws Exception {
+        AccountProduct product = repository.findByCode("SAVINGS").orElseThrow();
+        mockMvc.perform(put("/api/products/{id}/deactivate", product.getId()).with(asAdmin(1)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/products").with(asAdmin(1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.code == 'SAVINGS')]").isEmpty());
+    }
+
+    /** Spring reads "TRUE", "1", "yes" and "on" as true: none of them opens the admin's list. */
+    @Test
+    void otherSpellingsOfTrueAreRefusedToo() throws Exception {
+        for (String value : new String[] {"TRUE", "1", "yes", "on"}) {
+            mockMvc.perform(get("/api/products").param("includeInactive", value))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/products").param("includeInactive", value).with(asCustomer(15)))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void activatingAnUnknownProductIsNotFound() throws Exception {
+        mockMvc.perform(put("/api/products/{id}/activate", 999_999).with(asAdmin(1)))
+                .andExpect(status().isNotFound());
+    }
+
     private String validProductJson(String code, String name) {
         return """
                 {

@@ -71,6 +71,8 @@ class RequestValidationTest {
                                 + "\"defaultPerTransferLimit\":0,\"maxAccountsPerUser\":1,\"active\":true}",
                         "annualInterestRate"),
                 bad("Product", "PUT", "/api/products/abc/deactivate", admin, null, "id"),
+                bad("Product", "PUT", "/api/products/abc/activate", admin, null, "id"),
+                bad("Product", "GET", "/api/products?includeInactive=maybe", admin, null, "includeInactive"),
                 // AccountController
                 bad("Account", "POST", "/api/accounts", customer, "{\"productCode\":\"\"}", "productCode"),
                 bad("Account", "POST", "/api/accounts/for-user/555", employee, "{}", "productCode"),

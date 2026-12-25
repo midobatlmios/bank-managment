@@ -1,5 +1,6 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
+import Chip from '@mui/material/Chip'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
@@ -15,9 +16,10 @@ import { reportError } from '../api/reportError'
 import { useAppDispatch } from '../app/hooks'
 import { showSnackbar } from '../app/snackbarSlice'
 import {
+  useActivateProductMutation,
   useCreateProductMutation,
   useDeactivateProductMutation,
-  useGetProductsQuery,
+  useGetAllProductsQuery,
   useUpdateProductMutation,
   type Product,
   type ProductInput,
@@ -41,11 +43,11 @@ const MONEY_FIELDS: { name: MoneyField; label: string }[] = [
 /** ProductRequest: up to 100.00 %, 2 decimals. */
 const RATE_PATTERN = /^\d{1,3}(\.\d{1,2})?$/
 
-// /back-office/products (task 7.29), ADMIN only. The list is GET /api/products: the ACTIVE
-// products (the same list customers choose from). A product's limits are the defaults of
+// /back-office/products (task 7.29), ADMIN only. The list has the inactive products too
+// (task 7B.13), marked, with Reactivate; customers only see the active ones. A product's limits are the defaults of
 // accounts opened afterwards: changing them does not touch accounts already open.
 export function ProductsAdminPage() {
-  const { data: products, isLoading, isError } = useGetProductsQuery()
+  const { data: products, isLoading, isError } = useGetAllProductsQuery()
   const [editing, setEditing] = useState<Product | 'new' | null>(null)
   const [deactivating, setDeactivating] = useState<Product | null>(null)
 
@@ -67,7 +69,7 @@ export function ProductsAdminPage() {
               {products.map((product) => (
                 <TableRow key={product.id}>
                   <TableCell>
-                    {product.name}
+                    {product.name} {!product.active && <Chip label="Inactive" size="small" />}
                     <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
                       {product.code}
                     </Typography>
@@ -82,9 +84,13 @@ export function ProductsAdminPage() {
                     <Button size="small" onClick={() => setEditing(product)} aria-label={`Edit ${product.name}`}>
                       Edit
                     </Button>
-                    <Button size="small" color="warning" onClick={() => setDeactivating(product)} aria-label={`Deactivate ${product.name}`}>
-                      Deactivate
-                    </Button>
+                    {product.active ? (
+                      <Button size="small" color="warning" onClick={() => setDeactivating(product)} aria-label={`Deactivate ${product.name}`}>
+                        Deactivate
+                      </Button>
+                    ) : (
+                      <ReactivateButton product={product} />
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -128,7 +134,8 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
       defaultDailyTransferLimit: normalizeAmount(values.defaultDailyTransferLimit),
       defaultPerTransferLimit: normalizeAmount(values.defaultPerTransferLimit),
       maxAccountsPerUser: Number(values.maxAccountsPerUser),
-      active: true,
+      // Editing keeps the state: saving an inactive product must not offer it again by surprise.
+      active: product?.active ?? true,
     }
     // The database's own rule (chk_limits): one transfer can't be more than a whole day.
     if (toCents(input.defaultPerTransferLimit) > toCents(input.defaultDailyTransferLimit)) {
@@ -219,6 +226,27 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
   )
 }
 
+// No "are you sure?": nothing is lost, and Deactivate undoes it.
+function ReactivateButton({ product }: { product: Product }) {
+  const dispatch = useAppDispatch()
+  const [activate, { isLoading }] = useActivateProductMutation()
+
+  async function onClick() {
+    try {
+      await activate(product.id).unwrap()
+      dispatch(showSnackbar({ message: `${product.name} is offered again.`, severity: 'success' }))
+    } catch (thrown) {
+      reportError(dispatch, thrown)
+    }
+  }
+
+  return (
+    <Button size="small" onClick={onClick} disabled={isLoading} aria-label={`Reactivate ${product.name}`}>
+      Reactivate
+    </Button>
+  )
+}
+
 function DeactivateDialog({ product, onClose }: { product: Product; onClose: () => void }) {
   const dispatch = useAppDispatch()
   const [deactivate, { isLoading }] = useDeactivateProductMutation()
@@ -237,9 +265,7 @@ function DeactivateDialog({ product, onClose }: { product: Product; onClose: () 
     <Dialog open onClose={isLoading ? undefined : onClose} aria-labelledby="deactivate-title" fullWidth maxWidth="xs">
       <DialogTitle id="deactivate-title">Deactivate {product.name}?</DialogTitle>
       <DialogContent>
-        <Typography gutterBottom>Customers can’t open new {product.name} accounts. Accounts already open stay as they are.</Typography>
-        {/* GET /api/products lists active products only: there is no list of inactive ones. */}
-        <Alert severity="warning">It disappears from this list, and this screen can’t bring it back.</Alert>
+        <Typography>Customers can’t open new {product.name} accounts. Accounts already open stay as they are. You can reactivate it later from this list.</Typography>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={isLoading}>
