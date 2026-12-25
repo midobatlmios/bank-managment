@@ -919,7 +919,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 
 # Phase 8 — Polish
 
-### [ ] 8.1 README
+### [x] 8.1 README
 - What it is, architecture diagram, how to run (from §17), main features, the concurrency and load-test results.
 - **Done when:** README alone is enough to understand the project.
 
