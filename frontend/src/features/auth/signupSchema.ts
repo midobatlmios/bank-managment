@@ -19,21 +19,32 @@ export function isAdult(dateOfBirth: string, today: string = bankToday()): boole
   return birthdayAt(dateOfBirth, 18) <= today
 }
 
+// The details a person can also change later, on their profile (task 7B.14). The server has the
+// same rules for them in SignupRequest and UpdateProfileRequest (DESIGN §7 Validation), so both
+// forms share these: a rule changed here changes in both.
+export const personalDetailsSchema = z.object({
+  firstName: z.string().trim().min(2, 'At least 2 characters.').max(50, 'At most 50 characters.'),
+  lastName: z.string().trim().min(2, 'At least 2 characters.').max(50, 'At most 50 characters.'),
+  // E.164: "+", a country code not starting with 0, at most 15 digits in all.
+  phone: z.string().trim().regex(/^\+[1-9]\d{1,14}$/, 'Use the international format, e.g. +212612345678.'),
+  dateOfBirth: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter your date of birth.')
+    .refine((value) => isAdult(value), 'You must be at least 18 years old.'),
+  language: z.enum(['FR', 'EN']),
+})
+
+export type PersonalDetailsForm = z.infer<typeof personalDetailsSchema>
+
+/** Every field of the profile form: the server knows them all by these names. */
+export const personalDetailsFields = ['firstName', 'lastName', 'phone', 'dateOfBirth', 'language'] as const
+
 // Mirrors SignupRequest in auth-service (DESIGN §7 Validation). The server checks all of it
 // again, and also what only it can know (an email already registered → 409 on that field).
-export const signupSchema = z
-  .object({
-    firstName: z.string().trim().min(2, 'At least 2 characters.').max(50, 'At most 50 characters.'),
-    lastName: z.string().trim().min(2, 'At least 2 characters.').max(50, 'At most 50 characters.'),
+export const signupSchema = personalDetailsSchema
+  .extend({
     email: z.string().trim().min(1, 'Enter your email.').max(150, 'At most 150 characters.').pipe(z.email('Enter a valid email.')),
-    // E.164: "+", a country code not starting with 0, at most 15 digits in all.
-    phone: z.string().trim().regex(/^\+[1-9]\d{1,14}$/, 'Use the international format, e.g. +212612345678.'),
     nationalId: z.string().trim().regex(/^[A-Za-z0-9]{6,12}$/, '6 to 12 letters or digits.'),
-    dateOfBirth: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter your date of birth.')
-      .refine((value) => isAdult(value), 'You must be at least 18 years old.'),
-    language: z.enum(['FR', 'EN']),
     password: newPasswordRule,
     confirmPassword: z.string(),
   })
@@ -42,4 +53,4 @@ export const signupSchema = z
 export type SignupForm = z.infer<typeof signupSchema>
 
 /** The form's fields that the server knows (confirmPassword stays in the browser). */
-export const signupServerFields = ['firstName', 'lastName', 'email', 'phone', 'nationalId', 'dateOfBirth', 'language', 'password'] as const
+export const signupServerFields = [...personalDetailsFields, 'email', 'nationalId', 'password'] as const

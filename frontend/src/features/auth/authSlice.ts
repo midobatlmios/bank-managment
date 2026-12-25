@@ -49,6 +49,18 @@ export const authSlice = createSlice({
     loggedOut() {
       return { ...initialState, sessionChecked: true }
     },
+    /**
+     * The user edited their profile (7B.14): the top bar and the greetings show the new name at
+     * once, not after the next login. Only what that form can change: never the role, for
+     * example, because the access token in memory still carries the old one.
+     */
+    profileEdited(state, action: PayloadAction<Pick<User, 'firstName' | 'lastName' | 'language'>>) {
+      if (state.user) {
+        state.user.firstName = action.payload.firstName
+        state.user.lastName = action.payload.lastName
+        state.user.language = action.payload.language
+      }
+    },
     /** The startup check ended without an answer (network down): stay logged out for now. */
     sessionChecked(state) {
       state.sessionChecked = true
@@ -56,4 +68,4 @@ export const authSlice = createSlice({
   },
 })
 
-export const { loggedIn, loggedOut, sessionChecked } = authSlice.actions
+export const { loggedIn, loggedOut, profileEdited, sessionChecked } = authSlice.actions

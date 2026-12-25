@@ -899,7 +899,7 @@ Phase 7 made every feature work; this phase makes the app pleasant to use and to
 - **Refs:** §8 Products
 - **Done when:** in the browser, a deactivated product is reactivated and shows again on the public products list.
 
-### [ ] 7B.14 Edit my profile
+### [x] 7B.14 Edit my profile
 - An Edit form on `/profile` for `PUT /api/users/me`: after KYC is VERIFIED, name and date of birth are read-only (the form says why); field errors from the server land under their fields.
 - **Refs:** §7 (users API), §15 Profile
 - **Done when:** in the browser, a changed phone number shows after a reload and in MySQL; a verified customer can't change their name (test).
